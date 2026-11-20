@@ -191,7 +191,7 @@ try {
             return (microtime(true) - $debut) * 1000;
         };
         foreach (['aliments/liste', 'aliments/liste&q=pomme', 'aliments/liste&page=100', 'aliments/recherche-json&q=semoule',
-            'aliments/recherche-json&q=pois chiche'] as $route) {
+            'aliments/recherche-json&q=' . rawurlencode('pois chiche')] as $route) {
             $duree = min($mesurer($route), $mesurer($route));   // meilleur de deux mesures
             verifier(sprintf('%s : %d ms (< 500 ms) avec %d aliments', $route, $duree, $nbAliments), $duree < 500);
         }

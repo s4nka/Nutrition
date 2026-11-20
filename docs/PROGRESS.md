@@ -225,3 +225,12 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/installer.php --demo --force
 - **Simulation** : 17 colonnes associées, 3 484 aliments, 0 ligne ignorée, 12 catégories (dont « Non classé » pour 1 aliment sans groupe), 6 770 valeurs inconnues sur 48 776, 0 avertissement.
 - `tests/test_ciqual_parsing.php` : 61 OK (format d'en-tête 2025, colonne Jones en kcal et jamais en kJ, noms remis sur une ligne).
 - **Import réel : en attente de l'accord de l'étudiant.**
+
+### Phase 2 — Import réel de la table Ciqual 2025 — 20/11/2026
+
+- Import réel (accord de l'étudiant) : **3 484 aliments créés, 12 catégories, 0 avertissement, 4,2 s**. Vérifié en base : 3 484 aliments Ciqual pour 100 g, codes uniques, sans créateur ; 48 776 valeurs (14 par aliment) dont 6 770 inconnues (NULL) et 6 845 égales à 0 ; aucun nom sur plusieurs lignes ; valeurs contrôlées sur 2 aliments (Saucisse végétale au tofu : 223 kcal, 13,4 g de protéines ; Myrtille surgelée : énergie inconnue, comme dans la source).
+- Second import : 0 créé, 3 484 mis à jour, aucun doublon.
+- Temps de réponse avec ~3 500 aliments : liste 46 ms, recherche « pomme » 21 ms, page 100 : 46 ms, JSON « semoule » 29 ms, JSON « pois chiche » 8 ms (seuil du test : 500 ms).
+- Correction d'un test : l'URL « q=pois chiche » n'était pas encodée (le test plantait avant son nettoyage ; les données fictives restantes sont effacées au lancement suivant).
+- `tests/lancer_tests.php` : **399 OK, 0 ÉCHEC** (8 scripts).
+- Rappel : pour réimporter, `C:\wamp64\bin\php\php8.3.28\php.exe database/import_ciqual.php database/data/ciqual.csv` (le fichier n'est pas versionné ; `installer.php --force` vide la base, il faut alors relancer l'import).
