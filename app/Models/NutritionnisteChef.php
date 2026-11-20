@@ -13,6 +13,14 @@ namespace App\Models;
  */
 class NutritionnisteChef extends Nutritionniste
 {
+    /** Le compte chef de la clinique (le plus ancien s'il y en a plusieurs), ou null. */
+    public static function trouverPremier(): ?NutritionnisteChef
+    {
+        $id = self::lireValeur('SELECT id FROM utilisateur WHERE role = ? ORDER BY id LIMIT 1', [self::ROLE_CHEF]);
+        $chef = $id === null ? null : self::trouverParId((int) $id);
+        return $chef instanceof NutritionnisteChef ? $chef : null;
+    }
+
     public function getRole(): string
     {
         return self::ROLE_CHEF;

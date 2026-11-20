@@ -116,7 +116,7 @@ $pour = 'Pour 100 ' . $a->getUnite();
             <?php else: ?>
                 <ul class="mb-0">
                     <?php foreach ($recettes as $r): ?>
-                        <li><?= e($r['nom']) ?></li>
+                        <li><a href="<?= e(url('recettes/voir', ['id' => $r['id']])) ?>"><?= e($r['nom']) ?></a></li>
                     <?php endforeach; ?>
                 </ul>
                 <p class="small text-body-secondary mt-2 mb-0">Un aliment utilisé dans une recette ne peut pas être supprimé.</p>

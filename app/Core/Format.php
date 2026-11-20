@@ -64,6 +64,16 @@ final class Format
     }
 
     /**
+     * Quantité d'un ingrédient avec son unité : sans décimale si elle est entière,
+     * sinon à 0,1 près. Exemples : (200, 'g') → « 200 g », (12.5, 'ml') → « 12,5 ml ».
+     */
+    public static function quantite(float $quantite, string $unite): string
+    {
+        $decimales = abs($quantite - round($quantite)) < 0.05 ? 0 : 1;
+        return self::nombre($quantite, $decimales) . self::ESPACE . $unite;
+    }
+
+    /**
      * Version HTML de valeur() : une valeur inconnue affiche « — » avec
      * l'info-bulle « Donnée non disponible ». Le résultat est déjà échappé.
      */

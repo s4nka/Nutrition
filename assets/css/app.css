@@ -616,3 +616,148 @@ a:focus-visible,
     color: var(--texte-doux);
     min-width: 6.5rem;
 }
+
+/* ---------- 9. Recettes (phase 3) ---------- */
+.badge-categorie {
+    background: var(--vert-clair);
+    color: var(--vert-fonce);
+    font-weight: 600;
+}
+
+.carte-recette {
+    position: relative;
+    transition: transform .15s ease, box-shadow .15s ease;
+}
+
+.carte-recette:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 24px rgba(31, 42, 36, .1);
+}
+
+.titre-recette {
+    color: var(--texte);
+    font-weight: 700;
+}
+
+/* Les 4 apports d'une carte, sur une grille 2 × 2 */
+.apports-carte {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .5rem .75rem;
+    padding-top: .75rem;
+    border-top: 1px dashed var(--bordure);
+}
+
+.apports-carte dt {
+    font-size: .75rem;
+    font-weight: 500;
+    color: var(--texte-doux);
+}
+
+.apports-carte dd {
+    margin: 0;
+    font-weight: 700;
+}
+
+.marque-incomplet {
+    color: var(--ambre-fonce);
+    font-weight: 700;
+    cursor: help;
+}
+
+.lead-recette {
+    font-size: 1.05rem;
+    color: var(--texte-doux);
+    max-width: 60rem;
+}
+
+.etapes li {
+    margin-bottom: .6rem;
+    padding-left: .25rem;
+}
+
+.etapes li::marker {
+    color: var(--vert);
+    font-weight: 700;
+}
+
+.rappel-quantites {
+    background: var(--ambre-clair);
+    color: #7A5310;
+    border-radius: 8px;
+    padding: .5rem .75rem;
+}
+
+/* Ligne d'ingrédient : aliment (large) | quantité | bouton retirer */
+.ligne-ingredient {
+    display: grid;
+    grid-template-columns: 1fr 10rem auto;
+    gap: .5rem;
+    align-items: start;
+    margin-bottom: .5rem;
+}
+
+@media (max-width: 575.98px) {
+    .ligne-ingredient {
+        grid-template-columns: 1fr auto;
+    }
+
+    .ligne-ingredient .champ-aliment-conteneur {
+        grid-column: 1 / -1;
+    }
+}
+
+.champ-aliment-conteneur {
+    position: relative;
+}
+
+.liste-suggestions {
+    position: absolute;
+    z-index: 1050;
+    top: 100%;
+    left: 0;
+    right: 0;
+    max-height: 18rem;
+    overflow-y: auto;
+    margin: .25rem 0 0;
+    padding: .25rem 0;
+    list-style: none;
+    background: #fff;
+    border: 1px solid var(--bordure);
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(31, 42, 36, .15);
+}
+
+.liste-suggestions [role="option"] {
+    display: flex;
+    flex-direction: column;
+    padding: .45rem .75rem;
+    cursor: pointer;
+}
+
+.liste-suggestions [role="option"]:hover,
+.liste-suggestions [aria-selected="true"] {
+    background: var(--vert-clair);
+}
+
+.suggestion-nom {
+    font-weight: 500;
+}
+
+.suggestion-detail,
+.suggestion-message {
+    font-size: .8rem;
+    color: var(--texte-doux);
+}
+
+.suggestion-message {
+    padding: .45rem .75rem;
+}
+
+/* Panneau des totaux : reste visible pendant la saisie sur grand écran */
+@media (min-width: 1200px) {
+    .panneau-totaux {
+        position: sticky;
+        top: 5rem;
+    }
+}

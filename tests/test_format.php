@@ -33,6 +33,11 @@ verifierEgal('inconnue → —', '—', Format::valeur(null, 'g'));
 verifier('HTML d\'une valeur inconnue : info-bulle « Donnée non disponible »',
     str_contains(Format::valeurHtml(null, 'g'), 'title="Donnée non disponible"'));
 
+section('Quantités d\'ingrédients');
+verifierEgal('quantité entière sans décimale : 200 g', "200{$nbsp}g", Format::quantite(200.0, 'g'));
+verifierEgal('quantité décimale : 12,5 ml', "12,5{$nbsp}ml", Format::quantite(12.5, 'ml'));
+verifierEgal('milliers : 1 000 g', "1{$nbsp}000{$nbsp}g", Format::quantite(1000.0, 'g'));
+
 section('Dates');
 verifierEgal('date courte', '07/12/2026', Format::date('2026-12-07'));
 verifierEgal('date vide → —', '—', Format::date(''));

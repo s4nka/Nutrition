@@ -65,6 +65,44 @@ class Aliment extends Model
         return $aliment;
     }
 
+    /** Aliment Ciqual par son code (utilisé par le script des recettes algériennes). */
+    public static function trouverParCodeCiqual(int $code): ?Aliment
+    {
+        $id = self::lireValeur('SELECT id FROM aliment WHERE code_ciqual = ?', [$code]);
+        return $id === null ? null : self::trouverParId((int) $id);
+    }
+
+    /** Aliment personnalisé par son nom exact (utilisé par le script des recettes algériennes). */
+    public static function trouverPersonnaliseParNom(string $nom): ?Aliment
+    {
+        $id = self::lireValeur('SELECT id FROM aliment WHERE nom = ? AND source = ?', [$nom, self::SOURCE_PERSONNALISE]);
+        return $id === null ? null : self::trouverParId((int) $id);
+    }
+
+    /**
+     * Plusieurs aliments d'un coup, avec leurs valeurs : 2 requêtes au total, quel que
+     * soit le nombre d'aliments (utilisé pour les ingrédients des recettes).
+     *
+     * @param int[] $ids
+     * @return array<int, Aliment> identifiant => aliment (les identifiants inconnus sont absents)
+     */
+    public static function trouverParIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if ($ids === []) {
+            return [];
+        }
+        $marqueurs = implode(', ', array_fill(0, count($ids), '?'));
+        $lignes = self::lireTout(self::SQL_SELECTION . " WHERE a.id IN ($marqueurs)", $ids);
+        $aliments = [];
+        foreach ($lignes as $ligne) {
+            $aliment = self::depuisLigne($ligne);
+            $aliments[$aliment->id] = $aliment;
+        }
+        self::chargerValeurs(array_values($aliments));
+        return $aliments;
+    }
+
     /**
      * Liste paginée avec recherche par nom (insensible aux accents et à la casse
      * grâce à la collation utf8mb4_unicode_ci) et filtres.

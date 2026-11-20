@@ -9,6 +9,7 @@ use App\Controllers\AuthController;
 use App\Controllers\CategorieAlimentController;
 use App\Controllers\CompteController;
 use App\Controllers\NutrimentController;
+use App\Controllers\RecetteController;
 use App\Controllers\EspacePatientController;
 use App\Controllers\ErreurController;
 use App\Controllers\NutritionnisteController;
@@ -64,6 +65,17 @@ final class Router
         'aliments/mettre-a-jour' => [AlimentController::class, 'mettreAJour', [self::CHEF, self::NUTRITIONNISTE]],
         'aliments/supprimer' => [AlimentController::class, 'supprimer', [self::CHEF, self::NUTRITIONNISTE]],
         'aliments/recherche-json' => [AlimentController::class, 'rechercheJson', [self::CHEF, self::NUTRITIONNISTE]],
+
+        // Recettes (équipe) — modifier / supprimer : auteur ou chef, vérifié dans le contrôleur
+        'recettes/liste' => [RecetteController::class, 'liste', [self::CHEF, self::NUTRITIONNISTE]],
+        'recettes/voir' => [RecetteController::class, 'voir', [self::CHEF, self::NUTRITIONNISTE]],
+        'recettes/creer' => [RecetteController::class, 'creer', [self::CHEF, self::NUTRITIONNISTE]],
+        'recettes/enregistrer' => [RecetteController::class, 'enregistrer', [self::CHEF, self::NUTRITIONNISTE]],
+        'recettes/modifier' => [RecetteController::class, 'modifier', [self::CHEF, self::NUTRITIONNISTE]],
+        'recettes/mettre-a-jour' => [RecetteController::class, 'mettreAJour', [self::CHEF, self::NUTRITIONNISTE]],
+        'recettes/dupliquer' => [RecetteController::class, 'dupliquer', [self::CHEF, self::NUTRITIONNISTE]],
+        'recettes/supprimer' => [RecetteController::class, 'supprimer', [self::CHEF, self::NUTRITIONNISTE]],
+        'recettes/calcul-json' => [RecetteController::class, 'calculJson', [self::CHEF, self::NUTRITIONNISTE]],
 
         // Paramètres (chef uniquement) : nutriments suivis et catégories d'aliments
         'nutriments/liste' => [NutrimentController::class, 'liste', [self::CHEF]],

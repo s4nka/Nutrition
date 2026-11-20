@@ -234,3 +234,92 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/installer.php --demo --force
 - Correction d'un test : l'URL « q=pois chiche » n'était pas encodée (le test plantait avant son nettoyage ; les données fictives restantes sont effacées au lancement suivant).
 - `tests/lancer_tests.php` : **399 OK, 0 ÉCHEC** (8 scripts).
 - Rappel : pour réimporter, `C:\wamp64\bin\php\php8.3.28\php.exe database/import_ciqual.php database/data/ciqual.csv` (le fichier n'est pas versionné ; `installer.php --force` vide la base, il faut alors relancer l'import).
+
+---
+
+## Phase 3 — Recettes, calcul des apports, bibliothèque de plats algériens — 20/11/2026
+
+**Fait :**
+- **Objet-valeur `ApportsNutritionnels`** (immuable : chaque opération renvoie un nouvel objet, pour qu'un calcul dérivé — une portion — ne puisse jamais modifier le total) : `vide()`, `depuisAliment(Aliment, quantité)` (valeur × quantité / 100), `ajouter()`, `multiplier()`, `diviser()` (refuse ≤ 0), `get()`, `estComplet(?code)`, `getIngredientsIncomplets(?code)`, `getIncompletsParNutriment()`.
+- **Modèles** `CategorieRecette`, `Ingredient` (aliment + quantité, sans SQL : lu et écrit par la recette), `Recette` : recherche paginée avec filtres, `calculerApports()`, `calculerApportsParPortion()`, `calculerContributions()`, `valider()` (RG02, RG03, portions 1–50), `enregistrer()` recette + ingrédients en une transaction (liste remplacée en modification), `dupliquer()` (« (copie) », auteur = celui qui duplique), `supprimer()` avec RG05 (contrôle sur `repas_programme`), `peutEtreModifieePar()`, `getEtapes()`.
+- **Performance** : une recette et tous ses ingrédients avec toutes leurs valeurs = **4 requêtes** (mesuré dans le test) ; une page de 20 recettes = 5 requêtes (`Aliment::trouverParIds()`).
+- **Écrans** : liste des recettes en cartes (recherche, catégorie, origine, « Mes recettes / Toutes », pagination, apports par portion) ; fiche (en-tête, ingrédients avec la contribution de chacun, apports « Recette entière » / « Par portion », minéraux et vitamines repliables, « Estimation incomplète » avec les ingrédients concernés, étapes numérotées, Modifier / Dupliquer / Supprimer selon les droits) ; formulaire avec lignes dynamiques (`assets/js/recette-form.js` : auto-complétion clavier et souris sur `aliments/recherche-json`, unité g/ml affichée, ajout et retrait de lignes, totaux en direct 400 ms après la saisie via `recettes/calcul-json`, calculés par le serveur avec les mêmes classes). Menu « Recettes ». La fiche aliment donne maintenant le lien vers les recettes qui l'utilisent.
+- **`database/seed_recettes_algeriennes.php`** : 34 recettes (§8.2), auteur = chef, ré-exécutable (mise à jour par nom), 68 aliments Ciqual référencés par code avec vérification du nom exact (arrêt sinon), rapport de vraisemblance.
+
+**Aliments personnalisés créés par le script** (valeurs COPIÉES de l'aliment Ciqual indiqué, jamais saisies à la main ; remarque « Valeurs reprises de : … (Ciqual 2025, code …) — approximation ») :
+
+| Aliment personnalisé | Valeurs reprises de (Ciqual 2025) |
+|---|---|
+| Smen (beurre clarifié traditionnel) | Huile de beurre ou beurre concentré (16401) |
+| Ras el hanout (mélange d'épices) | Curry, poudre (11005) |
+| Lben (lait fermenté) | Lait fermenté à boire ou lait ribot, nature, au lait entier (19805) |
+| Vermicelle (cheveux d'ange), sec, cru | Pâtes sèches, standard, crues (9810) |
+| Tlitli (pâtes en grains), sec, cru | Pâtes sèches, standard, crues (9810) |
+| Berkoukes (plombs de pâte), sec, cru | Pâtes sèches, standard, crues (9810) |
+| Rechta (nouilles fines), sèche, crue | Pâtes sèches, standard, crues (9810) |
+| Rougag (galette fine séchée pour chakhchoukha) | Pain azyme, préemballé (7114) |
+
+Présents dans Ciqual 2025 et utilisés directement : frik (51510), feuille de brick (51550), graine de couscous précuite (9681). Les seuls vermicelles de Ciqual sont de riz ou de soja, d'où le vermicelle de blé personnalisé.
+
+**Rapport de vraisemblance (par portion)** — « ! » = hors de la fourchette demandée :
+
+| | Recette | Catégorie | kcal | Prot. g | Gluc. g | Lip. g |
+|---|---|---|---|---|---|---|
+| | Chorba frik | Soupe | 273 | 14,1 | 20,9 | 13,3 |
+| | Harira | Soupe | 289 | 15,8 | 30,5 | 10,1 |
+| | Chorba beida | Soupe | 273 | 17,4 | 18,0 | 13,8 |
+| | Chorba de légumes | Soupe | 164 | 3,9 | 22,3 | 5,5 |
+| | Lentilles (adès) | Soupe | 266 | 14,2 | 32,5 | 6,3 |
+| | Couscous aux légumes et à la viande | Plat principal | 718 | 32,5 | 92,3 | 21,9 |
+| | Rechta | Plat principal | 727 | 33,6 | 85,1 | 26,4 |
+| | Chakhchoukha | Plat principal | 649 | 28,9 | 76,6 | 23,4 |
+| | Berkoukes | Plat principal | 588 | 27,1 | 79,4 | 16,3 |
+| | Tlitli au poulet | Plat principal | 672 | 33,0 | 71,5 | 27,0 |
+| ! | Dolma (légumes farcis) | Plat principal | 324 | 18,5 | 19,7 | 18,1 |
+| | Tajine zitoune | Plat principal | 396 | 22,4 | 7,2 | 29,7 |
+| | Chtitha djaj | Plat principal | 414 | 27,5 | 11,6 | 27,7 |
+| | Mtewem | Plat principal | 401 | 30,5 | 9,8 | 26,1 |
+| ! | Loubia (haricots blancs en sauce) | Plat principal | 313 | 16,8 | 34,6 | 9,4 |
+| | Dobara | Plat principal | 450 | 23,7 | 45,5 | 15,1 |
+| ! | Sardines grillées | Plat principal | 321 | 29,8 | 1,3 | 21,5 |
+| | Poulet rôti et légumes | Plat principal | 554 | 33,1 | 30,1 | 31,4 |
+| | Salade méchouia | Entrée / salade | 151 | 5,0 | 8,1 | 10,1 |
+| | Hmiss | Entrée / salade | 126 | 2,0 | 10,6 | 7,5 |
+| | Salade de crudités | Entrée / salade | 127 | 1,9 | 7,0 | 9,4 |
+| | Bourek à la viande | Entrée / salade | 316 | 13,9 | 21,7 | 18,9 |
+| | Garantita (karantika) | Entrée / salade | 190 | 7,9 | 14,8 | 10,3 |
+| | Kesra (matlouâ) | Pain / galette | 244 | 7,5 | 44,9 | 3,3 |
+| | Mhadjeb | Pain / galette | 374 | 8,1 | 49,7 | 14,9 |
+| | Msemen | Pain / galette | 325 | 6,5 | 45,8 | 12,4 |
+| | Baghrir | Pain / galette | 297 | 7,7 | 54,1 | 5,0 |
+| | Lben et dattes | Collation | 276 | 9,4 | 37,3 | 8,1 |
+| | Café au lait et kesra | Petit-déjeuner | 359 | 12,5 | 62,6 | 6,1 |
+| | Mesfouf | Petit-déjeuner | 473 | 13,2 | 78,1 | 11,0 |
+| | Fruits de saison | Collation | 154 | 2,0 | 31,2 | 0,3 |
+| ! | Omelette aux légumes (moderne) | Plat principal | 318 | 20,6 | 6,6 | 22,6 |
+| ! | Salade composée au thon (moderne) | Entrée / salade | 391 | 28,6 | 20,5 | 20,4 |
+| | Riz et poulet grillé (moderne) | Plat principal | 547 | 41,9 | 61,7 | 13,2 |
+
+Les 4 macronutriments sont complets pour les 34 recettes. **5 recettes à faire vérifier** (les quantités n'ont pas été ajustées pour entrer dans les fourchettes) : dolma, loubia et sardines se mangent avec du pain, non compté dans la recette ; l'omelette (3 œufs par personne) est un plat léger ; la salade au thon est une salade-repas complète.
+
+**Décisions prises / écarts :**
+1. Valeurs inconnues suivies **nutriment par nutriment** (`estComplet('energie')`) : sinon presque toutes les recettes seraient « incomplètes » à cause de la vitamine D. Si aucune valeur n'est connue pour un nutriment, le résultat reste inconnu (« — ») au lieu d'un 0 trompeur. La fiche n'affiche l'avertissement que pour les nutriments principaux ; les secondaires incomplets sont signalés dans leur section.
+2. Dans le seed, l'eau de cuisson n'est pas un ingrédient (énergie nulle ; l'eau du robinet ajouterait seulement un peu de calcium) : elle est indiquée dans les étapes. Les quantités sont des estimations standard d'une recette familiale, à faire valider par un professionnel.
+3. « Café au lait et kesra » : une recette ne peut pas contenir une autre recette ; la part de kesra est représentée par 1/8 des ingrédients de la recette « Kesra (matlouâ) » (expliqué dans la recette).
+4. « Dupliquer » ouvre directement le formulaire de modification de la copie. La suppression refusée (RG05) indique le nombre de repas et de programmes concernés, sans nommer les patients (confidentialité).
+5. `ApportsNutritionnels::estComplet()` et `getIngredientsIncomplets()` acceptent un code de nutriment facultatif (compatible avec le diagramme de classes).
+6. Le seed n'est pas lancé par `installer.php` (il dépend de l'import Ciqual). Ordre d'installation complet : `installer.php --demo --force`, puis `import_ciqual.php database/data/ciqual.csv`, puis `seed_recettes_algeriennes.php`.
+
+**Tests effectués :**
+- Chaîne complète sur une base vidée : `installer.php --demo --force` → `import_ciqual.php` (3 484 aliments, 0 avertissement) → `seed_recettes_algeriennes.php` (34 recettes créées) ; seed relancé : 0 créée, 34 mises à jour, aucun doublon.
+- `php -l` sur les 76 fichiers PHP : aucune erreur.
+- `tests/lancer_tests.php` : **525 OK, 0 ÉCHEC** (10 scripts), dont :
+  - `test_calcul.php` (76) : opérations de `ApportsNutritionnels` (addition, multiplication, division, inconnues, division par 0 refusée, immuabilité) ; **exemple du couscous** (semoule 200 g, carottes 100 g, courgettes 100 g, pois chiches 50 g, viande 150 g, 2 portions) avec 5 aliments fictifs et des résultats calculés à la main (énergie 1 320 kcal / 660 kcal par portion, protéines 63,5 / 31,75 g, glucides 176 / 88 g, lipides 36,25 / 18,125 g, fibres incomplètes à cause de la viande) ; contributions ; RG02, RG03, RG05 ; duplication ; droits ; nombre de requêtes.
+  - `test_http_recettes.php` (47) : erreurs de formulaire (RG02, RG03 avec le nom de l'aliment, ligne sans aliment, quantité invalide), création avec virgule, fiche (valeurs affichées vérifiées à la main), calcul en direct (JSON, sans jeton → 403, sans session → 401), collègue → 403 mais duplication possible, « Mes recettes », modification, RG05 via l'interface.
+  - `test_format.php` : + 3 vérifications de `Format::quantite()`.
+- Contrôle visuel : liste en cartes, fiche du couscous (contributions vérifiées : semoule 345 × 6 = 2 070 kcal), auto-complétion au clavier, totaux en direct (345 × 2 = 690 kcal, ÷ 4 = 173 kcal).
+- Relecture : échappement, CSRF, `requirePost()`, contrôles de propriété, SQL, textes anglais : rien à signaler.
+
+**À tester manuellement par l'étudiant :** voir la liste de contrôle de fin de phase 3.
+
+**Reste à faire / problèmes connus :** faire valider par un professionnel les quantités des 34 recettes, en priorité les 5 signalées.
