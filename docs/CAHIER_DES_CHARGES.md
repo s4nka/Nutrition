@@ -302,7 +302,9 @@ nutrition/
 ## 8. Données initiales
 
 ### 8.1 Aliments
-Import de la table **Ciqual 2025 (ANSES)** par le script `import_ciqual.php`, à partir du fichier officiel téléchargé sur ciqual.anses.fr et enregistré au format CSV. Le chemin du fichier est indiqué au moment de l'import. Les aliments typiques absents de Ciqual (frik, feuilles de dioul…) sont ajoutés comme aliments personnalisés. Leurs valeurs viennent de l'aliment Ciqual le plus proche, ce qui est indiqué dans le champ `remarque`.
+Import de la table **Ciqual 2025 (ANSES)** par le script `import_ciqual.php`, à partir du fichier officiel téléchargé sur ciqual.anses.fr et enregistré au format CSV. Le chemin du fichier est indiqué au moment de l'import. La version utilisée est la **table Ciqual 2025** (fichier `Table Ciqual 2025_FR_2025_11_03.xlsx`, publiée par l'Anses sur recherche.data.gouv.fr, DOI 10.57745/RDMHWY).
+
+**Valeur énergétique retenue** (décision de la phase 2) : la colonne « Energie, N x facteur Jones, avec fibres (kcal/100 g) » de Ciqual, et non la colonne « Energie, Règlement UE N° 1169/2011 (kcal/100 g) ». Toutes les valeurs d'énergie de l'application (aliments, recettes, programmes) reposent sur cette colonne. Les aliments typiques absents de Ciqual (frik, feuilles de dioul…) sont ajoutés comme aliments personnalisés. Leurs valeurs viennent de l'aliment Ciqual le plus proche, ce qui est indiqué dans le champ `remarque`.
 
 ### 8.2 Bibliothèque de plats algériens (environ 30 recettes)
 Les recettes sont saisies avec des quantités standard estimées, **à faire valider si possible par un professionnel**.

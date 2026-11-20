@@ -216,3 +216,12 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/installer.php --demo --force
 **Pas encore fait (en attente du fichier Ciqual) :**
 - Simulation puis import réel de la table Ciqual 2025 : le fichier `database/data/ciqual.csv` n'est pas présent sur la machine.
 - Mesure des temps de réponse avec ~3 500 aliments (le test est prêt : il s'exécute automatiquement dans `test_http_aliments.php` dès que la base contient plus de 1 000 aliments).
+
+### Phase 2 — Fichier Ciqual 2025 et choix de la colonne d'énergie — 20/11/2026
+
+- **Fichier** : ciqual.anses.fr étant en maintenance (HTTP 503), la table a été téléchargée (avec l'accord de l'étudiant) depuis recherche.data.gouv.fr, où l'Anses la publie : « Table de composition nutritionnelle des aliments Ciqual 2025 », DOI 10.57745/RDMHWY, fichier `Table Ciqual 2025_FR_2025_11_03.xlsx` (1,5 Mo, MD5 `0d9758ce23f3f13dd63a005bc1bb4f2c`). Converti en `database/data/ciqual.csv` (UTF-8, « ; », 3 484 aliments) par un petit script PHP hors projet. Le dossier `database/data/` n'est pas versionné.
+- **Particularité de la table 2025** : ses en-têtes et certains noms contiennent des retours à la ligne à la place des « / » (« kcal⏎100 g »). L'import remet les en-têtes, les noms d'aliments et les groupes sur une seule ligne ; la première lettre des groupes est mise en majuscule (« Viandes, oeufs, poissons »).
+- **Décision de l'étudiant (énergie)** : colonne « Energie, N x facteur Jones, avec fibres (kcal/100 g) », et non « Règlement UE N° 1169/2011 ». Reportée au cahier des charges §8.1. Vérification sur le fichier : les deux colonnes ont exactement les mêmes 143 valeurs inconnues (4 %), et quand les deux sont connues l'écart médian est 0 kcal (90e centile 1,4 kcal, maximum 31 kcal).
+- **Simulation** : 17 colonnes associées, 3 484 aliments, 0 ligne ignorée, 12 catégories (dont « Non classé » pour 1 aliment sans groupe), 6 770 valeurs inconnues sur 48 776, 0 avertissement.
+- `tests/test_ciqual_parsing.php` : 61 OK (format d'en-tête 2025, colonne Jones en kcal et jamais en kJ, noms remis sur une ligne).
+- **Import réel : en attente de l'accord de l'étudiant.**

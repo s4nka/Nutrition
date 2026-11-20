@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Core\Format;
 use App\Core\Model;
 
 /**
@@ -39,7 +40,9 @@ class ImportCiqual extends Model
      * mais pas « sucres totaux… »).
      */
     public const MOTIFS_NUTRIMENTS = [
-        'energie' => '/^energie\b.*1169\/2011.*kcal/',
+        // Choix validé par l'étudiant (phase 2) : énergie calculée avec le facteur de Jones,
+        // fibres comprises, en kcal — et non la colonne « Règlement UE 1169/2011 ».
+        'energie' => '/^energie, n x facteur jones, avec fibres\b.*\bkcal\b/',
         'proteines' => '/^proteines, n x facteur de jones\b/',
         'glucides' => '/^glucides\s*\(/',
         'sucres' => '/^sucres\s*\(/',
@@ -186,7 +189,7 @@ class ImportCiqual extends Model
                 : array_keys(array_filter($normalises, fn (string $e) => str_contains($e, $motCle)));
             $erreurs[] = "Nutriment « $code » : " . ($trouvees === [] ? 'aucune colonne trouvée' : 'plusieurs colonnes possibles')
                 . '. En-têtes candidats : ' . ($candidats === [] ? '(aucun)'
-                    : implode(' | ', array_map(fn (int $i) => '« ' . $entetes[$i] . ' »', $candidats)));
+                    : implode(' | ', array_map(fn (int $i) => '« ' . self::surUneLigne($entetes[$i]) . ' »', $candidats)));
         }
         return [$colonnes, $erreurs];
     }
@@ -248,14 +251,23 @@ class ImportCiqual extends Model
         return $this->erreursColonnes;
     }
 
-    /** @return array<string, string> clé => en-tête du fichier qui lui est associé */
+    /** @return array<string, string> clé => en-tête du fichier qui lui est associé (sur une seule ligne) */
     public function getAssociation(): array
     {
         $association = [];
         foreach ($this->colonnes as $cle => $numero) {
-            $association[$cle] = $this->entetes[$numero];
+            $association[$cle] = self::surUneLigne($this->entetes[$numero]);
         }
         return $association;
+    }
+
+    /**
+     * En-tête affiché sur une seule ligne : la table Ciqual 2025 contient des retours
+     * à la ligne dans ses en-têtes (à la place des « / » : « kcal⏎100 g »).
+     */
+    public static function surUneLigne(string $entete): string
+    {
+        return trim(preg_replace('/\s+/u', ' ', $entete));
     }
 
     /**
@@ -273,12 +285,15 @@ class ImportCiqual extends Model
         $ignorees = 0;
         foreach ($this->lignes as $numero => $ligne) {
             $code = trim((string) ($ligne[$this->colonnes['code']] ?? ''));
-            $nom = trim((string) ($ligne[$this->colonnes['nom']] ?? ''));
+            // La table Ciqual 2025 contient des retours à la ligne et des espaces doubles
+            // dans les noms : on les remet sur une seule ligne.
+            $nom = self::surUneLigne((string) ($ligne[$this->colonnes['nom']] ?? ''));
             if (!ctype_digit($code) || $nom === '') {
                 $ignorees++;   // ligne sans code numérique ou sans nom
                 continue;
             }
-            $groupe = trim((string) ($ligne[$this->colonnes['groupe']] ?? ''));
+            // Groupe sur une ligne, première lettre en majuscule (« viandes, oeufs, poissons » → « Viandes, oeufs, poissons »).
+            $groupe = Format::majuscule(self::surUneLigne((string) ($ligne[$this->colonnes['groupe']] ?? '')));
             $valeurs = [];
             foreach (array_keys(self::MOTIFS_NUTRIMENTS) as $codeNutriment) {
                 $brut = (string) ($ligne[$this->colonnes[$codeNutriment]] ?? '');

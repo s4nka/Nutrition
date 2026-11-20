@@ -74,11 +74,21 @@ $entetes = [
 ];
 [$colonnes, $erreurs] = ImportCiqual::associerColonnes($entetes);
 verifierEgal('toutes les colonnes associées, sans erreur', [], $erreurs);
-verifierEgal('énergie = colonne kcal du règlement 1169/2011 (pas kJ, pas Jones)', 5, $colonnes['energie'] ?? null);
+verifierEgal('énergie = colonne « N x facteur Jones, avec fibres » en kcal (pas kJ, pas Règlement 1169/2011)', 6, $colonnes['energie'] ?? null);
 verifierEgal('protéines = N x facteur de Jones (pas N x 6.25)', 7, $colonnes['proteines'] ?? null);
 verifierEgal('sucres = « Sucres » (pas le fructose)', 11, $colonnes['sucres'] ?? null);
 verifierEgal('AG saturés (pas monoinsaturés)', 14, $colonnes['ags'] ?? null);
 verifierEgal('vitamine D', 21, $colonnes['vit_d'] ?? null);
+
+// En-têtes au format de la table Ciqual 2025 : retours à la ligne à la place des « / ».
+$entetes2025 = array_map(fn (string $e) => str_replace(['/', ' (', ', '], ["\r\n", "\r\n(", ",\r\n"], $e), $entetes);
+[$colonnes2025, $erreurs2025] = ImportCiqual::associerColonnes($entetes2025);
+verifierEgal('format Ciqual 2025 (retours à la ligne) : toutes les colonnes associées', [], $erreurs2025);
+verifierEgal('format Ciqual 2025 : même association qu\'avec les « / »', $colonnes, $colonnes2025);
+$avecKj = array_values(array_filter($entetes, fn ($e) => !str_contains($e, 'avec fibres  (kcal')));
+$avecKj[] = 'Energie, N x facteur Jones, avec fibres (kJ/100 g)';
+[, $erreurs] = ImportCiqual::associerColonnes($avecKj);
+verifier('seule la version kJ présente : énergie introuvable (le kJ n\'est jamais pris)', count($erreurs) === 1 && str_contains($erreurs[0], 'energie'));
 
 $sansFibres = array_values(array_filter($entetes, fn ($e) => !str_starts_with($e, 'Fibres')));
 [, $erreurs] = ImportCiqual::associerColonnes($sansFibres);
@@ -96,7 +106,7 @@ $lignes = [
     '01;Groupe test é;99990001;Aliment test A, cuit;1000;250;240;10,5;11;40;2,5;traces;0;3,1;0,4;1;< 0,5;20;1,2;30;150;-;0;0,1',
     '01;Groupe test é;99990002;Aliment test B;100;25;24;1;1;-;0;2;1;;-;-;0,01;5;0,1;3;100;0;12,5;-',
     '02;;99990003;Aliment test C sans groupe;10;2;2;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0',
-    '02;Groupe test 2;99990004;Aliment test D;10;2;2;n.d.;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0',
+    "02;\"groupe test\r\n2\";99990004;\"Aliment  test\r\nD\";10;2;2;n.d.;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0",
     '02;Groupe test 2;;Ligne sans code;10;2;2;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0;0',
     '',
 ];
@@ -115,13 +125,15 @@ verifierEgal('1 ligne sans code ignorée', 1, $lecture['ignorees']);
 verifierEgal('1 avertissement (« n.d. »)', 1, count($lecture['avertissements']));
 $a = $aliments[0];
 verifierEgal('nom avec accents relu correctement', 'Groupe test é', $a['groupe']);
-verifierEgal('énergie lue dans la bonne colonne (kcal)', 250.0, $a['valeurs']['energie']);
+verifierEgal('énergie lue dans la bonne colonne (Jones, kcal : 240, et non 250 ni 1000)', 240.0, $a['valeurs']['energie']);
 verifierEgal('virgule décimale', 10.5, $a['valeurs']['proteines']);
 verifierEgal('traces → 0', 0.0, $a['valeurs']['sucres']);
 verifierEgal('< 0,5 → 0', 0.0, $a['valeurs']['sel']);
 verifierEgal('- → inconnue', null, $a['valeurs']['vit_d']);
 verifierEgal('vide → inconnue', null, $aliments[1]['valeurs']['fibres']);
 verifierEgal('groupe vide → « Non classé »', ImportCiqual::GROUPE_PAR_DEFAUT, $aliments[2]['groupe']);
+verifierEgal('nom avec retour à la ligne et espace double remis sur une ligne', 'Aliment test D', $aliments[3]['nom']);
+verifierEgal('groupe sur une ligne, première lettre en majuscule', 'Groupe test 2', $aliments[3]['groupe']);
 
 section('Import d\'essai (transaction annulée)');
 $db = Database::getConnexion();
@@ -134,7 +146,7 @@ try {
     $aliment = Aliment::trouverParId($id);
     verifier('source ciqual, unité g, sans créateur',
         $aliment->estCiqual() && $aliment->getUnite() === 'g' && $aliment->getCreePar() === null);
-    verifierEgal('valeur relue : énergie', 250.0, $aliment->getValeur('energie'));
+    verifierEgal('valeur relue : énergie', 240.0, $aliment->getValeur('energie'));
     verifierEgal('inconnue relue comme null', null, $aliment->getValeur('vit_d'));
     verifierEgal('0 relu comme 0', 0.0, $aliment->getValeur('vit_c'));
 
