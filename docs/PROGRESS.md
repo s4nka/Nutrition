@@ -177,3 +177,42 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/installer.php --demo --force
 - Relecture (échappement, CSRF, `requirePost()`, SQL, textes anglais) : rien à signaler.
 
 **Reste à faire / problèmes connus :** plus de question ouverte. RG15 sera contrôlée de bout en bout (HTTP 403 après réaffectation) en phase 4, quand la réaffectation et les dossiers patients existeront ; RG16 côté PHP en phase 5.
+
+---
+
+## Phase 2 — Aliments, nutriments, import Ciqual — 20/11/2026 (import réel en attente du fichier)
+
+**Fait :**
+- Modèles : `Nutriment` (liste ordonnée, principaux / secondaires, ajout avec valeur NULL pour chaque aliment existant, code non modifiable), `CategorieAliment` (liste avec nombre d'aliments, création, renommage, suppression seulement si vide), `Aliment` (valeurs `code => float|null`, recherche paginée insensible aux accents, recherche rapide pour l'auto-complétion, `enregistrer()` aliment + valeurs dans une transaction, `estUtilise()`, `getRecettesUtilisatrices()`, `supprimer()` avec RG04 et la liste des recettes, `peutEtreModifiePar()`, `getValeur()`), `ImportCiqual` (lecture et import de la table Ciqual).
+- `Model::enTransaction()` : une seule méthode pour « tout ou rien », qui rejoint une transaction déjà ouverte (installateur, import, tests). `Nutritionniste::enregistrer()` l'utilise désormais.
+- `database/import_ciqual.php` (CLI) : détection de l'encodage (UTF-8 avec ou sans BOM, Windows-1252 converti) et du séparateur (; , tabulation), association des colonnes par mots de l'en-tête (sans accents ni majuscules) affichée avant tout import, arrêt avec la liste des en-têtes candidats si une colonne manque ou est ambiguë, lecture des valeurs (« - »/vide → NULL, « traces » → 0, « < x » → 0, virgule), `--simulation` (association, 5 aliments d'exemple, comptes, rien d'écrit), import réel en une transaction avec mise à jour par code Ciqual, catégories créées depuis les groupes, progression et bilan.
+- Écrans (nutritionnistes et chef) : liste des aliments (recherche, filtres catégorie et source, pagination, énergie / protéines / glucides / lipides pour 100 g ou 100 ml, « — » avec info-bulle), fiche (nutriments principaux puis minéraux et vitamines, origine, créateur, recettes qui l'utilisent), ajout / modification (une saisie par nutriment, vide = inconnue, virgule acceptée), suppression avec confirmation et RG04.
+- Point d'accès JSON `aliments/recherche-json?q=…` (2 caractères minimum, 15 résultats au plus : id, nom, unite, categorie, energie, energie_texte). Les routes `…-json` répondent en JSON 401 / 403 au lieu de rediriger.
+- Chef : « Nutriments suivis » (liste, ajout, modification du nom, de l'unité, de l'ordre et de l'affichage principal / secondaire) et « Catégories d'aliments » (liste, ajout, renommage dans une fenêtre, suppression si vide).
+- Menu latéral : « Aliments » pour l'équipe ; groupe « Administration » (Nutritionnistes, Nutriments suivis, Catégories d'aliments) pour le chef ; « Mon espace ».
+- Aides de formulaire communes `classeChamp()`, `erreurChamp()`, `decritErreur()` (les deux formulaires de la phase 1 les utilisent aussi) ; variable `$scripts` du gabarit pour les JS propres à une page (`assets/js/aliment-form.js`).
+
+**Fichiers principaux :** `app/Models/{Aliment,Nutriment,CategorieAliment,ImportCiqual}.php`, `app/Controllers/{Aliment,Nutriment,CategorieAliment}Controller.php`, `app/Views/{aliments,nutriments,categories-aliments}/*`, `database/import_ciqual.php`, `tests/{test_aliment,test_ciqual_parsing,test_http_aliments,navigateur}.php`.
+
+**Décisions prises / écarts :**
+1. Chaque aliment a une ligne par nutriment dans `aliment_nutriment` (NULL si inconnue) : `Aliment::enregistrer()` les écrit toutes, et l'ajout d'un nutriment insère NULL pour tous les aliments. Une ligne absente reste lue comme « inconnue » (sécurité).
+2. Pour un aliment personnalisé, la remarque (« Origine des valeurs ») est obligatoire : on doit savoir d'où viennent les valeurs.
+3. L'unité (g / ml) d'un aliment déjà utilisé dans une recette ne peut plus changer (les quantités des recettes sont exprimées dans cette unité, RG01). Un aliment Ciqual est toujours pour 100 g.
+4. Le chef peut supprimer un aliment Ciqual non utilisé (un nouvel import le recréerait).
+5. Pas de suppression de nutriment (non demandée ; elle effacerait des données de tous les aliments).
+6. Import : les valeurs sont écrites avec `REPLACE INTO` ; les nutriments ajoutés par le chef et absents de Ciqual ne sont pas touchés ; un groupe vide devient la catégorie « Non classé ».
+7. La classe `ImportCiqual` est dans `app/Models/` (elle écrit en base) ; le script CLI ne fait qu'afficher.
+8. Dans la fiche aliment, les recettes qui l'utilisent sont listées sans lien (les fiches recettes arrivent en phase 3).
+
+**Tests effectués :**
+- `php -l` sur les 65 fichiers PHP : aucune erreur.
+- `tests/lancer_tests.php` : **389 OK, 0 ÉCHEC** (8 scripts).
+  - `test_ciqual_parsing.php` (56) : « - », vide, « traces », « < 0,5 », « 12,5 », « 0 », « 3,10 » avec espaces, valeurs non reconnues, chaîne Windows-1252, BOM, séparateurs, association des colonnes (kcal et non kJ, N x facteur de Jones et non N x 6,25, sucres et non fructose, AG saturés et non mono-insaturés), colonne manquante ou ambiguë → arrêt avec candidats, lecture d'un fichier d'essai Windows-1252, import d'essai deux fois (mise à jour sans doublon) dans une transaction annulée.
+  - `test_aliment.php` (48) : NULL reste NULL et 0 reste 0, 14 lignes par aliment, remplacement des valeurs, droits (créateur, collègue, chef, Ciqual), recherche sans accents, recherche rapide, RG04 avec message citant la recette, cascade des valeurs, catégorie non vide, nouveau nutriment → NULL partout.
+  - `test_http_aliments.php` (58) : liste, recherche « semoule » (et « SÉMOULE DE BLE »), filtres, fiche, nutritionniste qui modifie un aliment Ciqual ou celui d'une collègue → 403 (GET et POST), ajout avec erreurs puis valide (virgule), RG04 via l'interface, unité verrouillée, JSON (champs, 2 caractères, 15 max, 401 sans session), paramètres du chef, nutritionniste sur les paramètres → 403.
+- Contrôle visuel : liste, fiche, formulaire (largeur réduite), menu avec le groupe « Administration ».
+- Relecture : échappement, CSRF, `requirePost()`, SQL (les seules concaténations sont des clauses construites à partir de textes fixes et de marqueurs), textes anglais : rien à signaler.
+
+**Pas encore fait (en attente du fichier Ciqual) :**
+- Simulation puis import réel de la table Ciqual 2025 : le fichier `database/data/ciqual.csv` n'est pas présent sur la machine.
+- Mesure des temps de réponse avec ~3 500 aliments (le test est prêt : il s'exécute automatiquement dans `test_http_aliments.php` dès que la base contient plus de 1 000 aliments).

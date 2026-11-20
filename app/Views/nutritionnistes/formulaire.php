@@ -23,10 +23,6 @@ $annuler = $creation
     : url('nutritionnistes/voir', ['id' => $nutritionniste->getId()]);
 
 $valeur = fn (string $champ): string => (string) ($valeurs[$champ] ?? '');
-$classe = fn (string $champ, string $base = 'form-control'): string => $base . (isset($erreurs[$champ]) ? ' is-invalid' : '');
-$erreur = fn (string $champ): string => isset($erreurs[$champ])
-    ? '<div class="invalid-feedback" id="erreur-' . e($champ) . '">' . e($erreurs[$champ]) . '</div>' : '';
-$decrit = fn (string $champ): string => isset($erreurs[$champ]) ? 'aria-describedby="erreur-' . e($champ) . '"' : '';
 ?>
 <h1 class="titre-page"><?= e($titre) ?></h1>
 
@@ -45,27 +41,27 @@ $decrit = fn (string $champ): string => isset($erreurs[$champ]) ? 'aria-describe
     <div class="row g-3 mb-4">
         <div class="col-md-6">
             <label for="prenom" class="form-label">Prénom <span class="obligatoire" aria-hidden="true">*</span></label>
-            <input type="text" class="<?= $classe('prenom') ?>" id="prenom" name="prenom" value="<?= e($valeur('prenom')) ?>"
-                   placeholder="Ex. : Karim" maxlength="100" required <?= $decrit('prenom') ?>>
-            <?= $erreur('prenom') ?>
+            <input type="text" class="<?= classeChamp($erreurs, 'prenom') ?>" id="prenom" name="prenom" value="<?= e($valeur('prenom')) ?>"
+                   placeholder="Ex. : Karim" maxlength="100" required <?= decritErreur($erreurs, 'prenom') ?>>
+            <?= erreurChamp($erreurs, 'prenom') ?>
         </div>
         <div class="col-md-6">
             <label for="nom" class="form-label">Nom <span class="obligatoire" aria-hidden="true">*</span></label>
-            <input type="text" class="<?= $classe('nom') ?>" id="nom" name="nom" value="<?= e($valeur('nom')) ?>"
-                   placeholder="Ex. : Haddad" maxlength="100" required <?= $decrit('nom') ?>>
-            <?= $erreur('nom') ?>
+            <input type="text" class="<?= classeChamp($erreurs, 'nom') ?>" id="nom" name="nom" value="<?= e($valeur('nom')) ?>"
+                   placeholder="Ex. : Haddad" maxlength="100" required <?= decritErreur($erreurs, 'nom') ?>>
+            <?= erreurChamp($erreurs, 'nom') ?>
         </div>
         <div class="col-md-6">
             <label for="telephone" class="form-label">Téléphone</label>
-            <input type="tel" class="<?= $classe('telephone') ?>" id="telephone" name="telephone" value="<?= e($valeur('telephone')) ?>"
-                   placeholder="Ex. : 0550 12 34 56" maxlength="20" <?= $decrit('telephone') ?>>
-            <?= $erreur('telephone') ?>
+            <input type="tel" class="<?= classeChamp($erreurs, 'telephone') ?>" id="telephone" name="telephone" value="<?= e($valeur('telephone')) ?>"
+                   placeholder="Ex. : 0550 12 34 56" maxlength="20" <?= decritErreur($erreurs, 'telephone') ?>>
+            <?= erreurChamp($erreurs, 'telephone') ?>
         </div>
         <div class="col-md-6">
             <label for="specialite" class="form-label">Spécialité</label>
-            <input type="text" class="<?= $classe('specialite') ?>" id="specialite" name="specialite" value="<?= e($valeur('specialite')) ?>"
-                   placeholder="Ex. : Nutrition sportive" maxlength="150" <?= $decrit('specialite') ?>>
-            <?= $erreur('specialite') ?>
+            <input type="text" class="<?= classeChamp($erreurs, 'specialite') ?>" id="specialite" name="specialite" value="<?= e($valeur('specialite')) ?>"
+                   placeholder="Ex. : Nutrition sportive" maxlength="150" <?= decritErreur($erreurs, 'specialite') ?>>
+            <?= erreurChamp($erreurs, 'specialite') ?>
         </div>
     </div>
 
@@ -73,31 +69,31 @@ $decrit = fn (string $champ): string => isset($erreurs[$champ]) ? 'aria-describe
     <div class="row g-3 mb-4">
         <div class="col-md-6">
             <label for="email" class="form-label">Adresse e-mail <span class="obligatoire" aria-hidden="true">*</span></label>
-            <input type="email" class="<?= $classe('email') ?>" id="email" name="email" value="<?= e($valeur('email')) ?>"
-                   placeholder="prenom.nom@exemple.dz" maxlength="190" required autocomplete="off" <?= $decrit('email') ?>>
+            <input type="email" class="<?= classeChamp($erreurs, 'email') ?>" id="email" name="email" value="<?= e($valeur('email')) ?>"
+                   placeholder="prenom.nom@exemple.dz" maxlength="190" required autocomplete="off" <?= decritErreur($erreurs, 'email') ?>>
             <div class="form-text">C'est l'identifiant de connexion.</div>
-            <?= $erreur('email') ?>
+            <?= erreurChamp($erreurs, 'email') ?>
         </div>
         <?php if ($creation): ?>
             <div class="col-md-6"></div>
             <div class="col-md-6">
                 <label for="mot_de_passe" class="form-label">Mot de passe provisoire <span class="obligatoire" aria-hidden="true">*</span></label>
                 <div class="input-group has-validation">
-                    <input type="password" class="<?= $classe('mot_de_passe') ?>" id="mot_de_passe" name="mot_de_passe"
-                           autocomplete="new-password" required minlength="8" <?= $decrit('mot_de_passe') ?>>
+                    <input type="password" class="<?= classeChamp($erreurs, 'mot_de_passe') ?>" id="mot_de_passe" name="mot_de_passe"
+                           autocomplete="new-password" required minlength="8" <?= decritErreur($erreurs, 'mot_de_passe') ?>>
                     <button type="button" class="btn btn-outline-secondary" data-afficher-mot-de-passe="mot_de_passe"
                             aria-label="Afficher le mot de passe" title="Afficher le mot de passe">
                         <i class="bi bi-eye" aria-hidden="true"></i>
                     </button>
-                    <?= $erreur('mot_de_passe') ?>
+                    <?= erreurChamp($erreurs, 'mot_de_passe') ?>
                 </div>
                 <div class="form-text">Au moins 8 caractères, dont une lettre et un chiffre. La personne pourra le changer dans « Mon compte ».</div>
             </div>
             <div class="col-md-6">
                 <label for="confirmation" class="form-label">Confirmation <span class="obligatoire" aria-hidden="true">*</span></label>
-                <input type="password" class="<?= $classe('confirmation') ?>" id="confirmation" name="confirmation"
-                       autocomplete="new-password" required <?= $decrit('confirmation') ?>>
-                <?= $erreur('confirmation') ?>
+                <input type="password" class="<?= classeChamp($erreurs, 'confirmation') ?>" id="confirmation" name="confirmation"
+                       autocomplete="new-password" required <?= decritErreur($erreurs, 'confirmation') ?>>
+                <?= erreurChamp($erreurs, 'confirmation') ?>
             </div>
         <?php endif; ?>
     </div>

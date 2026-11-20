@@ -12,11 +12,6 @@ use App\Models\Utilisateur;
 $filAriane = [['Mon compte', null]];
 $u = $utilisateurConnecte;
 
-/** Affiche le message d'erreur d'un champ (Bootstrap is-invalid). */
-$erreurChamp = function (string $champ) use ($erreurs): string {
-    return isset($erreurs[$champ]) ? '<div class="invalid-feedback">' . e($erreurs[$champ]) . '</div>' : '';
-};
-$classeChamp = fn (string $champ): string => 'form-control' . (isset($erreurs[$champ]) ? ' is-invalid' : '');
 ?>
 <h1 class="titre-page">Mon compte</h1>
 
@@ -66,22 +61,22 @@ $classeChamp = fn (string $champ): string => 'form-control' . (isset($erreurs[$c
                 <?= Csrf::champ() ?>
                 <div class="mb-3">
                     <label for="ancien" class="form-label">Mot de passe actuel <span class="obligatoire" aria-hidden="true">*</span></label>
-                    <input type="password" class="<?= $classeChamp('ancien') ?>" id="ancien" name="ancien"
+                    <input type="password" class="<?= classeChamp($erreurs, 'ancien') ?>" id="ancien" name="ancien"
                            autocomplete="current-password" required>
-                    <?= $erreurChamp('ancien') ?>
+                    <?= erreurChamp($erreurs, 'ancien') ?>
                 </div>
                 <div class="mb-3">
                     <label for="nouveau" class="form-label">Nouveau mot de passe <span class="obligatoire" aria-hidden="true">*</span></label>
-                    <input type="password" class="<?= $classeChamp('nouveau') ?>" id="nouveau" name="nouveau"
+                    <input type="password" class="<?= classeChamp($erreurs, 'nouveau') ?>" id="nouveau" name="nouveau"
                            autocomplete="new-password" aria-describedby="aideMotDePasse" required minlength="8">
                     <div id="aideMotDePasse" class="form-text">Au moins 8 caractères, dont une lettre et un chiffre.</div>
-                    <?= $erreurChamp('nouveau') ?>
+                    <?= erreurChamp($erreurs, 'nouveau') ?>
                 </div>
                 <div class="mb-4">
                     <label for="confirmation" class="form-label">Confirmation du nouveau mot de passe <span class="obligatoire" aria-hidden="true">*</span></label>
-                    <input type="password" class="<?= $classeChamp('confirmation') ?>" id="confirmation" name="confirmation"
+                    <input type="password" class="<?= classeChamp($erreurs, 'confirmation') ?>" id="confirmation" name="confirmation"
                            autocomplete="new-password" required>
-                    <?= $erreurChamp('confirmation') ?>
+                    <?= erreurChamp($erreurs, 'confirmation') ?>
                 </div>
                 <div class="d-flex justify-content-end gap-2">
                     <a href="<?= e(url('compte/index')) ?>" class="btn btn-outline-secondary">Annuler</a>

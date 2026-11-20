@@ -69,18 +69,11 @@ class Nutritionniste extends Utilisateur
      */
     public function enregistrer(?string $motDePasseClair = null): void
     {
-        $db = self::db();
-        // Si une transaction est déjà ouverte (installateur, tests), on s'y joint ;
-        // sinon on ouvre la nôtre.
-        $transactionPropre = !$db->inTransaction();
-        if ($transactionPropre) {
-            $db->beginTransaction();
+        if ($this->id === null && ($motDePasseClair === null || $motDePasseClair === '')) {
+            throw new \InvalidArgumentException('Un mot de passe est obligatoire pour créer un compte.');
         }
-        try {
+        self::enTransaction(function () use ($motDePasseClair): void {
             if ($this->id === null) {
-                if ($motDePasseClair === null || $motDePasseClair === '') {
-                    throw new \InvalidArgumentException('Un mot de passe est obligatoire pour créer un compte.');
-                }
                 $this->insererUtilisateur($motDePasseClair);
                 self::executer(
                     'INSERT INTO nutritionniste (utilisateur_id, telephone, specialite) VALUES (?, ?, ?)',
@@ -93,15 +86,7 @@ class Nutritionniste extends Utilisateur
                     [$this->telephone, $this->specialite, $this->id]
                 );
             }
-            if ($transactionPropre) {
-                $db->commit();
-            }
-        } catch (\Throwable $e) {
-            if ($transactionPropre) {
-                $db->rollBack();
-            }
-            throw $e;
-        }
+        });
     }
 
     // ------------------------------------------------------------------

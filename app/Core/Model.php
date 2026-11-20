@@ -65,6 +65,36 @@ abstract class Model
     }
 
     /**
+     * Exécute plusieurs écritures dans une transaction : tout est enregistré, ou rien.
+     *
+     * Si une transaction est déjà ouverte (par l'installateur, l'import ou un test),
+     * les opérations s'y joignent au lieu d'en ouvrir une seconde (MySQL ne gère pas
+     * les transactions imbriquées) : c'est alors l'appelant qui valide ou annule.
+     *
+     * @param callable $operations fonction qui fait les écritures ; sa valeur de retour est renvoyée
+     */
+    protected static function enTransaction(callable $operations): mixed
+    {
+        $db = self::db();
+        $transactionPropre = !$db->inTransaction();
+        if ($transactionPropre) {
+            $db->beginTransaction();
+        }
+        try {
+            $resultat = $operations();
+            if ($transactionPropre) {
+                $db->commit();
+            }
+            return $resultat;
+        } catch (\Throwable $e) {
+            if ($transactionPropre) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    /**
      * Prépare un texte de recherche pour LIKE : les caractères spéciaux
      * % et _ saisis par l'utilisateur sont pris au pied de la lettre.
      */

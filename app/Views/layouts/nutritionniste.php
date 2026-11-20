@@ -4,7 +4,8 @@
  * menu latéral fixe (repliable sur mobile), barre du haut, contenu.
  *
  * Variables : $titre, $contenu, $utilisateurConnecte, $filAriane (facultatif :
- * liste de [libellé, route|null, paramètres]), définie par la vue.
+ * liste de [libellé, route|null, paramètres]), définie par la vue ; $scripts (facultatif : fichiers JS
+ * propres à la page, chargés en fin de page, ex. ['js/aliment-form.js']).
  */
 
 use App\Core\Csrf;
@@ -14,9 +15,15 @@ $estChef = $utilisateurConnecte->getRole() === Utilisateur::ROLE_CHEF;
 $moduleActuel = explode('/', (string) ($_GET['route'] ?? ''))[0];
 
 // Menu : seuls les modules déjà réalisés apparaissent (aucun lien mort).
+// Chaque entrée : [route, module, icône, libellé, réservé au chef]. Une chaîne seule = titre de groupe (chef).
 $menu = [
     ['tableau-de-bord/index', 'tableau-de-bord', 'speedometer2', 'Tableau de bord', false],
+    ['aliments/liste', 'aliments', 'basket', 'Aliments', false],
+    'Administration',
     ['nutritionnistes/liste', 'nutritionnistes', 'people', 'Nutritionnistes', true],
+    ['nutriments/liste', 'nutriments', 'list-check', 'Nutriments suivis', true],
+    ['categories-aliments/liste', 'categories-aliments', 'tags', 'Catégories d\'aliments', true],
+    'Mon espace',
     ['compte/index', 'compte', 'person-gear', 'Mon compte', false],
 ];
 ?>
@@ -40,7 +47,14 @@ $menu = [
         </a>
         <nav class="menu-principal" aria-label="Menu principal">
             <ul class="nav flex-column">
-                <?php foreach ($menu as [$route, $module, $icone, $libelle, $chefSeulement]): ?>
+                <?php foreach ($menu as $entree): ?>
+                    <?php if (is_string($entree)): ?>
+                        <?php if ($entree !== 'Administration' || $estChef): ?>
+                            <li class="titre-menu"><?= e($entree) ?></li>
+                        <?php endif; ?>
+                        <?php continue; ?>
+                    <?php endif; ?>
+                    <?php [$route, $module, $icone, $libelle, $chefSeulement] = $entree; ?>
                     <?php if ($chefSeulement && !$estChef) {
                         continue;
                     } ?>
@@ -89,12 +103,15 @@ $menu = [
                 <ol class="breadcrumb">
                     <?php foreach ($filAriane as $element): ?>
                         <?php
-                        // Chaque élément : [libellé, route ou null pour la page courante, paramètres facultatifs]
+                        // Chaque élément : [libellé] (texte simple), [libellé, null] (page courante)
+                        // ou [libellé, route, paramètres facultatifs] (lien).
                         $libelle = $element[0];
                         $route = $element[1] ?? null;
                         $parametres = $element[2] ?? [];
                         ?>
-                        <?php if ($route === null): ?>
+                        <?php if (count($element) === 1): ?>
+                            <li class="breadcrumb-item"><?= e($libelle) ?></li>
+                        <?php elseif ($route === null): ?>
                             <li class="breadcrumb-item active" aria-current="page"><?= e($libelle) ?></li>
                         <?php else: ?>
                             <li class="breadcrumb-item"><a href="<?= e(url($route, $parametres)) ?>"><?= e($libelle) ?></a></li>
@@ -112,5 +129,8 @@ $menu = [
 <?php require RACINE . '/app/Views/partials/modal_confirmation.php'; ?>
 <script src="<?= e(asset('vendor/bootstrap/js/bootstrap.bundle.min.js')) ?>"></script>
 <script src="<?= e(asset('js/app.js')) ?>"></script>
+<?php foreach ($scripts ?? [] as $script): ?>
+    <script src="<?= e(asset($script)) ?>"></script>
+<?php endforeach; ?>
 </body>
 </html>

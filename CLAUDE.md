@@ -4,7 +4,7 @@ You are building **Nutrition**, a web application for nutritionists and their pa
 
 ## 0. Source of truth
 
-- **`docs/CAHIER_DES_CHARGES.md`** is the functional and technical specification. Read it fully at the start of every session. Every feature, rule (RG01–RG14), table and class you build must match it.
+- **`docs/CAHIER_DES_CHARGES.md`** is the functional and technical specification. Read it fully at the start of every session. Every feature, rule (RG01–RG16), table and class you build must match it.
 - **`docs/PROGRESS.md`** is the work log. Read it at the start of every session to know where we are. Update it at the end of every phase or session (template in §10).
 - **`docs/PROMPTS.md`** contains the phase-by-phase instructions. Work on **one phase at a time**, the one the user asks for.
 - If the spec is ambiguous, or a task seems to contradict it, **stop and ask the user**. Do not guess on business rules. When the user makes a decision that changes the spec, update `docs/CAHIER_DES_CHARGES.md` in the same session.
@@ -68,7 +68,7 @@ docs/                → spec, progress, prompts, uml/
 - Quantities: `DECIMAL(8,2)`. Portions: `DECIMAL(4,1)`.
 - Dates: `DATE`. Timestamps: `DATETIME DEFAULT CURRENT_TIMESTAMP`.
 - `database/schema.sql` must be re-runnable: `DROP TABLE IF EXISTS` in reverse dependency order (with `SET FOREIGN_KEY_CHECKS=0/1`), then `CREATE TABLE`.
-- Business rules (RG01–RG14) are enforced **in PHP** (models / validators) and, where cheap, also in the DB (FKs, UNIQUE, NOT NULL, CHECK where supported).
+- Business rules (RG01–RG16) are enforced **in PHP** (models / validators) and, where cheap, also in the DB (FKs, UNIQUE, NOT NULL, CHECK where supported).
 
 ## 5. Security (mandatory everywhere — spec §7)
 

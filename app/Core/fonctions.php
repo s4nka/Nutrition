@@ -35,6 +35,30 @@ function url(string $route = '', array $parametres = []): string
 }
 
 /**
+ * Classe CSS d'un champ de formulaire : ajoute « is-invalid » (Bootstrap) s'il a une erreur.
+ * Exemple : class="<?= classeChamp($erreurs, 'nom') ?>"
+ */
+function classeChamp(array $erreurs, string $champ, string $base = 'form-control'): string
+{
+    return $base . (isset($erreurs[$champ]) ? ' is-invalid' : '');
+}
+
+/** Message d'erreur affiché sous un champ (HTML déjà échappé), ou chaîne vide. */
+function erreurChamp(array $erreurs, string $champ): string
+{
+    if (!isset($erreurs[$champ])) {
+        return '';
+    }
+    return '<div class="invalid-feedback" id="erreur-' . e($champ) . '">' . e($erreurs[$champ]) . '</div>';
+}
+
+/** Attribut d'accessibilité qui relie un champ à son message d'erreur. */
+function decritErreur(array $erreurs, string $champ): string
+{
+    return isset($erreurs[$champ]) ? 'aria-describedby="erreur-' . e($champ) . '"' : '';
+}
+
+/**
  * URL d'un fichier statique du dossier assets/ (CSS, JS, images, bibliothèques).
  */
 function asset(string $chemin): string

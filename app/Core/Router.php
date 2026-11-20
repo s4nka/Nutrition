@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Core;
 
+use App\Controllers\AlimentController;
 use App\Controllers\AuthController;
+use App\Controllers\CategorieAlimentController;
 use App\Controllers\CompteController;
+use App\Controllers\NutrimentController;
 use App\Controllers\EspacePatientController;
 use App\Controllers\ErreurController;
 use App\Controllers\NutritionnisteController;
@@ -52,6 +55,27 @@ final class Router
         'nutritionnistes/activer' => [NutritionnisteController::class, 'activer', [self::CHEF]],
         'nutritionnistes/desactiver' => [NutritionnisteController::class, 'desactiver', [self::CHEF]],
 
+        // Aliments (équipe) — les droits fins (aliment Ciqual, auteur) sont vérifiés dans le contrôleur
+        'aliments/liste' => [AlimentController::class, 'liste', [self::CHEF, self::NUTRITIONNISTE]],
+        'aliments/voir' => [AlimentController::class, 'voir', [self::CHEF, self::NUTRITIONNISTE]],
+        'aliments/creer' => [AlimentController::class, 'creer', [self::CHEF, self::NUTRITIONNISTE]],
+        'aliments/enregistrer' => [AlimentController::class, 'enregistrer', [self::CHEF, self::NUTRITIONNISTE]],
+        'aliments/modifier' => [AlimentController::class, 'modifier', [self::CHEF, self::NUTRITIONNISTE]],
+        'aliments/mettre-a-jour' => [AlimentController::class, 'mettreAJour', [self::CHEF, self::NUTRITIONNISTE]],
+        'aliments/supprimer' => [AlimentController::class, 'supprimer', [self::CHEF, self::NUTRITIONNISTE]],
+        'aliments/recherche-json' => [AlimentController::class, 'rechercheJson', [self::CHEF, self::NUTRITIONNISTE]],
+
+        // Paramètres (chef uniquement) : nutriments suivis et catégories d'aliments
+        'nutriments/liste' => [NutrimentController::class, 'liste', [self::CHEF]],
+        'nutriments/creer' => [NutrimentController::class, 'creer', [self::CHEF]],
+        'nutriments/enregistrer' => [NutrimentController::class, 'enregistrer', [self::CHEF]],
+        'nutriments/modifier' => [NutrimentController::class, 'modifier', [self::CHEF]],
+        'nutriments/mettre-a-jour' => [NutrimentController::class, 'mettreAJour', [self::CHEF]],
+        'categories-aliments/liste' => [CategorieAlimentController::class, 'liste', [self::CHEF]],
+        'categories-aliments/enregistrer' => [CategorieAlimentController::class, 'enregistrer', [self::CHEF]],
+        'categories-aliments/renommer' => [CategorieAlimentController::class, 'renommer', [self::CHEF]],
+        'categories-aliments/supprimer' => [CategorieAlimentController::class, 'supprimer', [self::CHEF]],
+
         // Espace patient
         'patient/aujourdhui' => [EspacePatientController::class, 'aujourdhui', [self::PATIENT]],
     ];
@@ -63,8 +87,15 @@ final class Router
     {
         $route = trim($route, '/');
 
+        // Les routes « …-json » sont appelées par fetch() : on répond en JSON (401 / 403)
+        // au lieu de rediriger vers une page HTML.
+        $routeJson = str_ends_with($route, '-json');
+
         // Session expirée par inactivité : retour à la connexion avec un message.
         if (!Auth::verifierInactivite()) {
+            if ($routeJson) {
+                self::repondreJson(401, 'Votre session a expiré. Reconnectez-vous.');
+            }
             Flash::info('Votre session a expiré après une période d\'inactivité. Veuillez vous reconnecter.');
             self::rediriger('auth/connexion');
         }
@@ -82,10 +113,16 @@ final class Router
 
         if ($roles !== self::PUBLIQUE) {
             if (!Auth::estConnecte()) {
+                if ($routeJson) {
+                    self::repondreJson(401, 'Votre session a expiré. Reconnectez-vous.');
+                }
                 Flash::info('Veuillez vous connecter pour accéder à cette page.');
                 self::rediriger('auth/connexion');
             }
             if (!Auth::aRole($roles)) {
+                if ($routeJson) {
+                    self::repondreJson(403, 'Accès refusé.');
+                }
                 (new ErreurController())->afficherErreur(403);
             }
         }
@@ -97,6 +134,14 @@ final class Router
     public static function existe(string $route): bool
     {
         return isset(self::ROUTES[$route]);
+    }
+
+    private static function repondreJson(int $statut, string $message): void
+    {
+        http_response_code($statut);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['erreur' => $message], JSON_UNESCAPED_UNICODE);
+        exit;
     }
 
     private static function rediriger(string $route): void

@@ -572,3 +572,47 @@ a:focus-visible,
     color: var(--vert);
     box-shadow: inset 0 3px 0 var(--vert);
 }
+
+/* ---------- 8. Aliments et paramètres (phase 2) ---------- */
+.titre-menu {
+    margin: 1.1rem 1.75rem .35rem;
+    font-size: .72rem;
+    font-weight: 600;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, .55);
+    list-style: none;
+}
+
+.badge-source-ciqual {
+    background: #E7EEF7;
+    color: #2D5A8C;
+    font-weight: 600;
+}
+
+.badge-source-perso {
+    background: var(--ambre-clair);
+    color: var(--ambre-fonce);
+    font-weight: 600;
+}
+
+.tableau-valeurs th,
+.tableau-valeurs td {
+    padding: .45rem .5rem;
+}
+
+/* Les « dont sucres », « dont acides gras saturés » sont décalés sous leur nutriment parent */
+.tableau-valeurs .ligne-detail th {
+    padding-left: 1.5rem;
+    color: var(--texte-doux);
+}
+
+.texte-multiligne {
+    white-space: pre-line;
+}
+
+.unite-nutriment {
+    font-size: .8rem;
+    color: var(--texte-doux);
+    min-width: 6.5rem;
+}

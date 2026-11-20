@@ -13,7 +13,30 @@
 document.addEventListener('DOMContentLoaded', function () {
     initialiserConfirmations();
     initialiserAffichageMotDePasse();
+    initialiserRenommage();
 });
+
+/*
+ * 3. Fenêtre « Renommer » (catégories d'aliments) : le bouton cliqué fournit
+ *    l'adresse du formulaire (data-renommer-action) et le nom actuel (data-renommer-nom).
+ */
+function initialiserRenommage() {
+    const fenetre = document.getElementById('modalRenommer');
+    if (!fenetre) {
+        return;
+    }
+    const formulaire = document.getElementById('formulaireRenommer');
+    const champ = document.getElementById('nouveauNom');
+    fenetre.addEventListener('show.bs.modal', function (evenement) {
+        const bouton = evenement.relatedTarget;
+        formulaire.action = bouton.dataset.renommerAction;
+        champ.value = bouton.dataset.renommerNom;
+    });
+    fenetre.addEventListener('shown.bs.modal', function () {
+        champ.focus();
+        champ.select();
+    });
+}
 
 function initialiserConfirmations() {
     const fenetre = document.getElementById('modalConfirmation');
