@@ -1,0 +1,93 @@
+@startuml cas_utilisation_chef
+' ============================================================
+' Cas d'utilisation détaillés — Nutritionniste chef
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #444444
+skinparam ArrowFontSize 11
+skinparam ActorBorderColor #2E7D5B
+skinparam ActorBackgroundColor #EAF4EF
+skinparam UsecaseBackgroundColor #EAF4EF
+skinparam UsecaseBorderColor #2E7D5B
+skinparam PackageBorderColor #8FB9A6
+skinparam PackageBackgroundColor #FAFCFB
+skinparam PackageFontColor #2E7D5B
+skinparam RectangleBorderColor #2E7D5B
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+
+title Nutrition — Cas d'utilisation du Nutritionniste chef
+left to right direction
+
+actor "Nutritionniste" as N
+actor "Nutritionniste chef" as C
+C -up-|> N
+
+rectangle "Application Nutrition — Administration" {
+
+  package "Comptes des nutritionnistes" {
+    usecase "Gérer les nutritionnistes" as AD1
+    usecase "Ajouter un nutritionniste" as AD1a
+    usecase "Modifier un nutritionniste" as AD1b
+    usecase "Activer / désactiver\nun compte" as AD1c
+  }
+
+  package "Paramètres" {
+    usecase "Gérer les catégories\nd'aliments" as AD2
+    usecase "Gérer les nutriments suivis" as AD3
+  }
+
+  package "Patients de la clinique" {
+    usecase "Consulter tous les patients\n(filtre par nutritionniste)" as AD5
+    usecase "Réaffecter un patient\nà un autre nutritionniste" as AD6
+  }
+
+  package "Bibliothèque partagée" {
+    usecase "Modifier / supprimer\ntout aliment ou recette" as AD7
+  }
+
+  package "Pilotage" {
+    usecase "Consulter le tableau de bord\nde la clinique" as AD8
+  }
+}
+
+C -- AD1
+C -- AD2
+C -- AD3
+C -- AD5
+C -- AD7
+C -- AD8
+
+
+AD1 <.. AD1a : <<extend>>
+AD1 <.. AD1b : <<extend>>
+AD1 <.. AD1c : <<extend>>
+AD5 <.. AD6 : <<extend>>
+
+note as NOTE_RG06
+  <b>Activer / désactiver un compte</b>
+  RG06 : un compte n'est jamais
+  supprimé, seulement désactivé.
+  Le chef ne peut pas se
+  désactiver lui-même.
+end note
+
+note bottom of N
+  Le chef hérite de tous les cas
+  d'utilisation du nutritionniste
+  (voir diagramme dédié).
+end note
+
+note as NOTE_PRECONDITION
+  <b>Précondition :</b> l'acteur est authentifié
+  (cas « S'authentifier » du diagramme global).
+end note
+
+@enduml

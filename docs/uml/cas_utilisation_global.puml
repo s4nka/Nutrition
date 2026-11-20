@@ -1,0 +1,125 @@
+@startuml cas_utilisation_global
+' ============================================================
+' Diagramme de cas d'utilisation global — application Nutrition
+' Regroupement des cas d'utilisation par module (cahier §3)
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #444444
+skinparam ArrowFontSize 11
+skinparam ActorBorderColor #2E7D5B
+skinparam ActorBackgroundColor #EAF4EF
+skinparam UsecaseBackgroundColor #EAF4EF
+skinparam UsecaseBorderColor #2E7D5B
+skinparam PackageBorderColor #8FB9A6
+skinparam PackageBackgroundColor #FAFCFB
+skinparam PackageFontColor #2E7D5B
+skinparam RectangleBorderColor #2E7D5B
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+
+title Nutrition — Cas d'utilisation (vue globale)
+left to right direction
+
+actor "Nutritionniste" as N
+actor "Nutritionniste chef" as C
+actor "Patient" as P
+
+' Le chef est un nutritionniste avec des droits supplémentaires.
+' (« -left- » place le chef sous le nutritionniste en mode
+'  « left to right direction » : la généralisation reste bien visible.)
+C -left-|> N
+
+rectangle "Application Nutrition" {
+
+  package "Authentification" {
+    usecase "S'authentifier" as UC_AUTH
+    usecase "Se déconnecter" as UC_DECO
+    usecase "Changer son mot de passe" as UC_MDP
+  }
+
+  package "Aliments" {
+    usecase "Consulter les aliments" as UC_AL1
+    usecase "Ajouter un aliment personnalisé" as UC_AL2
+    usecase "Modifier / supprimer ses aliments" as UC_AL3
+  }
+
+  package "Recettes" {
+    usecase "Consulter les recettes" as UC_RE1
+    usecase "Créer une recette\n(calcul des apports)" as UC_RE2
+    usecase "Modifier / supprimer ses recettes" as UC_RE3
+    usecase "Dupliquer une recette" as UC_RE4
+    usecase "Rechercher un repas\npar critères nutritionnels" as UC_RE5
+  }
+
+  package "Patients" {
+    usecase "Gérer ses patients" as UC_PA1
+    usecase "Consulter un dossier patient" as UC_PA2
+  }
+
+  package "Programmes" {
+    usecase "Élaborer un programme\nalimentaire" as UC_PR1
+    usecase "Activer / terminer\nun programme" as UC_PR2
+  }
+
+  package "Suivi" {
+    usecase "Consulter le suivi\n(taux d'adhésion)" as UC_SU1
+    usecase "Consulter ses repas\n(jour, semaine)" as UC_SU2
+    usecase "Indiquer un repas réalisé" as UC_SU3
+    usecase "Consulter l'historique\nde ses programmes" as UC_SU4
+  }
+
+  package "Administration" {
+    usecase "Gérer les nutritionnistes" as UC_AD1
+    usecase "Gérer les catégories\net les nutriments" as UC_AD2
+    usecase "Voir tous les patients\net les réaffecter" as UC_AD3
+    usecase "Modifier / supprimer\ntout aliment ou recette" as UC_AD4
+    usecase "Tableau de bord\nde la clinique" as UC_AD5
+  }
+}
+
+' --- Authentification : commune aux trois acteurs ---
+N -- UC_AUTH
+N -- UC_DECO
+N -- UC_MDP
+' (écrit « cas -- acteur » pour placer le patient à droite)
+UC_AUTH -- P
+UC_DECO -- P
+UC_MDP -- P
+
+' --- Nutritionniste ---
+N -- UC_AL1
+N -- UC_AL2
+N -- UC_AL3
+N -- UC_RE1
+N -- UC_RE2
+N -- UC_RE3
+N -- UC_RE4
+N -- UC_RE5
+N -- UC_PA1
+N -- UC_PA2
+N -- UC_PR1
+N -- UC_PR2
+N -- UC_SU1
+
+' --- Patient ---
+UC_SU2 -- P
+UC_SU3 -- P
+UC_SU4 -- P
+
+' --- Nutritionniste chef (en plus de tout ce qu'il hérite) ---
+C -- UC_AD1
+C -- UC_AD2
+C -- UC_AD3
+C -- UC_AD4
+C -- UC_AD5
+
+note "Le chef hérite de tous les cas\nd'utilisation du nutritionniste.\nTous les cas (sauf S'authentifier)\nnécessitent d'être connecté." as NOTE1
+
+@enduml

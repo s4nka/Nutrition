@@ -1,0 +1,77 @@
+@startuml cas_utilisation_patient
+' ============================================================
+' Cas d'utilisation détaillés — Patient
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #444444
+skinparam ArrowFontSize 11
+skinparam ActorBorderColor #2E7D5B
+skinparam ActorBackgroundColor #EAF4EF
+skinparam UsecaseBackgroundColor #EAF4EF
+skinparam UsecaseBorderColor #2E7D5B
+skinparam PackageBorderColor #8FB9A6
+skinparam PackageBackgroundColor #FAFCFB
+skinparam PackageFontColor #2E7D5B
+skinparam RectangleBorderColor #2E7D5B
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+
+title Nutrition — Cas d'utilisation du Patient
+left to right direction
+
+actor "Patient" as P
+
+rectangle "Espace patient" {
+
+  package "Mon programme" {
+    usecase "Consulter les repas\ndu jour (« Aujourd'hui »)" as PA1
+    usecase "Naviguer par jour\net par semaine" as PA2
+    usecase "Consulter la fiche\nd'un repas" as PA3
+    usecase "Voir les ingrédients ajustés\nà sa portion et les apports" as PA4
+  }
+
+  package "Suivi" {
+    usecase "Indiquer le statut d'un repas\n(Réalisé, Partiellement,\nNon réalisé)" as SU1
+    usecase "Ajouter un commentaire" as SU2
+  }
+
+  package "Historique" {
+    usecase "Consulter l'historique\nde ses programmes" as HI1
+  }
+
+  package "Mon compte" {
+    usecase "Consulter ses informations" as CO1
+  }
+}
+
+P -- PA1
+P -- PA2
+P -- SU1
+P -- HI1
+P -- CO1
+
+
+PA1 <.. PA3 : <<extend>>
+PA3 ..> PA4 : <<include>>
+SU1 <.. SU2 : <<extend>>
+
+note as NOTE_RG12
+  <b>Indiquer le statut d'un repas</b>
+  RG12 : seulement pour les repas
+  d'aujourd'hui ou passés, et tant
+  que le programme est actif.
+end note
+
+note as NOTE_PRECONDITION
+  <b>Précondition :</b> l'acteur est authentifié
+  (cas « S'authentifier » du diagramme global).
+end note
+
+@enduml

@@ -1,0 +1,72 @@
+@startuml activite_calcul_apports
+' ============================================================
+' Activité — Calcul des apports nutritionnels d'une recette
+' (cahier §5, y compris le cas des valeurs inconnues / NULL)
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 11
+skinparam ActivityBackgroundColor #EAF4EF
+skinparam ActivityBorderColor #2E7D5B
+skinparam ActivityDiamondBackgroundColor #FDF3E1
+skinparam ActivityDiamondBorderColor #E8A33D
+skinparam ActivityStartColor #2E7D5B
+skinparam ActivityEndColor #2E7D5B
+skinparam PartitionBorderColor #8FB9A6
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+
+title Nutrition — Activité : calcul des apports d'une recette
+
+start
+:Charger la recette et ses ingrédients
+avec les valeurs pour 100 g/ml de chaque aliment
+(une seule requête SQL);
+
+:total ← ApportsNutritionnels::vide()
+(toutes les valeurs à 0, aucun ingrédient incomplet);
+
+while (Reste-t-il un ingrédient à traiter ?) is (oui)
+  :Prendre l'ingrédient suivant
+  (aliment, quantité en g ou ml);
+  while (Reste-t-il un nutriment suivi ?) is (oui)
+    if (valeur_pour_100 connue ?) then (oui)
+      :apport ← valeur_pour_100 × quantité / 100;
+    else (non : NULL)
+      :apport ← 0;
+      :Marquer l'ingrédient comme
+      « incomplet » (nom de l'aliment);
+    endif
+    :total[nutriment] ← total[nutriment] + apport;
+  endwhile (non)
+endwhile (non)
+
+note right
+  Aucun arrondi pendant le calcul :
+  précision complète.
+end note
+
+:parPortion ← total ÷ nb_portions de la recette
+(nb_portions ≥ 1, RG02);
+
+if (Liste des ingrédients incomplets vide ?) then (oui)
+  :Résultat complet;
+else (non)
+  :Afficher « Estimation incomplète »
+  avec la liste des ingrédients concernés;
+endif
+
+:Afficher les apports totaux et par portion,
+arrondis à l'affichage seulement
+(kcal à l'unité ; g, mg, µg à 0,1);
+
+stop
+
+@enduml

@@ -1,0 +1,19 @@
+# Configuration locale (mots de passe propres à une machine)
+config/config.local.php
+
+# Journaux et fichiers temporaires
+logs/*
+!logs/.htaccess
+*.tmp
+*.bak
+*.swp
+Thumbs.db
+.DS_Store
+desktop.ini
+
+# Données téléchargées (Ciqual, phase 2)
+database/data/
+
+# Éditeurs
+.vscode/
+.idea/

@@ -1,0 +1,189 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+/**
+ * Nutritionniste : membre de l'équipe de la clinique.
+ *
+ * Hérite de Utilisateur et ajoute le téléphone et la spécialité
+ * (table « nutritionniste »). Il gère ses propres patients et ne modifie
+ * que les aliments et recettes qu'il a créés.
+ */
+class Nutritionniste extends Utilisateur
+{
+    protected ?string $telephone = null;
+    protected ?string $specialite = null;
+
+    public function getRole(): string
+    {
+        return self::ROLE_NUTRITIONNISTE;
+    }
+
+    public function getLibelleRole(): string
+    {
+        return 'Nutritionniste';
+    }
+
+    /** Ajoute les colonnes propres au nutritionniste. */
+    protected function remplir(array $ligne): void
+    {
+        parent::remplir($ligne);
+        $this->telephone = $ligne['nutritionniste_telephone'] ?? null;
+        $this->specialite = $ligne['specialite'] ?? null;
+    }
+
+    // ------------------------------------------------------------------
+    // Droits (redéfinis dans NutritionnisteChef)
+    // ------------------------------------------------------------------
+
+    /** Un nutritionniste ne gère que ses propres patients. */
+    public function peutGererPatient(Patient $patient): bool
+    {
+        return $patient->getNutritionnisteId() === $this->id;
+    }
+
+    /** Un nutritionniste ne modifie que les aliments et recettes dont il est l'auteur. */
+    public function peutModifierContenuDe(?int $auteurId): bool
+    {
+        return $auteurId !== null && $auteurId === $this->id;
+    }
+
+    // ------------------------------------------------------------------
+    // Enregistrement
+    // ------------------------------------------------------------------
+
+    /**
+     * Enregistre le nutritionniste : création (utilisateur + nutritionniste,
+     * dans une transaction) si l'objet est nouveau, sinon mise à jour.
+     *
+     * @param string|null $motDePasseClair obligatoire à la création
+     */
+    public function enregistrer(?string $motDePasseClair = null): void
+    {
+        $db = self::db();
+        // Si une transaction est déjà ouverte (installateur, tests), on s'y joint ;
+        // sinon on ouvre la nôtre.
+        $transactionPropre = !$db->inTransaction();
+        if ($transactionPropre) {
+            $db->beginTransaction();
+        }
+        try {
+            if ($this->id === null) {
+                if ($motDePasseClair === null || $motDePasseClair === '') {
+                    throw new \InvalidArgumentException('Un mot de passe est obligatoire pour créer un compte.');
+                }
+                $this->insererUtilisateur($motDePasseClair);
+                self::executer(
+                    'INSERT INTO nutritionniste (utilisateur_id, telephone, specialite) VALUES (?, ?, ?)',
+                    [$this->id, $this->telephone, $this->specialite]
+                );
+            } else {
+                $this->mettreAJourUtilisateur();
+                self::executer(
+                    'UPDATE nutritionniste SET telephone = ?, specialite = ? WHERE utilisateur_id = ?',
+                    [$this->telephone, $this->specialite, $this->id]
+                );
+            }
+            if ($transactionPropre) {
+                $db->commit();
+            }
+        } catch (\Throwable $e) {
+            if ($transactionPropre) {
+                $db->rollBack();
+            }
+            throw $e;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Recherche (liste des nutritionnistes, réservée au chef)
+    // ------------------------------------------------------------------
+
+    /**
+     * Nutritionnistes (hors chef) correspondant à une recherche, page par page.
+     *
+     * @param string    $recherche texte cherché dans le nom, le prénom ou l'e-mail
+     * @param bool|null $actif     true = actifs, false = désactivés, null = tous
+     * @return Nutritionniste[]
+     */
+    public static function rechercher(string $recherche, ?bool $actif, int $page, int $parPage = ELEMENTS_PAR_PAGE): array
+    {
+        [$where, $parametres] = self::conditionsRecherche($recherche, $actif);
+        $parametres['limite'] = $parPage;
+        $parametres['decalage'] = ($page - 1) * $parPage;
+
+        $lignes = self::lireTout(
+            self::SQL_SELECTION . ' WHERE ' . $where . ' ORDER BY u.nom, u.prenom LIMIT :limite OFFSET :decalage',
+            $parametres
+        );
+        return array_map(fn (array $ligne) => self::depuisLigne($ligne), $lignes);
+    }
+
+    /** Nombre total de résultats de rechercher() (pour la pagination). */
+    public static function compterRecherche(string $recherche, ?bool $actif): int
+    {
+        [$where, $parametres] = self::conditionsRecherche($recherche, $actif);
+        return (int) self::lireValeur('SELECT COUNT(*) FROM utilisateur u WHERE ' . $where, $parametres);
+    }
+
+    /** Nombre de nutritionnistes (hors chef) actifs ou désactivés. */
+    public static function compterParEtat(bool $actif): int
+    {
+        return (int) self::lireValeur(
+            'SELECT COUNT(*) FROM utilisateur WHERE role = ? AND actif = ?',
+            [self::ROLE_NUTRITIONNISTE, $actif]
+        );
+    }
+
+    /**
+     * Construit la clause WHERE commune à rechercher() et compterRecherche().
+     * Seules des valeurs (jamais du SQL saisi) sont passées en paramètres.
+     * @return array{0: string, 1: array}
+     */
+    private static function conditionsRecherche(string $recherche, ?bool $actif): array
+    {
+        $conditions = ['u.role = :role'];
+        $parametres = ['role' => self::ROLE_NUTRITIONNISTE];
+
+        if (trim($recherche) !== '') {
+            // Un nom de paramètre par usage : les requêtes préparées natives l'exigent.
+            $conditions[] = '(u.nom LIKE :r1 OR u.prenom LIKE :r2 OR u.email LIKE :r3'
+                . " OR CONCAT(u.prenom, ' ', u.nom) LIKE :r4)";
+            $motif = self::motifRecherche($recherche);
+            $parametres += ['r1' => $motif, 'r2' => $motif, 'r3' => $motif, 'r4' => $motif];
+        }
+        if ($actif !== null) {
+            $conditions[] = 'u.actif = :actif';
+            $parametres['actif'] = $actif;
+        }
+        return [implode(' AND ', $conditions), $parametres];
+    }
+
+    // ------------------------------------------------------------------
+    // Accesseurs
+    // ------------------------------------------------------------------
+
+    public function getTelephone(): ?string
+    {
+        return $this->telephone;
+    }
+
+    public function setTelephone(?string $telephone): void
+    {
+        $telephone = trim((string) $telephone);
+        $this->telephone = $telephone === '' ? null : $telephone;
+    }
+
+    public function getSpecialite(): ?string
+    {
+        return $this->specialite;
+    }
+
+    public function setSpecialite(?string $specialite): void
+    {
+        $specialite = trim((string) $specialite);
+        $this->specialite = $specialite === '' ? null : $specialite;
+    }
+}

@@ -1,0 +1,318 @@
+-- ============================================================
+-- Application « Nutrition » — schéma de la base de données
+-- Cible : MySQL 8.4 (WAMP), moteur InnoDB, utf8mb4_unicode_ci
+-- Référence : cahier des charges §6.4 et CLAUDE.md §4
+--
+-- Ce script est ré-exécutable : il supprime puis recrée toutes
+-- les tables. ATTENTION : toutes les données sont effacées.
+-- Il ne crée pas la base : il s'exécute dans la base courante
+-- (mysql -u root nutrition < database/schema.sql).
+--
+-- Conventions :
+--   * valeurs nutritionnelles DECIMAL(10,3) NULL : NULL = inconnue
+--     (jamais confondue avec 0) ;
+--   * quantités DECIMAL(8,2), portions planifiées DECIMAL(4,1) ;
+--   * chaque clé étrangère a un ON DELETE explicite : RESTRICT par
+--     défaut, CASCADE seulement pour les lignes « enfants » pures.
+-- ============================================================
+
+-- Mode strict pour cette session : une valeur invalide provoque
+-- une erreur au lieu d'être tronquée silencieusement
+-- (le serveur WAMP est configuré avec un sql_mode vide).
+SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION';
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- ------------------------------------------------------------
+-- Suppression des tables (ordre inverse des dépendances)
+-- ------------------------------------------------------------
+SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS suivi_repas;
+DROP TABLE IF EXISTS repas_programme;
+DROP TABLE IF EXISTS programme;
+DROP TABLE IF EXISTS ingredient;
+DROP TABLE IF EXISTS recette;
+DROP TABLE IF EXISTS categorie_recette;
+DROP TABLE IF EXISTS aliment_nutriment;
+DROP TABLE IF EXISTS nutriment;
+DROP TABLE IF EXISTS aliment;
+DROP TABLE IF EXISTS categorie_aliment;
+DROP TABLE IF EXISTS patient;
+DROP TABLE IF EXISTS nutritionniste;
+DROP TABLE IF EXISTS utilisateur;
+SET FOREIGN_KEY_CHECKS = 1;
+
+-- ============================================================
+-- 1. UTILISATEURS (héritage : une table par classe)
+-- ============================================================
+
+-- Données communes à tous les utilisateurs (classe abstraite Utilisateur).
+-- RG06 : un compte n'est jamais supprimé, seulement désactivé (actif = 0).
+CREATE TABLE utilisateur (
+    id                  INT UNSIGNED     NOT NULL AUTO_INCREMENT,
+    nom                 VARCHAR(100)     NOT NULL,
+    prenom              VARCHAR(100)     NOT NULL,
+    email               VARCHAR(190)     NOT NULL,
+    mot_de_passe        VARCHAR(255)     NOT NULL COMMENT 'Haché avec password_hash()',
+    role                ENUM('chef', 'nutritionniste', 'patient') NOT NULL,
+    actif               TINYINT(1)       NOT NULL DEFAULT 1,
+    date_creation       DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    derniere_connexion  DATETIME         NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_utilisateur_email (email),
+    KEY idx_utilisateur_role (role),
+    CONSTRAINT chk_utilisateur_actif CHECK (actif IN (0, 1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Données propres aux nutritionnistes. Le chef ayant aussi le rôle
+-- de nutritionniste (héritage), il possède également une ligne ici.
+CREATE TABLE nutritionniste (
+    utilisateur_id  INT UNSIGNED  NOT NULL,
+    telephone       VARCHAR(20)   NULL,
+    specialite      VARCHAR(150)  NULL,
+    PRIMARY KEY (utilisateur_id),
+    CONSTRAINT fk_nutritionniste_utilisateur
+        FOREIGN KEY (utilisateur_id) REFERENCES utilisateur (id)
+        ON DELETE RESTRICT ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Données propres aux patients.
+-- RG07 : un patient est rattaché à un seul nutritionniste (colonne unique NOT NULL).
+CREATE TABLE patient (
+    utilisateur_id     INT UNSIGNED  NOT NULL,
+    nutritionniste_id  INT UNSIGNED  NOT NULL,
+    sexe               ENUM('homme', 'femme') NOT NULL,
+    date_naissance     DATE          NOT NULL,
+    telephone          VARCHAR(20)   NULL,
+    taille_cm          DECIMAL(5,1)  NULL,
+    poids_kg           DECIMAL(5,2)  NULL,
+    niveau_activite    ENUM('sedentaire', 'leger', 'modere', 'tres_actif', 'extreme') NULL,
+    objectif           ENUM('perte_poids', 'prise_masse', 'maintien', 'reequilibrage', 'autre') NULL,
+    allergies          TEXT          NULL COMMENT 'Allergies ou aliments à éviter (texte libre)',
+    notes              TEXT          NULL COMMENT 'Notes du nutritionniste',
+    PRIMARY KEY (utilisateur_id),
+    KEY idx_patient_nutritionniste (nutritionniste_id),
+    CONSTRAINT fk_patient_utilisateur
+        FOREIGN KEY (utilisateur_id) REFERENCES utilisateur (id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_patient_nutritionniste
+        FOREIGN KEY (nutritionniste_id) REFERENCES nutritionniste (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT chk_patient_taille CHECK (taille_cm IS NULL OR taille_cm BETWEEN 50 AND 250),
+    CONSTRAINT chk_patient_poids  CHECK (poids_kg IS NULL OR poids_kg BETWEEN 2 AND 400)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 2. ALIMENTS ET NUTRIMENTS
+-- ============================================================
+
+-- Catégories d'aliments (groupes Ciqual + catégories ajoutées par le chef).
+CREATE TABLE categorie_aliment (
+    id   INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    nom  VARCHAR(150)  NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_categorie_aliment_nom (nom)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Aliments : importés de Ciqual ou ajoutés par un nutritionniste.
+-- RG01 : les valeurs sont exprimées pour 100 g ou 100 ml (colonne unite).
+CREATE TABLE aliment (
+    id             INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    nom            VARCHAR(255)  NOT NULL,
+    categorie_id   INT UNSIGNED  NOT NULL,
+    unite          ENUM('g', 'ml') NOT NULL DEFAULT 'g',
+    source         ENUM('ciqual', 'personnalise') NOT NULL DEFAULT 'personnalise',
+    code_ciqual    INT UNSIGNED  NULL COMMENT 'alim_code de Ciqual ; NULL pour un aliment personnalisé',
+    remarque       TEXT          NULL COMMENT 'Origine des valeurs pour un aliment personnalisé',
+    cree_par       INT UNSIGNED  NULL COMMENT 'NULL pour un aliment importé de Ciqual',
+    date_creation  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_aliment_code_ciqual (code_ciqual),
+    KEY idx_aliment_nom (nom),
+    KEY idx_aliment_categorie (categorie_id),
+    KEY idx_aliment_cree_par (cree_par),
+    CONSTRAINT fk_aliment_categorie
+        FOREIGN KEY (categorie_id) REFERENCES categorie_aliment (id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_aliment_cree_par
+        FOREIGN KEY (cree_par) REFERENCES nutritionniste (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    -- Un aliment Ciqual a toujours un code ; un aliment personnalisé n'en a pas.
+    CONSTRAINT chk_aliment_source_code CHECK (
+        (source = 'ciqual' AND code_ciqual IS NOT NULL)
+        OR (source = 'personnalise' AND code_ciqual IS NULL)
+    )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Nutriments suivis (liste modifiable par le chef, cahier §4).
+CREATE TABLE nutriment (
+    id         INT UNSIGNED     NOT NULL AUTO_INCREMENT,
+    code       VARCHAR(30)      NOT NULL COMMENT 'Identifiant stable utilisé dans le code (energie, proteines…)',
+    nom        VARCHAR(100)     NOT NULL,
+    unite      VARCHAR(10)      NOT NULL COMMENT 'kcal, g, mg, µg',
+    principal  TINYINT(1)       NOT NULL DEFAULT 0 COMMENT '1 = affiché partout, 0 = fiches détaillées',
+    ordre      SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_nutriment_code (code),
+    CONSTRAINT chk_nutriment_principal CHECK (principal IN (0, 1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Valeur d'un nutriment pour 100 g/ml d'un aliment (classe d'association).
+-- NULL = valeur inconnue ; l'absence de ligne a le même sens.
+CREATE TABLE aliment_nutriment (
+    aliment_id       INT UNSIGNED   NOT NULL,
+    nutriment_id     INT UNSIGNED   NOT NULL,
+    valeur_pour_100  DECIMAL(10,3)  NULL,
+    PRIMARY KEY (aliment_id, nutriment_id),
+    KEY idx_aliment_nutriment_nutriment (nutriment_id),
+    CONSTRAINT fk_aliment_nutriment_aliment
+        FOREIGN KEY (aliment_id) REFERENCES aliment (id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_aliment_nutriment_nutriment
+        FOREIGN KEY (nutriment_id) REFERENCES nutriment (id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT chk_aliment_nutriment_valeur CHECK (valeur_pour_100 IS NULL OR valeur_pour_100 >= 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 3. RECETTES
+-- ============================================================
+
+-- Catégories de recettes (soupe, plat principal, entrée/salade…).
+CREATE TABLE categorie_recette (
+    id   INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    nom  VARCHAR(100)  NOT NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_categorie_recette_nom (nom)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Recettes de la bibliothèque partagée.
+-- RG02 : au moins 1 portion (nb_portions entier de 1 à 50).
+CREATE TABLE recette (
+    id                 INT UNSIGNED      NOT NULL AUTO_INCREMENT,
+    nom                VARCHAR(150)      NOT NULL,
+    categorie_id       INT UNSIGNED      NOT NULL,
+    origine            ENUM('traditionnelle', 'moderne') NOT NULL DEFAULT 'traditionnelle',
+    description        TEXT              NULL,
+    instructions       TEXT              NULL COMMENT 'Étapes de préparation, une par ligne',
+    nb_portions        TINYINT UNSIGNED  NOT NULL DEFAULT 1,
+    temps_preparation  SMALLINT UNSIGNED NULL COMMENT 'En minutes',
+    auteur_id          INT UNSIGNED      NOT NULL,
+    date_creation      DATETIME          NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_modification  DATETIME          NULL ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_recette_nom (nom),
+    KEY idx_recette_categorie (categorie_id),
+    KEY idx_recette_auteur (auteur_id),
+    CONSTRAINT fk_recette_categorie
+        FOREIGN KEY (categorie_id) REFERENCES categorie_recette (id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_recette_auteur
+        FOREIGN KEY (auteur_id) REFERENCES nutritionniste (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT chk_recette_nb_portions CHECK (nb_portions BETWEEN 1 AND 50)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Ingrédients d'une recette (classe d'association Recette–Aliment).
+-- RG02 : quantité strictement positive.
+-- RG03 : un même aliment une seule fois par recette (clé unique).
+-- RG04 : un aliment utilisé ne peut pas être supprimé (FK aliment en RESTRICT).
+CREATE TABLE ingredient (
+    id          INT UNSIGNED      NOT NULL AUTO_INCREMENT,
+    recette_id  INT UNSIGNED      NOT NULL,
+    aliment_id  INT UNSIGNED      NOT NULL,
+    quantite    DECIMAL(8,2)      NOT NULL COMMENT 'En g ou ml, selon l''unité de l''aliment (RG01)',
+    ordre       SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_ingredient_recette_aliment (recette_id, aliment_id),
+    KEY idx_ingredient_aliment (aliment_id),
+    CONSTRAINT fk_ingredient_recette
+        FOREIGN KEY (recette_id) REFERENCES recette (id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_ingredient_aliment
+        FOREIGN KEY (aliment_id) REFERENCES aliment (id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT chk_ingredient_quantite CHECK (quantite > 0)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 4. PROGRAMMES ET SUIVI
+-- ============================================================
+
+-- Programme alimentaire daté d'un patient.
+-- nutritionniste_id = auteur du programme (conservé si le patient est réaffecté).
+-- RG08 : date_fin >= date_debut (contrainte CHECK).
+-- RG09 (un seul programme actif par patient) est garanti en PHP, dans une transaction.
+CREATE TABLE programme (
+    id                  INT UNSIGNED   NOT NULL AUTO_INCREMENT,
+    patient_id          INT UNSIGNED   NOT NULL,
+    nutritionniste_id   INT UNSIGNED   NOT NULL,
+    titre               VARCHAR(150)   NOT NULL,
+    date_debut          DATE           NOT NULL,
+    date_fin            DATE           NOT NULL,
+    objectif_energie    DECIMAL(10,3)  NULL COMMENT 'kcal par jour',
+    objectif_proteines  DECIMAL(10,3)  NULL COMMENT 'g par jour',
+    objectif_glucides   DECIMAL(10,3)  NULL COMMENT 'g par jour',
+    objectif_lipides    DECIMAL(10,3)  NULL COMMENT 'g par jour',
+    statut              ENUM('brouillon', 'actif', 'termine') NOT NULL DEFAULT 'brouillon',
+    remarques           TEXT           NULL,
+    date_creation       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_programme_patient_statut (patient_id, statut),
+    KEY idx_programme_nutritionniste (nutritionniste_id),
+    KEY idx_programme_statut_fin (statut, date_fin),
+    CONSTRAINT fk_programme_patient
+        FOREIGN KEY (patient_id) REFERENCES patient (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_programme_nutritionniste
+        FOREIGN KEY (nutritionniste_id) REFERENCES nutritionniste (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT chk_programme_dates CHECK (date_fin >= date_debut),
+    CONSTRAINT chk_programme_objectifs CHECK (
+        (objectif_energie IS NULL OR objectif_energie > 0)
+        AND (objectif_proteines IS NULL OR objectif_proteines > 0)
+        AND (objectif_glucides IS NULL OR objectif_glucides > 0)
+        AND (objectif_lipides IS NULL OR objectif_lipides > 0)
+    )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Repas planifié : une recette, un jour réel, un type de repas.
+-- RG05 : une recette utilisée dans un programme ne peut pas être supprimée (FK RESTRICT).
+-- RG08 (date dans les bornes du programme) est vérifiée en PHP.
+-- RG14 : 0,5 <= nb_portions <= 5, par pas de 0,5 (contrainte CHECK).
+CREATE TABLE repas_programme (
+    id            INT UNSIGNED   NOT NULL AUTO_INCREMENT,
+    programme_id  INT UNSIGNED   NOT NULL,
+    date_repas    DATE           NOT NULL,
+    type_repas    ENUM('petit_dejeuner', 'dejeuner', 'collation', 'diner') NOT NULL,
+    recette_id    INT UNSIGNED   NOT NULL,
+    nb_portions   DECIMAL(4,1)   NOT NULL DEFAULT 1.0,
+    remarque      VARCHAR(255)   NULL,
+    PRIMARY KEY (id),
+    KEY idx_repas_programme_date (programme_id, date_repas),
+    KEY idx_repas_programme_recette (recette_id),
+    CONSTRAINT fk_repas_programme_programme
+        FOREIGN KEY (programme_id) REFERENCES programme (id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_repas_programme_recette
+        FOREIGN KEY (recette_id) REFERENCES recette (id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT chk_repas_programme_portions CHECK (
+        nb_portions BETWEEN 0.5 AND 5.0
+        AND nb_portions * 2 = FLOOR(nb_portions * 2)
+    )
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Suivi d'un repas planifié par le patient (au plus un suivi par repas).
+-- RG12 (date passée ou du jour, programme actif) est vérifiée en PHP.
+CREATE TABLE suivi_repas (
+    id                  INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    repas_programme_id  INT UNSIGNED  NOT NULL,
+    statut              ENUM('realise', 'partiel', 'non_realise') NOT NULL,
+    commentaire         VARCHAR(500)  NULL,
+    date_saisie         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_suivi_repas_repas (repas_programme_id),
+    CONSTRAINT fk_suivi_repas_repas_programme
+        FOREIGN KEY (repas_programme_id) REFERENCES repas_programme (id)
+        ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

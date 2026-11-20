@@ -1,0 +1,84 @@
+@startuml sequence_authentification
+' ============================================================
+' Séquence — Authentification d'un utilisateur (MVC)
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 11
+skinparam ActorBorderColor #2E7D5B
+skinparam ActorBackgroundColor #EAF4EF
+skinparam ParticipantBackgroundColor #EAF4EF
+skinparam ParticipantBorderColor #2E7D5B
+skinparam DatabaseBackgroundColor #EAF4EF
+skinparam DatabaseBorderColor #2E7D5B
+skinparam SequenceLifeLineBorderColor #8FB9A6
+skinparam SequenceGroupBorderColor #8FB9A6
+skinparam SequenceGroupHeaderFontColor #2E7D5B
+skinparam SequenceBoxBorderColor #8FB9A6
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+autonumber "<b>0."
+hide footbox
+
+title Nutrition — Séquence : authentification
+
+actor "Utilisateur" as U
+participant "Vue\nauth/connexion" as V <<View>>
+participant "AuthController" as C <<Controller>>
+participant "Auth / Csrf\n(noyau)" as K
+participant "Utilisateur\n(Patient, Nutritionniste,\nNutritionnisteChef)" as M <<Model>>
+participant "Programme" as PR <<Model>>
+database "MySQL\nnutrition" as DB <<Database>>
+
+U -> V : saisit e-mail et mot de passe,\nclique « Se connecter »
+V -> C : POST ?route=auth/connexion\n(email, mot_de_passe, csrf_token)
+activate C
+C -> K : Csrf::verifier()
+K --> C : jeton valide
+C -> M : Utilisateur::seConnecter(email, motDePasse)
+activate M
+M -> DB : SELECT u.*, n.*, p.* FROM utilisateur u\nLEFT JOIN nutritionniste n … LEFT JOIN patient p …\nWHERE u.email = :email
+DB --> M : ligne (ou aucune)
+
+alt e-mail trouvé
+  M -> M : depuisLigne(ligne)\n→ objet de la bonne sous-classe selon role
+  M -> M : verifierMotDePasse(motDePasse)\n(password_verify)
+end
+
+alt utilisateur inconnu, mot de passe faux ou compte désactivé (RG06)
+  M --> C : null
+  C -> V : render('auth/connexion', erreur)
+  V --> U : « E-mail ou mot de passe incorrect »\n(message générique)
+else identifiants corrects et compte actif
+  M -> DB : UPDATE utilisateur SET derniere_connexion = NOW()\nWHERE id = :id
+  M --> C : utilisateur
+  deactivate M
+  C -> K : Auth::connecter(utilisateur)
+  note right of K
+    session_regenerate_id(true)
+    $_SESSION['utilisateur_id'], ['role'],
+    heure de dernière activité (expiration 60 min)
+  end note
+  C -> PR : Programme::mettreAJourStatuts()
+  activate PR
+  PR -> DB : UPDATE programme SET statut = 'termine'\nWHERE statut = 'actif' AND date_fin < CURDATE()
+  note right of PR : RG10
+  deactivate PR
+  C -> M : getRole()
+  M --> C : 'chef' | 'nutritionniste' | 'patient'
+  alt rôle chef ou nutritionniste
+    C --> U : redirect(?route=tableau-de-bord/index)
+  else rôle patient
+    C --> U : redirect(?route=patient/aujourdhui)
+  end
+end
+deactivate C
+
+@enduml

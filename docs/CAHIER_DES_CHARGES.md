@@ -1,0 +1,368 @@
+# Cahier des charges technique — Application « Nutrition »
+
+> **Intitulé du projet :** Conception et réalisation d'une application web de gestion et d'analyse nutritionnelle des repas alimentaires destinée aux nutritionnistes et à leurs patients.
+>
+> **Nom provisoire de l'application :** Nutrition
+> **Contexte de présentation :** Projet de fin de semestre (S5), soutenance en Algérie — rendu prévu vers février 2027.
+> **Statut du document :** version 1 — référence pour toutes les sessions de développement. Toute décision nouvelle doit y être reportée.
+
+---
+
+## 1. Vision du projet
+
+Les tables nutritionnelles expriment les valeurs pour 100 g ou 100 ml d'aliment, alors que les patients mangent des **plats complets** : couscous, chorba, dolma, rechta… L'application **Nutrition** permet à une équipe de nutritionnistes d'une clinique ou d'un cabinet de :
+
+1. gérer une base d'aliments et de leurs valeurs nutritionnelles ;
+2. enregistrer des recettes (en priorité des **plats algériens**) et en calculer automatiquement les apports, par recette et par portion ;
+3. composer des **programmes alimentaires datés** et personnalisés pour chaque patient ;
+4. suivre l'application de ces programmes.
+
+Le patient dispose de son propre espace. Il y consulte ses repas du jour et de la semaine, la composition de chaque plat, et indique les repas réalisés.
+
+**Principe directeur :** d'abord une version de base solide, fidèle à la fiche de proposition. Les fonctionnalités avancées (section 9) ne sont ajoutées qu'une fois cette base terminée et testée.
+
+---
+
+## 2. Acteurs et rôles
+
+| Acteur | Description | Droits principaux |
+|---|---|---|
+| **Nutritionniste chef** (administrateur) | Responsable de la clinique ou du cabinet. C'est un nutritionniste, avec des droits supplémentaires. | Tout ce que fait un nutritionniste, et en plus : créer, modifier et désactiver les comptes des nutritionnistes ; gérer les catégories et les nutriments suivis ; voir l'ensemble des patients et les réaffecter à un autre nutritionniste ; modifier ou supprimer n'importe quel aliment ou recette ; tableau de bord global de la clinique. |
+| **Nutritionniste** | Membre de l'équipe, travaille sous la supervision du chef. | Ajouter des aliments ; créer et gérer ses recettes ; consulter toutes les recettes de la clinique ; gérer **ses** patients ; créer et attribuer des programmes à **ses** patients ; consulter leur suivi. |
+| **Patient** | Personne suivie par un nutritionniste. Son compte est créé par le nutritionniste. | Se connecter ; consulter son programme actif, ses repas recommandés, leurs ingrédients, quantités et apports ; indiquer les repas réalisés (avec un commentaire facultatif) ; consulter l'historique de ses programmes ; modifier son mot de passe. |
+
+**Règles d'accès :**
+- Un nutritionniste ne voit **que ses propres patients**. Le chef voit tous les patients.
+- Un nutritionniste peut modifier ou supprimer uniquement les aliments et recettes qu'il a créés. Le chef peut tout modifier.
+- La bibliothèque de recettes et d'aliments est **partagée** au sein de la clinique.
+- Un patient n'accède qu'à ses propres données.
+- Le premier compte chef est créé à l'installation (script d'initialisation).
+
+---
+
+## 3. Périmètre fonctionnel — version de base
+
+### 3.1 Authentification et comptes
+- Connexion par e-mail et mot de passe, déconnexion.
+- Redirection vers le tableau de bord adapté au rôle.
+- Changement de mot de passe par l'utilisateur.
+- Le chef gère les nutritionnistes : liste, ajout, modification, activation ou désactivation. On désactive un compte au lieu de le supprimer, pour conserver l'historique.
+- Le nutritionniste crée le compte de ses patients et leur fixe un mot de passe provisoire.
+
+### 3.2 Gestion des aliments
+- Liste paginée avec recherche par nom et filtre par catégorie.
+- Fiche aliment : nom, catégorie, unité de référence (100 g ou 100 ml), source (Ciqual ou ajout personnalisé) et valeurs pour chaque nutriment suivi.
+- Ajout, modification et suppression. La suppression est impossible si l'aliment est utilisé dans une recette ; un message explicite l'indique.
+- **Préchargement de la table Ciqual (ANSES)**, la table française de référence. Elle est gratuite, en français, et sa version de novembre 2025 contient 3 484 aliments. Le préchargement est fait **à l'installation**, en ligne de commande, par le script `database/import_ciqual.php` (cf. §8.1) : ce n'est pas une fonctionnalité de l'interface web, et il n'apparaît donc pas dans les cas d'utilisation. Les nutritionnistes peuvent ensuite ajouter des aliments absents, par exemple des produits locaux.
+- Une valeur manquante dans la source (« - », « traces ») est enregistrée comme **inconnue** (NULL), sans être confondue avec 0. Elle est signalée par un indicateur « donnée incomplète » dans les calculs.
+
+### 3.3 Gestion des recettes
+- Liste avec recherche, filtre par catégorie (soupe, plat principal, entrée/salade, petit-déjeuner, collation, dessert, boisson) et origine (traditionnelle ou moderne).
+- Fiche recette : nom, catégorie, origine, description, étapes de préparation, temps de préparation, **nombre de portions**, auteur.
+- Ingrédients : ajout dynamique de lignes (aliment + quantité en g ou ml), avec recherche d'aliment par saisie (auto-complétion en JavaScript).
+- **Calcul automatique** (section 5) :
+  - apports totaux de la recette ;
+  - apports **par portion** ;
+  - détail de la contribution de chaque ingrédient.
+- Duplication d'une recette, pour créer facilement une variante.
+- **Bibliothèque initiale de plats algériens** (section 8).
+
+### 3.4 Recherche de repas par critères nutritionnels
+- Filtres appliqués aux valeurs **par portion** :
+  - énergie minimale et maximale ;
+  - protéines minimales ;
+  - lipides maximaux ;
+  - glucides maximaux ;
+  - sucres maximaux ;
+  - sel maximal ;
+  - fibres minimales.
+- Combinables avec le nom, la catégorie et l'origine.
+- Tri par énergie, protéines ou nom.
+- Depuis les résultats : consultation de la fiche ou ajout direct au programme en cours d'édition.
+
+### 3.5 Dossiers patients
+- Liste des patients du nutritionniste, avec recherche. Le chef voit tous les patients, avec un filtre par nutritionniste.
+- Dossier : nom, prénom, sexe, date de naissance (l'âge est calculé), téléphone, e-mail, taille, poids, niveau d'activité, objectif (perte de poids, prise de masse, maintien, rééquilibrage, autre), allergies ou aliments à éviter (texte libre), notes du nutritionniste.
+- Vue dossier : informations, programme actif, historique des programmes, taux de suivi.
+- Le chef peut réaffecter un patient à un autre nutritionniste.
+
+### 3.6 Programmes alimentaires
+- Un programme appartient à un patient et porte : titre, **date de début**, **date de fin**, objectifs journaliers saisis par le nutritionniste (énergie, protéines, glucides, lipides), remarques, et un statut (`brouillon`, `actif` ou `terminé`).
+- Un seul programme **actif** par patient à la fois. Les programmes passés constituent l'historique.
+- **Éditeur de programme :** une grille *jours réels × types de repas* (petit-déjeuner, déjeuner, collation, dîner), affichée semaine par semaine.
+  - Chaque case accepte une ou plusieurs recettes, avec un **nombre de portions** pour le patient (1 par défaut, par pas de 0,5).
+  - Les **totaux du jour** sont comparés aux objectifs, avec des barres de progression colorées (vert : dans la cible, orange : écart modéré, rouge : écart important).
+- **Outils de remplissage rapide.** Ils sont indispensables, parce que les programmes utilisent des dates réelles :
+  - copier un jour vers un autre ;
+  - copier une semaine vers la semaine suivante ;
+  - vider un jour.
+- Le passage d'un programme de `brouillon` à `actif` le rend visible au patient.
+
+### 3.7 Espace patient
+- Page d'accueil « **Aujourd'hui** » : les repas du jour, puis les jours suivants.
+- Navigation par jour et par semaine dans le programme actif.
+- Fiche de chaque repas : nom du plat, portions recommandées, ingrédients avec les quantités **ajustées à sa portion**, apports estimés et étapes de préparation.
+- Pour chaque repas passé ou du jour : statut **Réalisé**, **Partiellement** ou **Non réalisé**, avec un commentaire facultatif (par exemple « portion trop grande »).
+- Historique des programmes terminés, consultables en lecture seule.
+- Interface pensée pour le **téléphone** (responsive), car c'est l'usage principal du patient.
+
+### 3.8 Suivi par le nutritionniste
+- Pour chaque programme :
+  - **taux d'adhésion** = repas réalisés (un repas partiel compte pour ½) ÷ repas prévus jusqu'à aujourd'hui ;
+  - liste des repas non réalisés et des commentaires du patient.
+- Tableau de bord du nutritionniste : nombre de patients, programmes actifs, programmes se terminant bientôt, derniers commentaires des patients.
+- Tableau de bord du chef : les mêmes indicateurs pour toute la clinique, ventilés par nutritionniste.
+
+### 3.9 Règles de gestion
+
+| N° | Règle |
+|---|---|
+| RG01 | La quantité d'un ingrédient est toujours exprimée dans l'unité de référence de l'aliment (g ou ml). Aucune conversion g ↔ ml n'est faite. Les aliments Ciqual sont tous exprimés pour 100 g. |
+| RG02 | Une recette a au moins 1 ingrédient et au moins 1 portion. Une quantité est strictement positive. |
+| RG03 | Un même aliment n'apparaît qu'une seule fois dans une recette. On augmente la quantité au lieu de dupliquer la ligne. |
+| RG04 | Un aliment utilisé dans une recette ne peut pas être supprimé. |
+| RG05 | Une recette utilisée dans un programme ne peut pas être supprimée. |
+| RG06 | Les comptes (nutritionnistes, patients) ne sont jamais supprimés, seulement désactivés. Un compte désactivé ne peut plus se connecter. |
+| RG07 | Un patient est rattaché à un seul nutritionniste à la fois. |
+| RG08 | La date de fin d'un programme est supérieure ou égale à sa date de début. Un repas planifié a une date comprise entre ces deux dates. |
+| RG09 | Un patient a au plus un programme `actif`. Activer un nouveau programme fait passer l'ancien à `terminé`, après confirmation. |
+| RG10 | Un programme dont la date de fin est dépassée passe automatiquement à `terminé`. |
+| RG11 | Seul un programme `brouillon` peut être supprimé. Un programme `actif` ou `terminé` est conservé pour l'historique. |
+| RG12 | Le patient ne peut renseigner le suivi que pour les repas dont la date est passée ou égale à aujourd'hui. Il peut modifier ce suivi tant que le programme est actif. |
+| RG13 | Taux d'adhésion = (nb réalisés + 0,5 × nb partiels) ÷ nb de repas planifiés jusqu'à aujourd'hui inclus. Un repas sans suivi compte comme non réalisé. Le taux vaut 0 % s'il n'y a encore aucun repas planifié. |
+| RG14 | Le nombre de portions d'un repas planifié est compris entre 0,5 et 5, par pas de 0,5. |
+
+---
+
+## 4. Nutriments suivis
+
+Liste stockée en base (table `nutriment`), donc modifiable par le chef sans changer le code.
+
+| Code | Nutriment | Unité | Affichage |
+|---|---|---|---|
+| `energie` | Énergie | kcal | principal |
+| `proteines` | Protéines | g | principal |
+| `glucides` | Glucides | g | principal |
+| `sucres` | dont sucres | g | principal |
+| `lipides` | Lipides | g | principal |
+| `ags` | dont acides gras saturés | g | principal |
+| `fibres` | Fibres alimentaires | g | principal |
+| `sel` | Sel | g | principal |
+| `calcium` | Calcium | mg | secondaire |
+| `fer` | Fer | mg | secondaire |
+| `magnesium` | Magnésium | mg | secondaire |
+| `potassium` | Potassium | mg | secondaire |
+| `vit_c` | Vitamine C | mg | secondaire |
+| `vit_d` | Vitamine D | µg | secondaire |
+
+Les nutriments *principaux* apparaissent partout : listes, programmes, espace patient. Les *secondaires* apparaissent dans les fiches détaillées.
+
+Tous ces nutriments existent dans la table Ciqual.
+
+---
+
+## 5. Règles de calcul
+
+Toutes les quantités sont exprimées en **poids cru, partie comestible**, comme dans la fiche de proposition (exemple : « Semoule 200 g »). L'interface le rappelle à la saisie.
+
+Pour un nutriment *n* :
+
+```
+Apport d'un ingrédient    = valeur_n_pour_100 × quantité / 100
+Apport total de la recette = Σ apports des ingrédients
+Apport d'une portion      = apport total / nombre_de_portions_de_la_recette
+Apport d'un repas planifié = apport d'une portion × portions_prévues_pour_le_patient
+Apport d'une journée      = Σ apports des repas planifiés ce jour-là
+```
+
+**Exemple de la fiche (couscous, 2 portions).** L'application additionne les apports de la semoule (200 g), des carottes (100 g), des courgettes (100 g), des pois chiches (50 g) et de la viande (150 g). Elle divise ensuite le total par 2.
+
+**Règles complémentaires :**
+- Une valeur inconnue (NULL) compte pour 0 dans la somme. Le résultat porte alors la mention « estimation incomplète », avec la liste des ingrédients concernés.
+- Les arrondis ne sont faits **qu'à l'affichage** : énergie à l'unité, grammes à 0,1, mg et µg à 0,1. Les calculs restent en précision complète.
+- Saisie des nombres : la virgule et le point sont acceptés (`12,5` = `12.5`).
+- Les calculs sont faits à la volée (requêtes SQL agrégées et classe `ApportsNutritionnels`). Aucune valeur calculée n'est stockée en double.
+
+---
+
+## 6. Architecture technique
+
+### 6.1 Environnement
+- **Serveur local :** WAMP (Apache + PHP + MySQL). Version de PHP à vérifier ; cible PHP 8.x.
+- **Back-end :** PHP **orienté objet (POO)**, sans framework, sans dépendance obligatoire à Composer.
+- **Base de données :** MySQL (moteur InnoDB, encodage `utf8mb4`), avec clés étrangères.
+- **Front-end :** HTML5, CSS3, JavaScript (vanilla), **Bootstrap 5** et Bootstrap Icons.
+- **Bibliothèques front copiées en local** dans `assets/vendor/`, sans CDN, pour que l'application fonctionne **sans Internet le jour de la soutenance**.
+- **Modélisation :** UML.
+- **Langue :** interface **entièrement en français**. Dates au format `jj/mm/aaaa` et nombres au format français (`12,5 g`).
+
+### 6.2 Organisation MVC
+
+```
+nutrition/
+├── index.php                  # Point d'entrée unique (contrôleur frontal)
+├── .htaccess
+├── config/
+│   └── config.php             # Paramètres BD, URL de base, constantes
+├── app/
+│   ├── Core/                  # Classes techniques
+│   │   ├── Database.php       # Connexion PDO (singleton)
+│   │   ├── Router.php         # Routage ?route=module/action
+│   │   ├── Controller.php     # Contrôleur de base abstrait (rendu, redirection, contrôle d'accès)
+│   │   ├── Model.php          # Modèle de base abstrait
+│   │   ├── Auth.php           # Session, utilisateur connecté, rôles
+│   │   ├── Csrf.php           # Jetons anti-CSRF
+│   │   ├── Validator.php      # Validation des formulaires
+│   │   ├── Flash.php          # Messages de confirmation et d'erreur
+│   │   └── Format.php         # Affichage des nombres, unités et dates en français
+│   ├── Models/                # Classes métier (cf. 6.3)
+│   ├── Controllers/           # Un contrôleur par module
+│   └── Views/
+│       ├── layouts/           # Gabarits : nutritionniste, patient, connexion
+│       ├── partials/          # Navigation, messages, pagination…
+│       └── <module>/          # Vues par module
+├── assets/
+│   ├── css/  js/  img/
+│   └── vendor/                # Bootstrap, icônes, Chart.js (local)
+├── database/
+│   ├── schema.sql             # Création des tables
+│   ├── installer.php          # Installation en ligne de commande : schéma, données de base, compte chef (option --demo : données de démonstration)
+│   ├── nutrition_demo.sql     # Sauvegarde complète pour la soutenance (phase 9)
+│   ├── import_ciqual.php      # Script d'import de la table Ciqual
+│   └── seed_recettes_algeriennes.php
+├── tests/                     # Scripts de test en ligne de commande
+└── docs/
+    ├── CAHIER_DES_CHARGES.md
+    ├── PROMPTS.md             # Prompts de réalisation, phase par phase
+    ├── PROGRESS.md            # Journal de bord du développement
+    └── uml/                   # Sources et images des diagrammes
+```
+
+- Les URL ont la forme `index.php?route=recettes/modifier&id=12`. Ce routage marche sur WAMP sans configuration Apache particulière.
+- Les dossiers `app/`, `config/`, `database/`, `docs/` et `tests/` sont protégés par `.htaccess` (`Require all denied`).
+- Les classes sont chargées automatiquement avec `spl_autoload_register`.
+
+### 6.3 Classes métier (base du diagramme de classes)
+
+- **`Utilisateur`** (abstraite) : id, nom, prénom, e-mail, mot de passe haché, rôle, actif. Méthodes : `seConnecter()`, `changerMotDePasse()`…
+  - **`Nutritionniste`** hérite de `Utilisateur` : téléphone, spécialité. Méthodes : `getPatients()`, `creerPatient()`, `creerProgramme()`…
+    - **`NutritionnisteChef`** hérite de `Nutritionniste`. Méthodes : `ajouterNutritionniste()`, `desactiverCompte()`, `reaffecterPatient()`…
+  - **`Patient`** hérite de `Utilisateur` : sexe, date de naissance, taille, poids, activité, objectif, allergies, notes. Méthodes : `getAge()`, `getProgrammeActif()`, `getHistorique()`…
+- **`CategorieAliment`**, **`Aliment`** : valeurs nutritionnelles pour 100.
+- **`Nutriment`** : code, nom, unité, principal.
+- **`Recette`**, **`CategorieRecette`**, **`Ingredient`** (association Recette–Aliment, avec la quantité). Méthodes clés : `Recette::calculerApports()` et `Recette::calculerApportsParPortion()`.
+- **`ApportsNutritionnels`** : objet-valeur qui contient les valeurs par nutriment. Méthodes : `ajouter()`, `multiplier()`, `diviser()`, `estComplet()`. Il est utilisé pour les ingrédients, les recettes, les repas et les journées.
+- **`Programme`** : patient, nutritionniste, dates, objectifs, statut. Méthodes : `getRepasDuJour()`, `calculerApportsJour()`, `calculerTauxAdhesion()`, `copierJour()`, `copierSemaine()`, `activer()`.
+- **`RepasProgramme`** : date, type de repas, recette, portions.
+- **`SuiviRepas`** : statut (réalisé, partiel, non réalisé), commentaire, date de saisie.
+
+**Conventions :**
+- Noms de classes, méthodes et attributs **en français**, pour qu'ils correspondent aux diagrammes UML et au mémoire.
+- `declare(strict_types=1)`, attributs `private` ou `protected` avec accesseurs, typage des paramètres et des retours.
+- Code commenté en français, docblocks sur chaque classe et chaque méthode publique.
+
+### 6.4 Schéma de base de données (prévisionnel)
+
+| Table | Champs principaux |
+|---|---|
+| `utilisateur` | id, nom, prenom, email (unique), mot_de_passe, role (`chef`, `nutritionniste`, `patient`), actif, date_creation, derniere_connexion |
+| `nutritionniste` | utilisateur_id (PK, FK), telephone, specialite |
+| `patient` | utilisateur_id (PK, FK), nutritionniste_id (FK), sexe, date_naissance, telephone, taille_cm, poids_kg, niveau_activite, objectif, allergies, notes |
+| `categorie_aliment` | id, nom |
+| `aliment` | id, nom, categorie_id, unite (`g`, `ml`), source (`ciqual`, `personnalise`), code_ciqual, remarque (origine des valeurs pour un aliment personnalisé), cree_par (FK utilisateur), date_creation |
+| `nutriment` | id, code, nom, unite, principal, ordre |
+| `aliment_nutriment` | aliment_id, nutriment_id (PK composée), valeur_pour_100 (NULL = inconnue) |
+| `categorie_recette` | id, nom |
+| `recette` | id, nom, categorie_id, origine (`traditionnelle`, `moderne`), description, instructions, nb_portions, temps_preparation, auteur_id, date_creation, date_modification |
+| `ingredient` | id, recette_id, aliment_id, quantite, ordre |
+| `programme` | id, patient_id, nutritionniste_id, titre, date_debut, date_fin, objectif_energie, objectif_proteines, objectif_glucides, objectif_lipides, statut, remarques, date_creation |
+| `repas_programme` | id, programme_id, date_repas, type_repas (`petit_dejeuner`, `dejeuner`, `collation`, `diner`), recette_id, nb_portions, remarque |
+| `suivi_repas` | id, repas_programme_id (unique), statut (`realise`, `partiel`, `non_realise`), commentaire, date_saisie |
+
+---
+
+## 7. Sécurité
+
+- Mots de passe hachés avec `password_hash()` et vérifiés avec `password_verify()`.
+- **PDO avec requêtes préparées** pour toutes les requêtes (protection contre l'injection SQL).
+- Échappement systématique à l'affichage avec `htmlspecialchars()` (protection contre le XSS).
+- **Jeton CSRF** sur tous les formulaires et toutes les actions qui modifient des données. Ces actions passent uniquement par POST.
+- Session régénérée à la connexion (`session_regenerate_id`), cookies `HttpOnly`, expiration après inactivité.
+- Contrôle d'accès dans chaque contrôleur : rôle requis, et vérification de propriété (par exemple, ce patient appartient-il bien à ce nutritionniste ?).
+- Validation côté serveur de toutes les saisies. La validation JavaScript sert seulement au confort.
+- Les données de santé des patients ne sont visibles que par leur nutritionniste et par le chef.
+
+---
+
+## 8. Données initiales
+
+### 8.1 Aliments
+Import de la table **Ciqual 2025 (ANSES)** par le script `import_ciqual.php`, à partir du fichier officiel téléchargé sur ciqual.anses.fr et enregistré au format CSV. Le chemin du fichier est indiqué au moment de l'import. Les aliments typiques absents de Ciqual (frik, feuilles de dioul…) sont ajoutés comme aliments personnalisés. Leurs valeurs viennent de l'aliment Ciqual le plus proche, ce qui est indiqué dans le champ `remarque`.
+
+### 8.2 Bibliothèque de plats algériens (environ 30 recettes)
+Les recettes sont saisies avec des quantités standard estimées, **à faire valider si possible par un professionnel**.
+
+- **Soupes :** chorba frik, harira, chorba beida, chorba de légumes, lentilles (adès).
+- **Plats principaux :** couscous aux légumes et à la viande, rechta, chakhchoukha, berkoukes, tlitli au poulet, dolma (légumes farcis), tajine zitoune, chtitha djaj, mtewem, loubia, dobara, sardines grillées, poulet rôti et légumes.
+- **Entrées, salades et accompagnements :** salade méchouia, hmiss, salade de crudités, bourek, garantita (karantika).
+- **Pains et galettes :** kesra (matlouâ), mhadjeb, msemen, baghrir.
+- **Petit-déjeuner et collations :** lben et dattes, café au lait et kesra, mesfouf, fruits de saison.
+- **Plats modernes de référence :** omelette aux légumes, salade composée au thon, riz et poulet grillé.
+
+### 8.3 Données de démonstration
+- 1 nutritionniste chef, 2 nutritionnistes, 4 à 5 patients.
+- Des programmes actifs et terminés, avec un historique de suivi réaliste.
+- Les identifiants de démonstration sont listés dans le README.
+
+---
+
+## 9. Évolutions prévues (après la version de base)
+
+À ajouter une par une, selon le temps disponible :
+
+1. **Calcul automatique des besoins** du patient (formule de Mifflin-St Jeor et niveau d'activité), proposé comme objectifs du programme.
+2. **Suivi du poids**, avec graphique d'évolution (Chart.js).
+3. **Allergies et exclusions structurées** : un aliment exclu pour un patient déclenche une alerte quand on ajoute une recette qui le contient.
+4. **Graphiques** de répartition des macronutriments et d'adhésion (Chart.js).
+5. **Export PDF / impression** du programme (feuille de style d'impression, ou FPDF).
+6. **Liste de courses** générée à partir d'une semaine de programme.
+7. **Modèles de programmes** réutilisables d'un patient à l'autre.
+8. **Mesures ménagères** (1 œuf ≈ 50 g, 1 c. à soupe d'huile ≈ 10 g) pour une lecture plus simple par le patient.
+9. **Photos des plats** (téléversement sécurisé).
+10. **Mode sombre.**
+
+---
+
+## 10. Livrables UML
+
+- Diagramme de **cas d'utilisation**, global et par acteur.
+- Diagramme de **classes**, cohérent avec la section 6.3 et le code.
+- Diagrammes de **séquence** : authentification, création d'une recette avec calcul des apports, élaboration d'un programme, marquage d'un repas comme réalisé.
+- Diagramme d'**activité** : calcul des apports d'une recette.
+- **Modèle relationnel** dérivé du diagramme de classes (section 6.4).
+
+Les diagrammes sont générés depuis des sources texte (PlantUML), conservées dans `docs/uml/`. Ils restent modifiables et sont exportés en images pour le mémoire.
+
+---
+
+## 11. Plan de réalisation
+
+| Phase | Contenu | Période cible |
+|---|---|---|
+| 0 | Diagrammes UML, schéma de base de données | fin novembre |
+| 1 | Squelette MVC, classes du noyau, authentification, gestion des nutritionnistes par le chef | fin novembre – début décembre |
+| 2 | Aliments, nutriments, import Ciqual | 1re quinzaine de décembre |
+| 3 | Recettes, calcul des apports, bibliothèque de plats algériens | 1re quinzaine de décembre |
+| 4 | Dossiers patients | 2e quinzaine de décembre |
+| 5 | Programmes : grille, objectifs, copie de jour et de semaine, activation | 2e quinzaine de décembre |
+| 6 | Espace patient, suivi des repas, historique | 1re quinzaine de janvier |
+| 7 | Recherche par critères, tableaux de bord, finitions de l'interface | 1re quinzaine de janvier |
+| 8 | Évolutions choisies dans la section 9 | 2e quinzaine de janvier |
+| 9 | Tests, données de démonstration, préparation de la soutenance | fin janvier |
+| — | Rédaction du mémoire | février |
+
+**Fin de chaque phase :**
+- tout fonctionne sur WAMP ;
+- tout est testé ;
+- un court bilan est noté (ce qui a été fait, ce qui reste) ;
+- rien ne commence tant que la phase précédente n'est pas stable.

@@ -1,0 +1,57 @@
+<?php
+
+/**
+ * Tests de la classe Format (affichage des nombres, unités et dates en français).
+ * Lancement : C:\wamp64\bin\php\php8.3.28\php.exe tests/test_format.php
+ */
+
+declare(strict_types=1);
+
+require __DIR__ . '/outils.php';
+
+use App\Core\Format;
+
+$nbsp = Format::ESPACE;
+
+section('Nombres');
+verifierEgal('12.5 avec 1 décimale → 12,5', '12,5', Format::nombre(12.5, 1));
+verifierEgal('12 avec 1 décimale → 12,0', '12,0', Format::nombre(12.0, 1));
+verifierEgal('arrondi 12.46 → 12,5', '12,5', Format::nombre(12.46, 1));
+verifierEgal('milliers : 1250.5 → 1 250,5', "1{$nbsp}250,5", Format::nombre(1250.5, 1));
+verifierEgal('0 décimale : 245.4 → 245', '245', Format::nombre(245.4, 0));
+verifierEgal('null → —', '—', Format::nombre(null));
+verifierEgal('pas de « -0,0 » pour -0.01', '0,0', Format::nombre(-0.01, 1));
+verifierEgal('négatif conservé : -2.5 → -2,5', '-2,5', Format::nombre(-2.5, 1));
+
+section('Valeurs nutritionnelles avec unité');
+verifierEgal('kcal sans décimale : 245.6 → 246 kcal', "246{$nbsp}kcal", Format::valeur(245.6, 'kcal'));
+verifierEgal('grammes à 0,1 : 12.54 → 12,5 g', "12,5{$nbsp}g", Format::valeur(12.54, 'g'));
+verifierEgal('mg à 0,1 : 3.25 → 3,3 mg', "3,3{$nbsp}mg", Format::valeur(3.25, 'mg'));
+verifierEgal('µg à 0,1 : 1.1 → 1,1 µg', "1,1{$nbsp}µg", Format::valeur(1.1, 'µg'));
+verifierEgal('0 reste 0 (pas « — ») : 0 g → 0,0 g', "0,0{$nbsp}g", Format::valeur(0.0, 'g'));
+verifierEgal('inconnue → —', '—', Format::valeur(null, 'g'));
+verifier('HTML d\'une valeur inconnue : info-bulle « Donnée non disponible »',
+    str_contains(Format::valeurHtml(null, 'g'), 'title="Donnée non disponible"'));
+
+section('Dates');
+verifierEgal('date courte', '07/12/2026', Format::date('2026-12-07'));
+verifierEgal('date vide → —', '—', Format::date(''));
+verifierEgal('date invalide → —', '—', Format::date('2026-02-31'));
+verifierEgal('date avec jour (lundi)', 'Lundi 07/12/2026', Format::dateAvecJour('2026-12-07'));
+verifierEgal('date avec jour (dimanche)', 'Dimanche 13/12/2026', Format::dateAvecJour('2026-12-13'));
+verifierEgal('date longue', 'vendredi 20 novembre 2026', Format::dateLongue('2026-11-20'));
+verifierEgal('date longue (accent : février)', 'lundi 1 février 2027', Format::dateLongue('2027-02-01'));
+verifierEgal('date et heure', '20/11/2026 à 14h05', Format::dateHeure('2026-11-20 14:05:00'));
+verifierEgal('objet DateTime accepté', '01/01/2027', Format::date(new DateTimeImmutable('2027-01-01')));
+
+section('Âge');
+$reference = new DateTimeImmutable('2026-11-20');
+verifierEgal('anniversaire demain → 25 ans', 25, Format::age('2000-11-21', $reference));
+verifierEgal('anniversaire aujourd\'hui → 26 ans', 26, Format::age('2000-11-20', $reference));
+verifierEgal('né un 29 février', 18, Format::age('2008-02-29', $reference));
+verifierException('date de naissance invalide refusée', InvalidArgumentException::class, fn () => Format::age('abc'));
+
+section('Majuscule');
+verifierEgal('première lettre accentuée', 'Été', Format::majuscule('été'));
+
+resume();

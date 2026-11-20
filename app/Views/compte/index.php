@@ -1,0 +1,95 @@
+<?php
+/**
+ * « Mon compte » : informations de l'utilisateur et changement de mot de passe.
+ * Variables : $utilisateurConnecte, $erreurs (champ => message).
+ */
+use App\Core\Csrf;
+use App\Core\Format;
+use App\Models\Nutritionniste;
+use App\Models\Patient;
+use App\Models\Utilisateur;
+
+$filAriane = [['Mon compte', null]];
+$u = $utilisateurConnecte;
+
+/** Affiche le message d'erreur d'un champ (Bootstrap is-invalid). */
+$erreurChamp = function (string $champ) use ($erreurs): string {
+    return isset($erreurs[$champ]) ? '<div class="invalid-feedback">' . e($erreurs[$champ]) . '</div>' : '';
+};
+$classeChamp = fn (string $champ): string => 'form-control' . (isset($erreurs[$champ]) ? ' is-invalid' : '');
+?>
+<h1 class="titre-page">Mon compte</h1>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <section class="carte h-100">
+            <h2 class="h5 mb-3"><i class="bi bi-person-vcard text-primary me-1" aria-hidden="true"></i> Mes informations</h2>
+            <dl class="liste-infos">
+                <dt>Nom</dt>
+                <dd><?= e($u->getNomComplet()) ?></dd>
+                <dt>E-mail</dt>
+                <dd><?= e($u->getEmail()) ?></dd>
+                <dt>Rôle</dt>
+                <dd><span class="badge badge-role"><?= e($u->getLibelleRole()) ?></span></dd>
+                <?php if ($u instanceof Nutritionniste): ?>
+                    <dt>Téléphone</dt>
+                    <dd><?= e($u->getTelephone() ?? Format::INCONNU) ?></dd>
+                    <dt>Spécialité</dt>
+                    <dd><?= e($u->getSpecialite() ?? Format::INCONNU) ?></dd>
+                <?php endif; ?>
+                <?php $referent = $u instanceof Patient ? $u->getNutritionniste() : null; ?>
+                <?php if ($referent !== null): ?>
+                    <dt>Mon nutritionniste</dt>
+                    <dd>
+                        <?= e($referent->getNomComplet()) ?><br>
+                        <a href="mailto:<?= e($referent->getEmail()) ?>"><?= e($referent->getEmail()) ?></a>
+                    </dd>
+                <?php endif; ?>
+                <dt>Compte créé le</dt>
+                <dd><?= e(Format::date(substr((string) $u->getDateCreation(), 0, 10))) ?></dd>
+                <dt>Dernière connexion</dt>
+                <dd><?= e(Format::dateHeure($u->getDerniereConnexion())) ?></dd>
+            </dl>
+            <?php if ($u->getRole() !== Utilisateur::ROLE_CHEF): ?>
+                <p class="small text-body-secondary mb-0">
+                    Pour modifier ces informations, adressez-vous
+                    <?= $u instanceof Patient ? 'à votre nutritionniste.' : 'au nutritionniste chef.' ?>
+                </p>
+            <?php endif; ?>
+        </section>
+    </div>
+
+    <div class="col-lg-7">
+        <section class="carte">
+            <h2 class="h5 mb-3"><i class="bi bi-shield-lock text-primary me-1" aria-hidden="true"></i> Changer mon mot de passe</h2>
+            <form method="post" action="<?= e(url('compte/mot-de-passe')) ?>" novalidate>
+                <?= Csrf::champ() ?>
+                <div class="mb-3">
+                    <label for="ancien" class="form-label">Mot de passe actuel <span class="obligatoire" aria-hidden="true">*</span></label>
+                    <input type="password" class="<?= $classeChamp('ancien') ?>" id="ancien" name="ancien"
+                           autocomplete="current-password" required>
+                    <?= $erreurChamp('ancien') ?>
+                </div>
+                <div class="mb-3">
+                    <label for="nouveau" class="form-label">Nouveau mot de passe <span class="obligatoire" aria-hidden="true">*</span></label>
+                    <input type="password" class="<?= $classeChamp('nouveau') ?>" id="nouveau" name="nouveau"
+                           autocomplete="new-password" aria-describedby="aideMotDePasse" required minlength="8">
+                    <div id="aideMotDePasse" class="form-text">Au moins 8 caractères, dont une lettre et un chiffre.</div>
+                    <?= $erreurChamp('nouveau') ?>
+                </div>
+                <div class="mb-4">
+                    <label for="confirmation" class="form-label">Confirmation du nouveau mot de passe <span class="obligatoire" aria-hidden="true">*</span></label>
+                    <input type="password" class="<?= $classeChamp('confirmation') ?>" id="confirmation" name="confirmation"
+                           autocomplete="new-password" required>
+                    <?= $erreurChamp('confirmation') ?>
+                </div>
+                <div class="d-flex justify-content-end gap-2">
+                    <a href="<?= e(url('compte/index')) ?>" class="btn btn-outline-secondary">Annuler</a>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg me-1" aria-hidden="true"></i> Enregistrer
+                    </button>
+                </div>
+            </form>
+        </section>
+    </div>
+</div>

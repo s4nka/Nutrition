@@ -1,0 +1,107 @@
+@startuml sequence_suivi_repas
+' ============================================================
+' Séquence — Suivi d'un repas par le patient
+'             et consultation du taux d'adhésion (MVC)
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 11
+skinparam ActorBorderColor #2E7D5B
+skinparam ActorBackgroundColor #EAF4EF
+skinparam ParticipantBackgroundColor #EAF4EF
+skinparam ParticipantBorderColor #2E7D5B
+skinparam DatabaseBackgroundColor #EAF4EF
+skinparam DatabaseBorderColor #2E7D5B
+skinparam SequenceLifeLineBorderColor #8FB9A6
+skinparam SequenceGroupBorderColor #8FB9A6
+skinparam SequenceGroupHeaderFontColor #2E7D5B
+skinparam SequenceBoxBorderColor #8FB9A6
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+autonumber "<b>0."
+hide footbox
+
+title Nutrition — Séquence : suivi d'un repas et taux d'adhésion
+
+actor "Patient" as PT
+participant "Vue patient/aujourdhui\n(+ suivi.js)" as V <<View>>
+participant "SuiviController" as C <<Controller>>
+participant "RepasProgramme" as RP <<Model>>
+participant "SuiviRepas" as S <<Model>>
+participant "Programme" as P <<Model>>
+database "MySQL" as DB <<Database>>
+participant "Vue programmes/suivi" as V2 <<View>>
+participant "ProgrammeController" as C2 <<Controller>>
+participant "Nutritionniste\n(utilisateur connecté)" as UC <<Model>>
+actor "Nutritionniste" as N
+
+== 1. Le patient indique qu'un repas est réalisé ==
+PT -> V : touche « Réalisé » (commentaire facultatif)
+V -> C : fetch POST ?route=suivi/enregistrer-json\n(repas_id, statut = 'realise', commentaire,\nen-tête X-CSRF-Token)
+activate C
+C -> C : Csrf::verifier(), requireRole(patient)
+C -> RP : RepasProgramme::trouverParId(repasId)
+activate RP
+RP -> DB : SELECT rp.*, p.patient_id, p.statut\nFROM repas_programme rp JOIN programme p …
+RP --> C : repas
+C -> C : programme.patient_id = utilisateur connecté ?\n(sinon 403)
+C -> RP : estSaisissable()
+note right of RP
+  RG12 : date_repas ≤ aujourd'hui
+  et programme au statut 'actif'
+end note
+alt repas futur ou programme non actif
+  RP --> C : false
+  C --> V : JSON erreur 422\n« Ce repas ne peut pas encore être renseigné. »
+else repas saisissable
+  RP --> C : true
+  C -> RP : getSuivi()
+  RP -> DB : SELECT … FROM suivi_repas WHERE repas_programme_id = :id
+  RP --> C : suivi existant ou null
+  deactivate RP
+  C -> S : setStatut('realise'), setCommentaire(…) ; enregistrer()
+  activate S
+  S -> DB : INSERT INTO suivi_repas (repas_programme_id, statut, commentaire)\nVALUES (…) ON DUPLICATE KEY UPDATE statut = …, commentaire = …
+  note right of S : un seul suivi par repas\n(clé UNIQUE repas_programme_id)
+  S --> C : ok
+  deactivate S
+  C --> V : JSON { statut : 'realise', libelle : 'Réalisé' }
+  V --> PT : bouton « Réalisé » mis en évidence (sans rechargement)
+end
+deactivate C
+
+== 2. Le nutritionniste consulte le taux d'adhésion ==
+N -> V2 : ouvre l'onglet « Suivi » du programme
+V2 -> C2 : GET ?route=programmes/suivi&id=…
+activate C2
+C2 -> P : Programme::trouverParId(id)
+activate P
+P -> DB : SELECT … FROM programme WHERE id = :id
+P --> C2 : programme
+C2 -> UC : peutGererPatient(programme.getPatient())
+UC --> C2 : true (sinon 403)
+C2 -> P : calculerTauxAdhesion()
+P -> DB : SELECT COUNT(*) AS prevus,\n SUM(s.statut = 'realise') AS realises,\n SUM(s.statut = 'partiel') AS partiels\nFROM repas_programme rp LEFT JOIN suivi_repas s …\nWHERE rp.programme_id = :id AND rp.date_repas <= CURDATE()
+DB --> P : prevus, realises, partiels
+note right of P
+  RG13 : taux = (realises + 0,5 × partiels) / prevus
+  repas sans suivi = non réalisé
+  prevus = 0 → taux = 0 %
+end note
+P --> C2 : taux (ex. 0,70)
+C2 -> P : getRepasNonRealises()
+P -> DB : SELECT … (statut 'non_realise' ou sans suivi, date ≤ aujourd'hui)
+P --> C2 : RepasProgramme[]
+deactivate P
+C2 -> V2 : render('programmes/suivi', taux, nonRealises, commentaires)
+V2 --> N : taux d'adhésion (70 %), repas non réalisés,\ncommentaires du patient
+deactivate C2
+
+@enduml

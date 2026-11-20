@@ -1,0 +1,132 @@
+@startuml sequence_elaboration_programme
+' ============================================================
+' Séquence — Élaboration et activation d'un programme (MVC)
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 11
+skinparam ActorBorderColor #2E7D5B
+skinparam ActorBackgroundColor #EAF4EF
+skinparam ParticipantBackgroundColor #EAF4EF
+skinparam ParticipantBorderColor #2E7D5B
+skinparam DatabaseBackgroundColor #EAF4EF
+skinparam DatabaseBorderColor #2E7D5B
+skinparam SequenceLifeLineBorderColor #8FB9A6
+skinparam SequenceGroupBorderColor #8FB9A6
+skinparam SequenceGroupHeaderFontColor #2E7D5B
+skinparam SequenceBoxBorderColor #8FB9A6
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+autonumber "<b>0."
+hide footbox
+
+title Nutrition — Séquence : élaboration d'un programme alimentaire
+
+actor "Nutritionniste" as U
+participant "Vue programmes/editeur\n(+ programme-editeur.js)" as V <<View>>
+participant "ProgrammeController" as C <<Controller>>
+participant "Nutritionniste\n(utilisateur connecté)" as UC <<Model>>
+participant "Patient" as PA <<Model>>
+participant "Programme" as P <<Model>>
+participant "RepasProgramme" as RP <<Model>>
+participant "Recette" as R <<Model>>
+participant "ApportsNutritionnels" as AN <<Model>>
+database "MySQL" as DB <<Database>>
+
+== 1. Création du programme ==
+U -> C : POST ?route=programmes/enregistrer\n(patient_id, titre, dates, objectifs, csrf_token)
+activate C
+C -> PA : Patient::trouverParId(patientId)
+PA -> DB : SELECT … FROM utilisateur JOIN patient …
+PA --> C : patient
+C -> UC : peutGererPatient(patient)
+UC --> C : true (sinon 403)
+C -> UC : creerProgramme(patient, donnees)
+activate UC
+UC -> P : Programme::creer(patient, auteur, donnees)
+activate P
+note right of P : RG08 : date_fin ≥ date_debut
+P -> DB : INSERT INTO programme (…, statut = 'brouillon')
+P --> UC : programme
+deactivate P
+UC --> C : programme
+deactivate UC
+C --> U : redirect(?route=programmes/editeur&id=…)
+deactivate C
+
+== 2. Ajout d'une recette dans une case (jour × type de repas) ==
+U -> V : clique « + » (mardi, déjeuner),\nchoisit « Couscous », 1,5 portion
+V -> C : fetch POST ?route=programmes/ajouter-repas-json\n(programme_id, date, type_repas, recette_id,\nnb_portions, en-tête X-CSRF-Token)
+activate C
+C -> C : Csrf::verifier()
+C -> P : Programme::trouverParId(id)
+P --> C : programme
+C -> UC : peutGererPatient(programme.getPatient())
+UC --> C : true (sinon 403)
+C -> R : Recette::trouverParId(recetteId)
+C -> P : ajouterRepas(date, 'dejeuner', recette, 1.5)
+activate P
+note right of P
+  RG08 : date entre date_debut et date_fin
+  RG14 : 0,5 ≤ portions ≤ 5, pas de 0,5
+end note
+P -> DB : INSERT INTO repas_programme (…)
+P --> C : RepasProgramme
+
+== 3. Totaux du jour comparés aux objectifs ==
+C -> P : comparerAuxObjectifs(date)
+P -> P : calculerApportsJour(date)
+P -> P : getRepasDuJour(date)
+P -> DB : SELECT … FROM repas_programme\nWHERE programme_id = :id AND date_repas = :date
+P -> AN : ApportsNutritionnels::vide()
+loop pour chaque repas du jour
+  P -> RP : calculerApports()
+  activate RP
+  RP -> R : calculerApportsParPortion()
+  R --> RP : apports d'une portion
+  RP -> AN : multiplier(nbPortions)
+  RP --> P : apports du repas
+  deactivate RP
+  P -> AN : jour.ajouter(apportsRepas)
+end
+P -> P : pour chaque objectif : ratio = valeur / cible\nvert ±10 %, orange ±20 %, rouge au-delà
+P --> C : tableau (valeur, cible, ratio, niveau)
+deactivate P
+C --> V : JSON (repas ajouté, totaux du jour, niveaux)
+V --> U : met à jour la case et les barres de progression
+deactivate C
+
+== 4. Activation (RG09) ==
+U -> C : POST ?route=programmes/activer (id, csrf_token)
+activate C
+C -> P : Programme::trouverParId(id)
+P --> C : programme
+C -> UC : peutGererPatient(programme.getPatient())
+UC --> C : true (sinon 403)
+C -> PA : patient.getProgrammeActif()
+PA -> DB : SELECT … FROM programme\nWHERE patient_id = :id AND statut = 'actif'
+alt un autre programme est actif et pas encore confirmé
+  C -> V : render('programmes/confirmer-activation', ancienProgramme)
+  V --> U : « Le programme X sera terminé. Confirmer ? »
+  U -> C : POST ?route=programmes/activer (id, confirmation=1, csrf_token)
+end
+C -> P : activer()
+activate P
+P -> DB : BEGIN
+P -> DB : UPDATE programme SET statut = 'termine'\nWHERE patient_id = :p AND statut = 'actif'
+P -> DB : UPDATE programme SET statut = 'actif' WHERE id = :id
+P -> DB : COMMIT
+P --> C : ancien programme terminé (ou null)
+deactivate P
+C -> C : Flash::succes('Programme activé : il est visible par le patient.')
+C --> U : redirect(?route=programmes/editeur&id=…)
+deactivate C
+
+@enduml

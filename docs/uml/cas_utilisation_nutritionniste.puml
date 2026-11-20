@@ -1,0 +1,116 @@
+@startuml cas_utilisation_nutritionniste
+' ============================================================
+' Cas d'utilisation détaillés — Nutritionniste
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #444444
+skinparam ArrowFontSize 11
+skinparam ActorBorderColor #2E7D5B
+skinparam ActorBackgroundColor #EAF4EF
+skinparam UsecaseBackgroundColor #EAF4EF
+skinparam UsecaseBorderColor #2E7D5B
+skinparam PackageBorderColor #8FB9A6
+skinparam PackageBackgroundColor #FAFCFB
+skinparam PackageFontColor #2E7D5B
+skinparam RectangleBorderColor #2E7D5B
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+
+title Nutrition — Cas d'utilisation du Nutritionniste
+left to right direction
+
+actor "Nutritionniste" as N
+
+rectangle "Application Nutrition" {
+
+  package "Aliments" {
+    usecase "Consulter les aliments\n(recherche, filtre)" as AL1
+    usecase "Ajouter un aliment\npersonnalisé" as AL2
+    usecase "Modifier / supprimer\nses aliments" as AL3
+  }
+
+  package "Recettes" {
+    usecase "Consulter une recette" as RE1
+    usecase "Créer / modifier\nune recette" as RE2
+    usecase "Rechercher un aliment\n(auto-complétion)" as RE_ALI
+    usecase "Calculer les apports\n(total et par portion)" as CALC
+    usecase "Dupliquer la recette" as RE3
+    usecase "Supprimer sa recette" as RE4
+    usecase "Rechercher un repas\npar critères nutritionnels" as RE5
+  }
+
+  package "Patients" {
+    usecase "Gérer ses patients\n(créer, modifier, désactiver)" as PA1
+    usecase "Fixer un mot de passe\nprovisoire" as PA_MDP
+    usecase "Consulter un dossier patient" as PA2
+  }
+
+  package "Programmes" {
+    usecase "Élaborer un programme" as PR1
+    usecase "Ajouter une recette\nà un repas" as PR2
+    usecase "Comparer les totaux du jour\naux objectifs" as PR_OBJ
+    usecase "Copier un jour / une semaine,\nvider un jour" as PR3
+    usecase "Activer le programme" as PR4
+    usecase "Terminer l'ancien\nprogramme actif" as PR5
+  }
+
+  package "Suivi" {
+    usecase "Consulter le suivi\nd'un programme" as SU1
+    usecase "Calculer le taux d'adhésion" as SU2
+  }
+}
+
+N -- AL1
+N -- AL2
+N -- AL3
+N -- RE1
+N -- RE2
+N -- RE5
+N -- PA1
+N -- PA2
+N -- PR1
+N -- SU1
+
+
+' --- Recettes ---
+RE2 ..> RE_ALI : <<include>>
+RE2 ..> CALC : <<include>>
+RE1 ..> CALC : <<include>>
+RE1 <.. RE3 : <<extend>>
+RE1 <.. RE4 : <<extend>>
+
+' --- Patients ---
+PA1 ..> PA_MDP : <<include>>
+
+' --- Programmes ---
+' (« base <.. extension » : même flèche, cas de base placé à gauche)
+PR1 <.. PR2 : <<extend>>
+PR1 <.. PR3 : <<extend>>
+PR1 <.. PR4 : <<extend>>
+PR1 ..> PR_OBJ : <<include>>
+PR4 <.. PR5 : <<extend>>\n[un autre programme\nest déjà actif]
+
+' --- Suivi ---
+SU1 ..> SU2 : <<include>>
+
+note as NOTE_DROITS
+  <b>Contrôles de propriété</b>
+  • Modifier / supprimer : uniquement les aliments
+    et recettes qu'il a créés.
+  • Patients, programmes, suivi : uniquement
+    ses propres patients.
+end note
+
+note as NOTE_PRECONDITION
+  <b>Précondition :</b> l'acteur est authentifié
+  (cas « S'authentifier » du diagramme global).
+end note
+
+@enduml

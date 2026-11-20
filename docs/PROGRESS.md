@@ -1,0 +1,152 @@
+# PROGRESS.md — Journal de bord du projet « Nutrition »
+
+## Environnement
+
+Vérifié le 20/11/2026 (phase 0).
+
+| Élément | Valeur |
+|---|---|
+| Système | Windows 11 Pro, WampServer (dossier `C:\wamp64`) |
+| Apache | 2.4.65 — répond sur `http://localhost/` (HTTP 200). URL de l'application : `http://localhost/nutrition/` |
+| PHP utilisé par Apache | **8.3.28** (module `php8apache2_4.dll`, ini : `C:\wamp64\bin\apache\apache2.4.65\bin\php.ini`) |
+| PHP en ligne de commande | **`C:\wamp64\bin\php\php8.3.28\php.exe`** — 8.3.28 (ini : `C:\wamp64\bin\php\php8.3.28\php.ini`). ⚠ Le `php` du PATH est une autre installation (PHP 8.4 via winget) : toujours utiliser le chemin complet. |
+| Autres versions PHP présentes dans WAMP | 8.0.30, 8.1.33, 8.2.29, 8.4.15, 8.5.0 (non utilisées) |
+| Extensions (CLI **et** Apache) | `pdo_mysql`, `mbstring`, `json`, `zip`, `fileinfo` : toutes activées |
+| Base de données retenue | **MySQL 8.4.7**, port **3306**, utilisateur `root`, mot de passe vide, hôte `localhost` (127.0.0.1) |
+| Client MySQL | `C:\wamp64\bin\mysql\mysql8.4.7\bin\mysql.exe` |
+| MariaDB (non utilisée) | 11.4.9, port 3307 — `C:\wamp64\bin\mariadb\mariadb11.4.9\bin\mariadb.exe` (répond aussi en root sans mot de passe) |
+| Jeu de caractères serveur | `utf8mb4` / `utf8mb4_unicode_ci` |
+| `sql_mode` du serveur | **vide** (mode non strict) → le mode strict est activé par `schema.sql` et par la classe `Database` à chaque connexion |
+| Fuseau horaire | PHP est en `UTC` par défaut → l'application fixe `Africa/Algiers` (`config/config.php`) et la connexion MySQL `+01:00` |
+| Erreurs PHP (Apache) | `display_errors = 1`, `error_reporting = E_ALL` |
+| Java | 25.0.2 (aucun `plantuml.jar` local, pas de Graphviz) |
+| Rendu des diagrammes | API **kroki.io** via curl : `bash docs/uml/rendu.sh` (nécessite Internet) |
+| Git | 2.54, dépôt initialisé en phase 1 (branche `main`) |
+| Bibliothèques front (locales, `assets/vendor/`) | Bootstrap 5.3.3, Bootstrap Icons 1.11.3, Chart.js 4.4.1 (téléchargées depuis le registre npm) |
+
+**Installation / réinstallation :**
+```
+C:\wamp64\bin\php\php8.3.28\php.exe database/installer.php --demo --force
+```
+(sans `--demo`, l'installateur demande l'identité du chef ou la lit dans `--chef-nom=… --chef-prenom=… --chef-email=… --chef-mdp=…`)
+
+**Tests :** `C:\wamp64\bin\php\php8.3.28\php.exe tests/lancer_tests.php` (WAMP démarré, base installée avec `--demo`).
+
+**Comptes de démonstration** (mot de passe pour tous : `Demo@2026`) :
+
+| Rôle | Nom | E-mail |
+|---|---|---|
+| Nutritionniste chef | Dr Amina Benali | chef@nutrition.dz |
+| Nutritionniste | Karim Haddad | k.haddad@nutrition.dz |
+| Nutritionniste | Sarah Meziane | s.meziane@nutrition.dz |
+
+(Les patients de démonstration arrivent en phase 4.)
+
+---
+
+## Phase 0 — Environnement, UML, schéma de la base — 20/11/2026
+
+**Fait :**
+- Vérification complète de l'environnement WAMP (tableau ci-dessus). Page `phpinfo` temporaire créée puis supprimée.
+- 10 diagrammes UML (sources PlantUML en français, style commun) rendus en PNG et SVG dans `docs/uml/images/` : cas d'utilisation (global, chef, nutritionniste, patient), classes, 4 séquences (authentification, création de recette avec calcul des apports, élaboration d'un programme, suivi d'un repas + taux d'adhésion), activité (calcul des apports avec le cas NULL).
+- `database/schema.sql` (13 tables, 16 clés étrangères, contraintes CHECK et UNIQUE pour RG02, RG03, RG08, RG14).
+- `docs/modele_relationnel.md` : modèle relationnel textuel, explication des tables, RG01–RG14 avec leur lieu de contrôle.
+
+**Fichiers principaux :** `docs/uml/*.puml`, `docs/uml/rendu.sh`, `docs/uml/images/*`, `database/schema.sql`, `docs/modele_relationnel.md`, `docs/PROGRESS.md`.
+
+**Décisions prises / écarts par rapport au cahier :**
+1. SGBD : MySQL 8.4.7 sur le port 3306 (celui configuré par défaut dans WAMP) plutôt que MariaDB.
+2. Héritage en base : une table par classe (`utilisateur` + `nutritionniste` / `patient`, clé primaire = clé étrangère). Le chef a aussi une ligne dans `nutritionniste`.
+3. `patient.nutritionniste_id`, `recette.auteur_id`, `aliment.cree_par` et `programme.nutritionniste_id` référencent `nutritionniste(utilisateur_id)` (et non `utilisateur(id)`) : la base garantit ainsi que seul un nutritionniste ou le chef peut être auteur ou référent. Les valeurs restent des identifiants d'utilisateur.
+4. `aliment.cree_par` est NULL pour les aliments importés de Ciqual.
+5. `recette.nb_portions` est un entier (TINYINT, 1 à 50) comme demandé pour la phase 3 ; seules les portions planifiées (`repas_programme.nb_portions`) sont en DECIMAL(4,1).
+6. Valeur nutritionnelle inconnue : NULL **ou** ligne absente dans `aliment_nutriment` (même sens), pour qu'un nouveau nutriment ajouté par le chef soit « inconnu » pour tous les aliments sans insertion massive.
+7. Les tables « filles » d'héritage (`nutritionniste`, `patient`) sont en ON DELETE RESTRICT (et non CASCADE), puisque les comptes ne sont jamais supprimés (RG06).
+8. Valeurs des ENUM : `sexe` (homme, femme), `niveau_activite` (sedentaire, leger, modere, tres_actif, extreme — libellés de la phase 4 ; modifié en phase 1), `objectif` (perte_poids, prise_masse, maintien, reequilibrage, autre). Les libellés français seront des constantes PHP.
+9. Contraintes ajoutées en base (en plus du cahier) : `code_ciqual` unique ; cohérence `source`/`code_ciqual` ; valeurs nutritionnelles ≥ 0 ; objectifs > 0 ; taille 50–250 cm et poids 2–400 kg (bornes de la phase 4).
+10. RG09 (un seul programme actif) garanti en PHP dans une transaction, pas par une contrainte (une colonne générée + index unique serait possible, mais moins simple à expliquer).
+11. `programme.nutritionniste_id` = auteur du programme ; l'accès aux programmes se fait par le nutritionniste **actuel** du patient (voir questions).
+12. Diagramme de classes : `role` n'est pas un attribut, il est donné par la méthode polymorphe `getRole()` (colonne `role` en base pour reconstruire le bon objet dans `Utilisateur::depuisLigne()`). `Nutritionniste::peutGererPatient()` est redéfinie dans `NutritionnisteChef` (toujours vrai) : héritage utilisé pour de vrai.
+13. Fuseau horaire : `Africa/Algiers` (PHP est en UTC par défaut ; important pour « aujourd'hui » dans RG10, RG12, RG13).
+
+**Tests effectués :**
+- Rendu des 10 diagrammes via kroki.io : 20 images, aucune erreur de syntaxe, chaque image relue visuellement.
+- `schema.sql` exécuté **deux fois de suite** sur une base `nutrition_test` neuve : OK ; 13 tables InnoDB `utf8mb4_unicode_ci`, 16 FK avec les bonnes règles ON DELETE.
+- Contraintes vérifiées par insertion : RG02 (quantité 0, 0 portion), RG03, RG04, RG05, RG08, RG14 (1,3 et 5,5 portions), suivi unique, e-mail unique, aliment Ciqual sans code, patient rattaché à un non-nutritionniste → tous refusés ; NULL reste NULL et 0 reste 0 ; CASCADE programme → repas → suivis et recette → ingrédients : OK. Base `nutrition_test` supprimée ensuite.
+
+**À tester manuellement par l'étudiant :** relire les diagrammes dans `docs/uml/images/` et `docs/modele_relationnel.md`, répondre aux questions de fin de phase 0.
+
+**Reste à faire / problèmes connus :**
+- Questions ouvertes (catégorie « Pains et galettes », accès aux programmes après réaffectation, même recette deux fois dans une case) — à trancher avant la phase 1.
+- Le rendu des diagrammes nécessite Internet (kroki.io). Pour un rendu hors ligne : installer `plantuml.jar` (+ Graphviz).
+- Les `.htaccess` de protection des dossiers seront créés en phase 1.
+
+---
+
+## Phase 0 (suite) — Corrections après relecture des diagrammes — 20/11/2026
+
+**Fait :**
+1. `sequence_elaboration_programme` et `sequence_suivi_repas` : nouveau participant « Nutritionniste (utilisateur connecté) » <<Model>>. `peutGererPatient()` et `creerProgramme()` lui sont envoyés par le contrôleur (avec flèche de retour), au lieu d'appels à soi-même. `creerProgramme()` appelle `Programme::creer()`, qui fait l'INSERT. Le contrôle de propriété est aussi explicite avant l'ajout d'un repas et avant l'activation. Numérotation automatique continue (1–56 et 1–35).
+2. Cas d'utilisation détaillés (chef, nutritionniste, patient) : suppression du cas « S'authentifier » et de tous les <<include>> vers lui. Ajout d'une note « Précondition : l'acteur est authentifié (cas « S'authentifier » du diagramme global). ». « S'authentifier », « Se déconnecter » et « Changer son mot de passe » ne figurent plus que dans le diagramme global (paquetage Authentification). « Changer son mot de passe » a donc aussi été retiré du diagramme du patient.
+3. Tous les diagrammes de cas d'utilisation : associations acteur–cas en traits simples (`--`). Flèches conservées uniquement pour <<include>>, <<extend>> et la généralisation des acteurs.
+4. « Importer la table Ciqual » retiré des diagrammes global et chef. Cahier des charges §3.2 précisé : l'import est fait à l'installation, en ligne de commande, et ne fait pas partie des cas d'utilisation.
+5. Diagramme global : le chef est placé sous le nutritionniste, et la généralisation est un trait vertical bien visible, à l'écart des associations.
+6. `classes.puml` : ajout de `Programme::calculerTauxAdhesionSemaine(numero : int) : float`, et de `{static} Programme::creer(patient, auteur, donnees) : Programme` (méthode appelée par `Nutritionniste::creerProgramme()` dans la séquence corrigée).
+
+**Fichiers modifiés :** les 4 `cas_utilisation_*.puml`, `classes.puml`, `sequence_elaboration_programme.puml`, `sequence_suivi_repas.puml`, toutes les images de `docs/uml/images/`, `docs/CAHIER_DES_CHARGES.md` (§3.2).
+
+**Décisions prises / écarts :**
+- Dans les diagrammes détaillés, les flèches <<extend>> sont écrites `base <.. extension` : c'est la même flèche (de l'extension vers le cas de base), mais le cas de base est alors placé à gauche, près de l'acteur, ce qui évite les longues lignes qui faisaient le tour du diagramme.
+- Dans `sequence_suivi_repas`, la partie nutritionniste est à droite du diagramme : le participant « utilisateur connecté » est donc placé juste à droite de `ProgrammeController` (et non entre le contrôleur et les modèles, qui sont à sa gauche), pour éviter que ses flèches traversent les vues et la base.
+
+**Tests effectués :**
+- Rendu des 10 diagrammes (20 images) via `rendu.sh` : aucune erreur.
+- Relecture visuelle des 7 images dont la source a changé (4 cas d'utilisation, classes, 2 séquences). Les 3 autres (authentification, création de recette, activité) ont des sources inchangées et ont été rendues de nouveau à l'identique.
+- Vérification de cohérence par script : tous les attributs des 13 classes persistantes correspondent à une colonne de `schema.sql`, et toutes les méthodes de modèles appelées dans les 4 séquences sont déclarées dans le diagramme de classes. `schema.sql` n'a pas changé : il reste conforme.
+
+**Reste à faire / problèmes connus :** les 3 questions de la phase 0 (catégorie « Pains et galettes », accès aux programmes après réaffectation, même recette deux fois dans une case) attendent toujours une réponse.
+
+---
+
+## Phase 1 — Squelette MVC, noyau, authentification, gestion des nutritionnistes — 20/11/2026
+
+**Fait :**
+- Dépôt git, `.gitignore`, arborescence du cahier §6.2, `.htaccess` « Require all denied » dans `app/`, `config/`, `database/`, `docs/`, `tests/`, `logs/`. Le `.htaccess` racine interdit aussi le listage des dossiers, les fichiers `.md`, `.sql`, `.sh`, `.puml`, `.log`, les fichiers cachés et le dossier `.git` (404).
+- Bibliothèques locales dans `assets/vendor/` (aucun CDN), avec leurs licences.
+- Noyau (`app/Core/`) : `Database` (singleton PDO, mode strict, fuseau +01:00), `Model` (requêtes préparées, liaison des entiers pour LIMIT), `Router` (tableau explicite des routes avec rôles, 403/404), `Controller` (render, redirect, json, requireRole, requirePost avec CSRF, pages d'erreur), `Auth` (session sécurisée, régénération à la connexion, expiration après 60 min, compte désactivé déconnecté à la requête suivante), `Csrf` (champ caché + en-tête X-CSRF-Token), `Validator` (obligatoire, e-mail, longueurs, nombre virgule/point, intervalle, date, ordre des dates, liste, unicité, téléphone, mot de passe, confirmation), `Flash`, `Format` ; fonctions `e()`, `url()`, `asset()`.
+- Démarrage commun `app/demarrage.php` (config, autoload, gestion des erreurs : affichées en `dev`, journalisées dans `logs/` avec page 500 en français en `prod`).
+- Modèles : `Utilisateur` (abstraite, fabrique `depuisLigne()`, `seConnecter()`, `changerMotDePasse()`…), `Nutritionniste`, `NutritionnisteChef` (redéfinit `getRole()`, `getLibelleRole()`, `peutGererPatient()`, `peutModifierContenuDe()` ; gère les comptes), `Patient` (lecture et constantes, la gestion arrive en phase 4).
+- `database/installer.php` (CLI uniquement) : création de la base, `schema.sql`, 14 nutriments, 7 catégories de recettes, compte chef, option `--demo`, confirmation avant effacement sauf `--force`, option `--base=`.
+- Pages : connexion, déconnexion (POST + CSRF), Mon compte (infos + mot de passe), tableau de bord (chiffres réels : nutritionnistes actifs / désactivés pour le chef), gestion des nutritionnistes par le chef (liste avec recherche, filtre d'état et pagination, fiche, ajout, modification, activation / désactivation avec confirmation), espace patient « Aujourd'hui » (état vide), pages 403 / 404 / 405 / 500.
+- Gabarits : équipe (menu latéral fixe, repliable sur mobile), patient (mobile d'abord, navigation en bas), connexion (carte centrée). Identité visuelle par variables CSS (`assets/css/app.css`), logo SVG simple, JavaScript sans bibliothèque (`assets/js/app.js` : fenêtre de confirmation, affichage du mot de passe).
+
+**Fichiers principaux :** `index.php`, `config/config.php`, `app/demarrage.php`, `app/Core/*`, `app/Models/{Utilisateur,Nutritionniste,NutritionnisteChef,Patient}.php`, `app/Controllers/*`, `app/Views/**`, `assets/css/app.css`, `assets/js/app.js`, `database/installer.php`, `tests/*`.
+
+**Décisions prises / écarts par rapport au cahier :**
+1. **Schéma modifié** : valeurs de `patient.niveau_activite` renommées en `sedentaire, leger, modere, tres_actif, extreme`, pour que chaque code corresponde à son libellé (avant : `actif` signifiait « Très actif »). Aucune donnée n'existait encore.
+2. `app/demarrage.php` (non listé au §6.2) regroupe le démarrage commun à `index.php`, à l'installateur et aux tests ; `app/Core/fonctions.php` contient `e()`, `url()`, `asset()`.
+3. Jeton CSRF absent ou faux → page 403 « Le formulaire a expiré… » (réponse JSON 403 pour fetch()). Une action POST appelée en GET → 405.
+4. La liste « Nutritionnistes » ne montre que les comptes de rôle `nutritionniste` (le chef n'y figure pas et ne peut pas être désactivé, ni par lui-même ni par l'URL : sa fiche y renvoie 404).
+5. Le chef fixe un mot de passe provisoire (avec confirmation) à la création d'un nutritionniste ; il n'est jamais réaffiché.
+6. Les e-mails sont enregistrés en minuscules ; la connexion est insensible à la casse.
+7. Contre la devinette d'e-mails : si l'e-mail n'existe pas, on calcule quand même un hachage (même temps de réponse), et le message reste générique.
+8. Catégories de recettes : les 7 du §3.3. La question « Pains et galettes » de la phase 0 reste ouverte (aucun impact avant la phase 3).
+9. `Nutritionniste::enregistrer()` rejoint une transaction déjà ouverte (installateur, tests) au lieu d'en ouvrir une seconde.
+10. `Programme::mettreAJourStatuts()` (RG10, appelée à la connexion dans le diagramme de séquence) sera branchée en phase 5, quand la classe Programme existera.
+
+**Tests effectués :**
+- `php -l` sur les 46 fichiers PHP : aucune erreur.
+- `installer.php --demo --force` sur la base `nutrition` : OK ; réinstallation complète dans une base neuve `nutrition_test_install` (13 tables, chef, 14 nutriments) puis suppression ; refus d'un mot de passe faible avant toute écriture ; réponse « non » à la confirmation → rien n'est effacé ; `database/installer.php` appelé par le web → 403.
+- `tests/lancer_tests.php` : **198 OK, 0 ÉCHEC** (test_format 29, test_validator 45, test_auth 56, test_http 68).
+  - test_auth : hachage, fabrique (bonne sous-classe pour chaque rôle), polymorphisme des droits, création / connexion / mauvais mot de passe / e-mail inconnu, désactivation (connexion refusée) et réactivation, le chef ne peut pas se désactiver, changement de mot de passe, recherche et pagination, expiration de session à 60 min. Le tout dans une transaction annulée.
+  - test_http (curl contre Apache) : page de connexion 200, cookie HttpOnly + SameSite=Lax, aucune ressource externe, pages protégées → redirection vers la connexion, POST sans jeton ou avec un faux jeton → 403, message générique, identifiant de session régénéré, toutes les pages du chef 200 sans avertissement PHP, nutritionniste sur une page du chef → 403 (même en POST avec jeton valide), patient sur les pages de l'équipe → 403, XSS échappé dans le formulaire réaffiché, compte désactivé pendant sa session → déconnecté, déconnexion GET → 405.
+- Accès direct aux dossiers protégés : `app/`, `config/`, `docs/`, `logs/`, `CLAUDE.md` → 403 ; `.git/config` → 404 ; polices Bootstrap Icons servies (200).
+- Contrôle visuel dans le navigateur : connexion, tableau de bord, liste, fiche, fenêtre de confirmation, formulaire avec erreurs ; à 375 px : tableau de bord, menu repliable, espace patient.
+- Relecture : toutes les sorties passent par `e()` (ou par des fonctions qui échappent), tous les formulaires POST ont leur jeton, toutes les actions qui modifient des données appellent `requirePost()`, aucune donnée saisie concaténée dans du SQL, aucun texte anglais dans l'interface.
+
+**À tester manuellement par l'étudiant :** voir la liste de contrôle donnée en fin de phase 1 (connexion des trois rôles, gestion d'un nutritionniste, désactivation, mot de passe, affichage mobile).
+
+**Reste à faire / problèmes connus :**
+- Questions de la phase 0 encore ouvertes (catégorie « Pains et galettes », accès aux programmes après réaffectation, même recette deux fois dans une case).
+- Pas de limitation du nombre d'essais de connexion (non demandée par le cahier ; évolution possible).
+- L'expiration de session est testée en simulant l'heure de dernière activité, pas en attendant réellement 60 minutes.

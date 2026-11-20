@@ -1,0 +1,43 @@
+<?php
+/**
+ * Formulaire de connexion.
+ * Variables : $email (valeur saisie), $erreur (message générique ou null).
+ */
+use App\Core\Csrf;
+?>
+<?php if ($erreur !== null): ?>
+    <div class="alert alert-danger d-flex align-items-center gap-2" role="alert">
+        <i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i>
+        <div><?= e($erreur) ?></div>
+    </div>
+<?php endif; ?>
+
+<form method="post" action="<?= e(url('auth/connexion')) ?>" novalidate>
+    <?= Csrf::champ() ?>
+    <div class="mb-3">
+        <label for="email" class="form-label">Adresse e-mail <span class="obligatoire" aria-hidden="true">*</span></label>
+        <div class="input-group">
+            <span class="input-group-text"><i class="bi bi-envelope" aria-hidden="true"></i></span>
+            <input type="email" class="form-control" id="email" name="email" value="<?= e($email) ?>"
+                   placeholder="prenom.nom@exemple.dz" autocomplete="username" required autofocus>
+        </div>
+    </div>
+    <div class="mb-4">
+        <label for="mot_de_passe" class="form-label">Mot de passe <span class="obligatoire" aria-hidden="true">*</span></label>
+        <div class="input-group">
+            <span class="input-group-text"><i class="bi bi-lock" aria-hidden="true"></i></span>
+            <input type="password" class="form-control" id="mot_de_passe" name="mot_de_passe"
+                   placeholder="Votre mot de passe" autocomplete="current-password" required>
+            <button type="button" class="btn btn-outline-secondary" data-afficher-mot-de-passe="mot_de_passe"
+                    aria-label="Afficher le mot de passe" title="Afficher le mot de passe">
+                <i class="bi bi-eye" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+    <button type="submit" class="btn btn-primary w-100 btn-lg">
+        <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i> Se connecter
+    </button>
+</form>
+<p class="small text-body-secondary text-center mt-4 mb-0">
+    Mot de passe oublié ? Adressez-vous à votre nutritionniste ou au responsable de la clinique.
+</p>

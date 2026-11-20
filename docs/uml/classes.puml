@@ -1,0 +1,309 @@
+@startuml classes
+' ============================================================
+' Diagramme de classes métier — application Nutrition
+' (cahier des charges §6.3 ; pas de classes techniques ici)
+' Visibilité : - privé, # protégé, + public ; {static} / {abstract}
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #444444
+skinparam ArrowFontSize 11
+skinparam ClassBackgroundColor #FFFFFF
+skinparam ClassBorderColor #2E7D5B
+skinparam ClassHeaderBackgroundColor #EAF4EF
+skinparam ClassAttributeIconSize 0
+skinparam StereotypeCBackgroundColor #E8A33D
+skinparam StereotypeABackgroundColor #8FB9A6
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+skinparam nodesep 60
+skinparam ranksep 70
+
+title Nutrition — Diagramme de classes métier
+
+' ================= Utilisateurs =================
+abstract class Utilisateur {
+  # id : int
+  # nom : string
+  # prenom : string
+  # email : string
+  # motDePasse : string <<haché>>
+  # actif : bool
+  # dateCreation : DateTime
+  # derniereConnexion : ?DateTime
+  --
+  + {static} seConnecter(email : string, motDePasse : string) : ?Utilisateur
+  + {static} trouverParId(id : int) : ?Utilisateur
+  + {static} depuisLigne(ligne : array) : Utilisateur
+  + {abstract} getRole() : string
+  + getNomComplet() : string
+  + verifierMotDePasse(motDePasse : string) : bool
+  + changerMotDePasse(ancien : string, nouveau : string) : void
+  + estActif() : bool
+}
+
+class Nutritionniste {
+  - telephone : ?string
+  - specialite : ?string
+  --
+  + getRole() : string
+  + getPatients(recherche : string, page : int) : Patient[]
+  + creerPatient(donnees : array) : Patient
+  + creerProgramme(patient : Patient, donnees : array) : Programme
+  + peutGererPatient(patient : Patient) : bool
+  + peutModifierContenuDe(auteurId : int) : bool
+}
+
+class NutritionnisteChef {
+  + getRole() : string
+  + getPatients(recherche : string, page : int) : Patient[]
+  + peutGererPatient(patient : Patient) : bool
+  + peutModifierContenuDe(auteurId : int) : bool
+  + ajouterNutritionniste(donnees : array) : Nutritionniste
+  + modifierNutritionniste(n : Nutritionniste, donnees : array) : void
+  + desactiverCompte(u : Utilisateur) : void
+  + activerCompte(u : Utilisateur) : void
+  + reaffecterPatient(p : Patient, n : Nutritionniste) : void
+}
+
+class Patient {
+  + {static} SEXES : array
+  + {static} NIVEAUX_ACTIVITE : array
+  + {static} OBJECTIFS : array
+  - sexe : string
+  - dateNaissance : DateTime
+  - telephone : ?string
+  - tailleCm : ?float
+  - poidsKg : ?float
+  - niveauActivite : ?string
+  - objectif : ?string
+  - allergies : ?string
+  - notes : ?string
+  --
+  + getRole() : string
+  + getAge() : int
+  + calculerImc() : ?float
+  + getNutritionniste() : Nutritionniste
+  + getProgrammeActif() : ?Programme
+  + getHistorique() : Programme[]
+}
+
+Utilisateur <|-- Nutritionniste
+Nutritionniste <|-- NutritionnisteChef
+Utilisateur <|-- Patient
+
+' ================= Aliments =================
+class CategorieAliment {
+  - id : int
+  - nom : string
+  --
+  + {static} trouverToutes() : CategorieAliment[]
+  + estVide() : bool
+  + enregistrer() : void
+  + supprimer() : void
+}
+
+class Aliment {
+  + {static} SOURCE_CIQUAL = 'ciqual'
+  + {static} SOURCE_PERSONNALISE = 'personnalise'
+  - id : int
+  - nom : string
+  - unite : string <<g | ml>>
+  - source : string
+  - codeCiqual : ?int
+  - remarque : ?string
+  - dateCreation : DateTime
+  - valeurs : array <<code => ?float>>
+  --
+  + {static} trouverParId(id : int) : ?Aliment
+  + {static} rechercher(texte : string, categorieId : ?int, page : int) : Aliment[]
+  + getValeur(codeNutriment : string) : ?float
+  + estUtilise() : bool
+  + peutEtreModifiePar(u : Utilisateur) : bool
+  + enregistrer() : void
+  + supprimer() : void
+}
+
+class Nutriment {
+  - id : int
+  - code : string
+  - nom : string
+  - unite : string
+  - principal : bool
+  - ordre : int
+  --
+  + {static} trouverTous() : Nutriment[]
+  + {static} trouverPrincipaux() : Nutriment[]
+  + enregistrer() : void
+}
+
+class AlimentNutriment <<association>> {
+  - valeurPour100 : ?float <<NULL = inconnue>>
+}
+
+' ================= Recettes =================
+class CategorieRecette {
+  - id : int
+  - nom : string
+  --
+  + {static} trouverToutes() : CategorieRecette[]
+}
+
+class Recette {
+  + {static} ORIGINES : array
+  - id : int
+  - nom : string
+  - origine : string
+  - description : ?string
+  - instructions : ?string
+  - nbPortions : int
+  - tempsPreparation : ?int
+  - dateCreation : DateTime
+  - dateModification : ?DateTime
+  --
+  + {static} trouverParId(id : int) : ?Recette
+  + {static} rechercherParCriteres(criteres : array, tri : string, page : int) : Recette[]
+  + getIngredients() : Ingredient[]
+  + calculerApports() : ApportsNutritionnels
+  + calculerApportsParPortion() : ApportsNutritionnels
+  + calculerContributions() : array
+  + valider() : array
+  + enregistrer() : void
+  + dupliquer(auteur : Nutritionniste) : Recette
+  + estUtilisee() : bool
+  + supprimer() : void
+  + peutEtreModifieePar(u : Utilisateur) : bool
+}
+
+class Ingredient <<association>> {
+  - id : int
+  - quantite : float
+  - ordre : int
+  --
+  + calculerApports() : ApportsNutritionnels
+}
+
+class ApportsNutritionnels <<objet-valeur>> {
+  - valeurs : array <<code => ?float>>
+  - ingredientsIncomplets : string[]
+  --
+  + {static} vide() : ApportsNutritionnels
+  + {static} depuisAliment(a : Aliment, quantite : float) : ApportsNutritionnels
+  + ajouter(autre : ApportsNutritionnels) : ApportsNutritionnels
+  + multiplier(facteur : float) : ApportsNutritionnels
+  + diviser(diviseur : float) : ApportsNutritionnels
+  + get(code : string) : ?float
+  + estComplet() : bool
+  + getIngredientsIncomplets() : string[]
+}
+
+' ================= Programmes et suivi =================
+class Programme {
+  + {static} STATUT_BROUILLON = 'brouillon'
+  + {static} STATUT_ACTIF = 'actif'
+  + {static} STATUT_TERMINE = 'termine'
+  - id : int
+  - titre : string
+  - dateDebut : DateTime
+  - dateFin : DateTime
+  - objectifEnergie : ?float
+  - objectifProteines : ?float
+  - objectifGlucides : ?float
+  - objectifLipides : ?float
+  - statut : string
+  - remarques : ?string
+  - dateCreation : DateTime
+  --
+  + {static} trouverParId(id : int) : ?Programme
+  + {static} creer(patient : Patient, auteur : Nutritionniste, donnees : array) : Programme
+  + {static} mettreAJourStatuts() : int
+  + getSemaines() : array
+  + getRepasDuJour(date : DateTime) : RepasProgramme[]
+  + getRepasSemaine(numero : int) : RepasProgramme[]
+  + ajouterRepas(date : DateTime, type : string, r : Recette, nbPortions : float) : RepasProgramme
+  + calculerApportsJour(date : DateTime) : ApportsNutritionnels
+  + comparerAuxObjectifs(date : DateTime) : array
+  + copierJour(source : DateTime, cibles : array, mode : string) : int
+  + copierSemaine(numero : int, cible : int, mode : string) : int
+  + viderJour(date : DateTime) : int
+  + activer() : ?Programme
+  + terminer() : void
+  + supprimer() : void
+  + calculerTauxAdhesion() : float
+  + calculerTauxAdhesionSemaine(numero : int) : float
+  + getRepasNonRealises() : RepasProgramme[]
+  + getCommentaires() : SuiviRepas[]
+}
+
+class RepasProgramme {
+  + {static} TYPES : array
+  - id : int
+  - dateRepas : DateTime
+  - typeRepas : string
+  - nbPortions : float
+  - remarque : ?string
+  --
+  + {static} trouverParId(id : int) : ?RepasProgramme
+  + calculerApports() : ApportsNutritionnels
+  + getIngredientsAjustes() : array
+  + getSuivi() : ?SuiviRepas
+  + estSaisissable() : bool
+  + modifierPortions(nbPortions : float) : void
+  + retirer() : void
+}
+
+class SuiviRepas {
+  + {static} STATUTS : array
+  - id : int
+  - statut : string
+  - commentaire : ?string
+  - dateSaisie : DateTime
+  --
+  + enregistrer() : void
+}
+
+' ================= Associations =================
+Nutritionniste "1" -- "0..*" Patient : suit >
+Patient "1" -- "0..*" Programme : possède >
+Nutritionniste "1" -- "0..*" Programme : élabore >
+Programme "1" *-- "0..*" RepasProgramme : contient >
+RepasProgramme "0..*" -- "1" Recette : propose >
+RepasProgramme "1" *-- "0..1" SuiviRepas : est suivi par >
+
+Recette "0..*" -- "1" CategorieRecette : classée dans >
+Nutritionniste "1" -- "0..*" Recette : rédige >
+Recette "0..*" -- "1..*" Aliment : composée de >
+(Recette, Aliment) .. Ingredient
+
+Aliment "0..*" -- "1" CategorieAliment : appartient à >
+Nutritionniste "0..1" -- "0..*" Aliment : ajoute >
+Aliment "0..*" -- "0..*" Nutriment : a une valeur pour >
+(Aliment, Nutriment) .. AlimentNutriment
+
+' ApportsNutritionnels est produit par les calculs (dépendances)
+Ingredient ..> ApportsNutritionnels : <<crée>>
+Recette ..> ApportsNutritionnels : <<utilise>>
+RepasProgramme ..> ApportsNutritionnels : <<utilise>>
+Programme ..> ApportsNutritionnels : <<utilise>>
+
+note as NOTE_ACCESSEURS
+  Les accesseurs (getX / setX) et les méthodes
+  de recherche simples ne sont pas représentés
+  pour garder le diagramme lisible.
+  Les constantes sont notées {static}.
+end note
+
+note bottom of ApportsNutritionnels
+  Objet-valeur immuable : chaque opération
+  renvoie un nouvel objet. Une valeur inconnue
+  (NULL) compte pour 0 et marque le résultat
+  « estimation incomplète ».
+end note
+
+@enduml

@@ -1,0 +1,129 @@
+@startuml sequence_creation_recette
+' ============================================================
+' Séquence — Création d'une recette et calcul des apports (MVC)
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 11
+skinparam ActorBorderColor #2E7D5B
+skinparam ActorBackgroundColor #EAF4EF
+skinparam ParticipantBackgroundColor #EAF4EF
+skinparam ParticipantBorderColor #2E7D5B
+skinparam DatabaseBackgroundColor #EAF4EF
+skinparam DatabaseBorderColor #2E7D5B
+skinparam SequenceLifeLineBorderColor #8FB9A6
+skinparam SequenceGroupBorderColor #8FB9A6
+skinparam SequenceGroupHeaderFontColor #2E7D5B
+skinparam SequenceBoxBorderColor #8FB9A6
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+autonumber "<b>0."
+hide footbox
+
+title Nutrition — Séquence : création d'une recette et calcul des apports
+
+actor "Nutritionniste" as U
+participant "Vue recettes/formulaire\n(+ recette-form.js)" as V <<View>>
+participant "AlimentController" as AC <<Controller>>
+participant "RecetteController" as C <<Controller>>
+participant "Aliment" as AL <<Model>>
+participant "Recette" as R <<Model>>
+participant "Ingredient" as I <<Model>>
+participant "ApportsNutritionnels" as AN <<Model>>
+database "MySQL" as DB <<Database>>
+
+U -> V : ouvre « Nouvelle recette »\n(GET ?route=recettes/creer)
+
+== Saisie des ingrédients (auto-complétion) ==
+loop pour chaque ingrédient
+  U -> V : tape « sem… »
+  V -> AC : fetch GET ?route=aliments/recherche-json&q=sem
+  activate AC
+  AC -> AL : Aliment::rechercher('sem', null, 1)
+  AL -> DB : SELECT … FROM aliment WHERE nom LIKE :q LIMIT 15
+  DB --> AL : lignes
+  AL --> AC : Aliment[]
+  AC --> V : JSON [id, nom, unite, catégorie, energie]
+  deactivate AC
+  U -> V : choisit l'aliment, saisit la quantité (g ou ml)
+end
+
+opt totaux en direct (après 400 ms sans frappe)
+  V -> C : fetch POST ?route=recettes/calcul-json\n(lignes, nb_portions, en-tête X-CSRF-Token)
+  C -> R : calculerApports() puis calculerApportsParPortion()\n(mêmes méthodes que ci-dessous, recette non enregistrée)
+  C --> V : JSON total + par portion + ingrédients incomplets
+end
+
+== Enregistrement ==
+U -> V : clique « Enregistrer »
+V -> C : POST ?route=recettes/enregistrer\n(champs, ingredients[], csrf_token)
+activate C
+C -> C : Csrf::verifier(), requireRole(nutritionniste, chef)
+C -> R : new Recette(donnees) ; valider()
+activate R
+note right of R
+  RG02 : ≥ 1 ingrédient, ≥ 1 portion, quantité > 0
+  RG03 : un même aliment une seule fois
+end note
+alt erreurs de validation
+  R --> C : erreurs[]
+  C -> V : render('recettes/formulaire', erreurs, valeurs saisies)
+else données valides
+  R --> C : []
+  C -> R : enregistrer()
+  R -> DB : BEGIN
+  R -> DB : INSERT INTO recette (…) VALUES (…)
+  loop pour chaque ingrédient
+    R -> DB : INSERT INTO ingredient (recette_id, aliment_id, quantite, ordre)
+  end
+  R -> DB : COMMIT
+  deactivate R
+  C -> C : Flash::succes('Recette enregistrée.')
+  C --> U : redirect(?route=recettes/voir&id=…)
+end
+deactivate C
+
+== Affichage de la fiche et calcul des apports ==
+U -> C : GET ?route=recettes/voir&id=…
+activate C
+C -> R : Recette::trouverParId(id)
+activate R
+R -> DB : SELECT … FROM recette WHERE id = :id
+C -> R : calculerApportsParPortion()
+R -> R : calculerApports()
+R -> R : getIngredients()
+R -> DB : SELECT i.*, a.nom, an.nutriment_id, an.valeur_pour_100\nFROM ingredient i JOIN aliment a …\nLEFT JOIN aliment_nutriment an … WHERE i.recette_id = :id
+note right of DB : une seule requête\n(pas de requête par ingrédient)
+DB --> R : lignes
+R -> AN : ApportsNutritionnels::vide()
+AN --> R : total
+loop pour chaque ingrédient
+  R -> I : calculerApports()
+  activate I
+  I -> AN : depuisAliment(aliment, quantite)
+  note right of AN
+    valeur × quantite / 100
+    NULL → 0 + ingrédient marqué incomplet
+  end note
+  AN --> I : apports de l'ingrédient
+  I --> R : apports
+  deactivate I
+  R -> AN : total.ajouter(apports)
+  AN --> R : nouveau total
+end
+R -> AN : total.diviser(nbPortions)
+AN --> R : apports par portion
+R --> C : ApportsNutritionnels
+deactivate R
+C -> V : render('recettes/voir', recette, total, parPortion)
+V --> U : fiche : ingrédients, contributions,\napports totaux et par portion (Format::nombre),\n« Estimation incomplète » si !estComplet()
+deactivate C
+
+@enduml

@@ -1,0 +1,88 @@
+# Modèle relationnel — application « Nutrition »
+
+Dérivé du diagramme de classes (`docs/uml/classes.puml`) et mis en œuvre dans `database/schema.sql`.
+
+**Notation :** `#champ` = clé primaire, `champ*` = clé étrangère (table référencée entre crochets), `champ?` = peut être NULL. Une clé primaire composée est notée `#a*, #b*`.
+
+## 1. Schéma
+
+```
+UTILISATEUR (#id, nom, prenom, email, mot_de_passe, role, actif, date_creation, derniere_connexion?)
+
+NUTRITIONNISTE (#utilisateur_id* [utilisateur], telephone?, specialite?)
+
+PATIENT (#utilisateur_id* [utilisateur], nutritionniste_id* [nutritionniste], sexe, date_naissance,
+         telephone?, taille_cm?, poids_kg?, niveau_activite?, objectif?, allergies?, notes?)
+
+CATEGORIE_ALIMENT (#id, nom)
+
+ALIMENT (#id, nom, categorie_id* [categorie_aliment], unite, source, code_ciqual?, remarque?,
+         cree_par?* [nutritionniste], date_creation)
+
+NUTRIMENT (#id, code, nom, unite, principal, ordre)
+
+ALIMENT_NUTRIMENT (#aliment_id* [aliment], #nutriment_id* [nutriment], valeur_pour_100?)
+
+CATEGORIE_RECETTE (#id, nom)
+
+RECETTE (#id, nom, categorie_id* [categorie_recette], origine, description?, instructions?,
+         nb_portions, temps_preparation?, auteur_id* [nutritionniste], date_creation, date_modification?)
+
+INGREDIENT (#id, recette_id* [recette], aliment_id* [aliment], quantite, ordre)
+
+PROGRAMME (#id, patient_id* [patient], nutritionniste_id* [nutritionniste], titre, date_debut, date_fin,
+           objectif_energie?, objectif_proteines?, objectif_glucides?, objectif_lipides?,
+           statut, remarques?, date_creation)
+
+REPAS_PROGRAMME (#id, programme_id* [programme], date_repas, type_repas, recette_id* [recette],
+                 nb_portions, remarque?)
+
+SUIVI_REPAS (#id, repas_programme_id* [repas_programme], statut, commentaire?, date_saisie)
+```
+
+## 2. Explication des tables
+
+| Table | Rôle | Points importants |
+|---|---|---|
+| `utilisateur` | Données communes à tous les comptes (classe abstraite `Utilisateur`). | `email` unique (identifiant de connexion). `role` ∈ {chef, nutritionniste, patient} indique quelle sous-classe PHP instancier. `actif = 0` remplace la suppression (RG06). |
+| `nutritionniste` | Données propres aux nutritionnistes (classes `Nutritionniste` et `NutritionnisteChef`). | Clé primaire = clé étrangère vers `utilisateur` : c'est la traduction de l'héritage « une table par classe ». Le chef a aussi une ligne ici, car c'est un nutritionniste. |
+| `patient` | Données propres aux patients (classe `Patient`). | Même principe d'héritage. `nutritionniste_id` (NOT NULL) : un seul nutritionniste à la fois (RG07). |
+| `categorie_aliment` | Groupes d'aliments (groupes Ciqual et catégories ajoutées par le chef). | `nom` unique. Suppression impossible si un aliment l'utilise (FK RESTRICT). |
+| `aliment` | Aliments importés de Ciqual ou ajoutés par un nutritionniste. | `unite` (g/ml) = unité de référence des valeurs et des quantités (RG01). `code_ciqual` unique (l'import met à jour au lieu de dupliquer). Contrainte : un aliment `ciqual` a un code, un aliment `personnalise` n'en a pas. `cree_par` NULL pour les aliments importés. |
+| `nutriment` | Liste des nutriments suivis (cahier §4), modifiable par le chef. | `code` unique et stable (`energie`, `proteines`…) : c'est lui que le code PHP utilise. `principal` = affiché partout ; `ordre` = ordre d'affichage. |
+| `aliment_nutriment` | Valeur d'un nutriment pour 100 g/ml d'un aliment (classe d'association `AlimentNutriment`). | **`valeur_pour_100` NULL = inconnue**, jamais confondue avec 0. Une ligne absente a le même sens (utile quand le chef ajoute un nutriment). Supprimée avec l'aliment (CASCADE). |
+| `categorie_recette` | Catégories de recettes (soupe, plat principal, entrée/salade, …). | `nom` unique. |
+| `recette` | Recettes de la bibliothèque partagée. | `nb_portions` entier entre 1 et 50 (RG02). `auteur_id` = nutritionniste qui l'a créée (droits de modification). |
+| `ingredient` | Ligne « aliment + quantité » d'une recette (classe d'association `Ingredient`). | Clé unique (`recette_id`, `aliment_id`) : RG03. `quantite > 0` : RG02. Supprimée avec la recette (CASCADE) ; un aliment utilisé ne peut pas être supprimé (RESTRICT, RG04). |
+| `programme` | Programme alimentaire daté d'un patient. | `statut` ∈ {brouillon, actif, termine}. CHECK `date_fin >= date_debut` (RG08). `nutritionniste_id` = auteur du programme, conservé pour l'historique même si le patient est réaffecté. |
+| `repas_programme` | Une recette planifiée un jour donné, pour un type de repas, avec un nombre de portions. | Index (`programme_id`, `date_repas`) pour charger un jour ou une semaine. CHECK portions entre 0,5 et 5 par pas de 0,5 (RG14). Recette en RESTRICT (RG05). Supprimé avec le programme (CASCADE). |
+| `suivi_repas` | Statut indiqué par le patient pour un repas planifié. | `repas_programme_id` unique : au plus un suivi par repas (modifiable). `date_saisie` mise à jour à chaque modification. |
+
+Les apports nutritionnels (par ingrédient, recette, portion, repas, jour) **ne sont pas stockés** : ils sont calculés à la volée (cahier §5).
+
+## 3. Règles de gestion et lieu de contrôle
+
+« BD » = contrainte dans `schema.sql` ; « PHP » = classe et méthode qui la vérifient (les noms correspondent au diagramme de classes). Quand les deux existent, la contrainte BD est un filet de sécurité ; le contrôle PHP produit le message d'erreur en français.
+
+| N° | Règle (résumé) | BD | PHP |
+|---|---|---|---|
+| RG01 | Quantité dans l'unité de référence de l'aliment (g ou ml), pas de conversion. | `aliment.unite` ENUM('g','ml') | `ApportsNutritionnels::depuisAliment()` applique `valeur × quantite / 100` sans conversion ; le formulaire affiche l'unité de l'aliment choisi. |
+| RG02 | Recette : ≥ 1 ingrédient, ≥ 1 portion ; quantité > 0. | `chk_recette_nb_portions` (1–50), `chk_ingredient_quantite` (> 0) | `Recette::valider()` (dont « au moins 1 ingrédient », impossible à exprimer en CHECK). |
+| RG03 | Un aliment une seule fois par recette. | `uq_ingredient_recette_aliment` | `Recette::valider()` (message nommant l'aliment en double). |
+| RG04 | Aliment utilisé dans une recette : non supprimable. | `fk_ingredient_aliment` ON DELETE RESTRICT | `Aliment::estUtilise()`, `Aliment::supprimer()` (message listant les recettes). |
+| RG05 | Recette utilisée dans un programme : non supprimable. | `fk_repas_programme_recette` ON DELETE RESTRICT | `Recette::estUtilisee()`, `Recette::supprimer()`. |
+| RG06 | Comptes jamais supprimés, seulement désactivés ; compte désactivé = pas de connexion. | `utilisateur.actif` ; toutes les FK vers les utilisateurs en RESTRICT | `NutritionnisteChef::desactiverCompte()`, `Utilisateur::seConnecter()` (refuse si `actif = 0`). Aucune méthode de suppression d'utilisateur. |
+| RG07 | Un patient = un seul nutritionniste à la fois. | `patient.nutritionniste_id` NOT NULL, FK vers `nutritionniste` | `NutritionnisteChef::reaffecterPatient()` (remplace la valeur). |
+| RG08 | `date_fin ≥ date_debut` ; repas planifié entre ces deux dates. | `chk_programme_dates` | `Programme::ajouterRepas()`, `copierJour()`, `copierSemaine()` (repas hors dates refusés ou ignorés), modification des dates du programme. |
+| RG09 | Au plus un programme actif par patient ; activer termine l'ancien après confirmation. | — (index `idx_programme_patient_statut` pour la recherche) | `Programme::activer()` dans une transaction ; la confirmation est demandée par le contrôleur via `Patient::getProgrammeActif()`. |
+| RG10 | Programme dont la date de fin est dépassée → `termine`. | — | `Programme::mettreAJourStatuts()`, appelée à la connexion et à l'ouverture des tableaux de bord. |
+| RG11 | Seul un programme `brouillon` est supprimable. | — (la suppression d'un brouillon supprime ses repas en CASCADE) | `Programme::supprimer()`. |
+| RG12 | Suivi seulement pour les repas du jour ou passés, modifiable tant que le programme est actif. | — | `RepasProgramme::estSaisissable()`, vérifiée par `SuiviRepas::enregistrer()`. |
+| RG13 | Taux d'adhésion = (réalisés + 0,5 × partiels) ÷ repas planifiés jusqu'à aujourd'hui ; sans suivi = non réalisé ; 0 % s'il n'y a aucun repas. | `uq_suivi_repas_repas` (un seul suivi par repas, pas de double comptage) | `Programme::calculerTauxAdhesion()`. |
+| RG14 | Portions d'un repas planifié : 0,5 à 5, par pas de 0,5. | `chk_repas_programme_portions` | `Programme::ajouterRepas()`, `RepasProgramme::modifierPortions()`. |
+
+## 4. Remarques techniques
+
+- Toutes les tables : InnoDB, `utf8mb4_unicode_ci` (recherche insensible aux accents et à la casse : « semoule » trouve « Semoule »).
+- Le serveur MySQL de WAMP tourne avec un `sql_mode` vide (non strict). `schema.sql` active le mode strict pour sa session, et la classe `Database` (phase 1) fera de même pour chaque connexion, afin qu'une valeur invalide provoque une erreur au lieu d'être tronquée.
+- Les contraintes `CHECK` sont appliquées par MySQL depuis la version 8.0.16 (la version installée est 8.4.7).

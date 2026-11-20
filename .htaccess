@@ -1,0 +1,15 @@
+# Application Nutrition — configuration Apache
+# Pas de listage des dossiers
+Options -Indexes
+DirectoryIndex index.php
+
+# Encodage par défaut des fichiers texte
+AddDefaultCharset UTF-8
+
+# Fichiers sensibles : jamais servis
+<FilesMatch "(^\.|\.(md|sql|log|sh|puml|ini|lock)$|^CLAUDE\.md$)">
+    Require all denied
+</FilesMatch>
+
+# Dossier du dépôt git : jamais servi
+RedirectMatch 404 /\.git
