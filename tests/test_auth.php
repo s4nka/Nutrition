@@ -111,6 +111,16 @@ try {
     verifier('son nutritionniste le gère', $relu->peutGererPatient($patient));
     verifierEgal('getNutritionniste() renvoie le bon compte', $nouveau->getId(), $patient->getNutritionniste()->getId());
 
+    section('RG15 : l\'accès suit le nutritionniste actuel du patient');
+    $karim = Utilisateur::trouverParEmail('k.haddad@nutrition.dz');
+    verifier('avant réaffectation : Karim n\'a pas accès au patient', !$karim->peutGererPatient($patient));
+    // Réaffectation simulée en base (la méthode reaffecterPatient() arrive en phase 4).
+    $db->exec("UPDATE patient SET nutritionniste_id = {$karim->getId()} WHERE utilisateur_id = $patientId");
+    $patientReaffecte = Utilisateur::trouverParId($patientId);
+    verifier('après réaffectation : le nouveau nutritionniste a accès', $karim->peutGererPatient($patientReaffecte));
+    verifier('après réaffectation : l\'ancien nutritionniste perd l\'accès', !$relu->peutGererPatient($patientReaffecte));
+    verifier('le chef garde l\'accès', $chef->peutGererPatient($patientReaffecte));
+
     section('Liste des nutritionnistes (recherche, filtre, pagination)');
     verifierEgal('recherche « testeur » → 1 résultat', 1, Nutritionniste::compterRecherche('testeur', null));
     verifierEgal('recherche par « prénom nom »', 1, Nutritionniste::compterRecherche('Yacine Testeur', null));

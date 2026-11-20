@@ -36,6 +36,7 @@ PROGRAMME (#id, patient_id* [patient], nutritionniste_id* [nutritionniste], titr
 
 REPAS_PROGRAMME (#id, programme_id* [programme], date_repas, type_repas, recette_id* [recette],
                  nb_portions, remarque?)
+                 UNIQUE (programme_id, date_repas, type_repas, recette_id)
 
 SUIVI_REPAS (#id, repas_programme_id* [repas_programme], statut, commentaire?, date_saisie)
 ```
@@ -51,11 +52,11 @@ SUIVI_REPAS (#id, repas_programme_id* [repas_programme], statut, commentaire?, d
 | `aliment` | Aliments importés de Ciqual ou ajoutés par un nutritionniste. | `unite` (g/ml) = unité de référence des valeurs et des quantités (RG01). `code_ciqual` unique (l'import met à jour au lieu de dupliquer). Contrainte : un aliment `ciqual` a un code, un aliment `personnalise` n'en a pas. `cree_par` NULL pour les aliments importés. |
 | `nutriment` | Liste des nutriments suivis (cahier §4), modifiable par le chef. | `code` unique et stable (`energie`, `proteines`…) : c'est lui que le code PHP utilise. `principal` = affiché partout ; `ordre` = ordre d'affichage. |
 | `aliment_nutriment` | Valeur d'un nutriment pour 100 g/ml d'un aliment (classe d'association `AlimentNutriment`). | **`valeur_pour_100` NULL = inconnue**, jamais confondue avec 0. Une ligne absente a le même sens (utile quand le chef ajoute un nutriment). Supprimée avec l'aliment (CASCADE). |
-| `categorie_recette` | Catégories de recettes (soupe, plat principal, entrée/salade, …). | `nom` unique. |
+| `categorie_recette` | Catégories de recettes : Soupe, Plat principal, Entrée / salade, Pain / galette, Petit-déjeuner, Collation, Dessert, Boisson. | `nom` unique. Purement descriptive : elle ne limite pas le type de repas dans lequel la recette est planifiée (aucun lien avec `repas_programme.type_repas`). |
 | `recette` | Recettes de la bibliothèque partagée. | `nb_portions` entier entre 1 et 50 (RG02). `auteur_id` = nutritionniste qui l'a créée (droits de modification). |
 | `ingredient` | Ligne « aliment + quantité » d'une recette (classe d'association `Ingredient`). | Clé unique (`recette_id`, `aliment_id`) : RG03. `quantite > 0` : RG02. Supprimée avec la recette (CASCADE) ; un aliment utilisé ne peut pas être supprimé (RESTRICT, RG04). |
-| `programme` | Programme alimentaire daté d'un patient. | `statut` ∈ {brouillon, actif, termine}. CHECK `date_fin >= date_debut` (RG08). `nutritionniste_id` = auteur du programme, conservé pour l'historique même si le patient est réaffecté. |
-| `repas_programme` | Une recette planifiée un jour donné, pour un type de repas, avec un nombre de portions. | Index (`programme_id`, `date_repas`) pour charger un jour ou une semaine. CHECK portions entre 0,5 et 5 par pas de 0,5 (RG14). Recette en RESTRICT (RG05). Supprimé avec le programme (CASCADE). |
+| `programme` | Programme alimentaire daté d'un patient. | `statut` ∈ {brouillon, actif, termine}. CHECK `date_fin >= date_debut` (RG08). `nutritionniste_id` = auteur du programme (« Élaboré par … »), conservé même si le patient est réaffecté ; il ne sert jamais à décider de l'accès (RG15 : c'est `patient.nutritionniste_id` qui compte). |
+| `repas_programme` | Une recette planifiée un jour donné, pour un type de repas, avec un nombre de portions. | Clé unique (`programme_id`, `date_repas`, `type_repas`, `recette_id`) : une recette au plus une fois par case (RG16) ; elle commence par (`programme_id`, `date_repas`) et sert donc aussi d'index pour charger un jour ou une semaine. CHECK portions entre 0,5 et 5 par pas de 0,5 (RG14). Recette en RESTRICT (RG05). Supprimé avec le programme (CASCADE). |
 | `suivi_repas` | Statut indiqué par le patient pour un repas planifié. | `repas_programme_id` unique : au plus un suivi par repas (modifiable). `date_saisie` mise à jour à chaque modification. |
 
 Les apports nutritionnels (par ingrédient, recette, portion, repas, jour) **ne sont pas stockés** : ils sont calculés à la volée (cahier §5).
@@ -80,6 +81,8 @@ Les apports nutritionnels (par ingrédient, recette, portion, repas, jour) **ne 
 | RG12 | Suivi seulement pour les repas du jour ou passés, modifiable tant que le programme est actif. | — | `RepasProgramme::estSaisissable()`, vérifiée par `SuiviRepas::enregistrer()`. |
 | RG13 | Taux d'adhésion = (réalisés + 0,5 × partiels) ÷ repas planifiés jusqu'à aujourd'hui ; sans suivi = non réalisé ; 0 % s'il n'y a aucun repas. | `uq_suivi_repas_repas` (un seul suivi par repas, pas de double comptage) | `Programme::calculerTauxAdhesion()`. |
 | RG14 | Portions d'un repas planifié : 0,5 à 5, par pas de 0,5. | `chk_repas_programme_portions` | `Programme::ajouterRepas()`, `RepasProgramme::modifierPortions()`. |
+| RG15 | L'accès aux données d'un patient (dossier, programmes actifs et passés, suivi) dépend de son nutritionniste **actuel**, jamais de l'auteur du programme ; après réaffectation, l'ancien nutritionniste reçoit 403 ; le chef accède à tout. | `patient.nutritionniste_id` NOT NULL (un seul référent) | `Nutritionniste::peutGererPatient()` (compare avec `Patient::getNutritionnisteId()`), redéfinie dans `NutritionnisteChef` (toujours vrai). Pour un programme, les contrôleurs appellent `peutGererPatient($programme->getPatient())`. |
+| RG16 | Une recette au plus une fois par case ; l'ajouter de nouveau augmente ses portions (somme plafonnée à 5) ; en copie « ajouter », elle est ignorée et comptée dans le bilan. | `uq_repas_programme_case_recette` | `Programme::ajouterRepas()` (met à jour les portions si la recette est déjà dans la case), `Programme::copierJour()` / `copierSemaine()` (ignorent et comptent). |
 
 ## 4. Remarques techniques
 

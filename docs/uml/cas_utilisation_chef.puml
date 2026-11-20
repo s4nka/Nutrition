@@ -71,6 +71,13 @@ AD1 <.. AD1b : <<extend>>
 AD1 <.. AD1c : <<extend>>
 AD5 <.. AD6 : <<extend>>
 
+note as NOTE_RG15
+  <b>Réaffecter un patient</b>
+  RG15 : le nouveau nutritionniste accède à tout
+  le dossier (programmes passés compris) ;
+  l'ancien perd tout accès.
+end note
+
 note as NOTE_RG06
   <b>Activer / désactiver un compte</b>
   RG06 : un compte n'est jamais

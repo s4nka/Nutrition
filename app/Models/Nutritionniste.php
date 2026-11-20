@@ -38,7 +38,14 @@ class Nutritionniste extends Utilisateur
     // Droits (redéfinis dans NutritionnisteChef)
     // ------------------------------------------------------------------
 
-    /** Un nutritionniste ne gère que ses propres patients. */
+    /**
+     * Un nutritionniste ne gère que ses propres patients.
+     *
+     * RG15 : c'est le nutritionniste ACTUEL du patient (patient.nutritionniste_id)
+     * qui compte, jamais l'auteur d'un programme. Pour un programme, même passé,
+     * on appelle donc peutGererPatient($programme->getPatient()). Après une
+     * réaffectation, l'ancien nutritionniste n'a plus accès (403).
+     */
     public function peutGererPatient(Patient $patient): bool
     {
         return $patient->getNutritionnisteId() === $this->id;

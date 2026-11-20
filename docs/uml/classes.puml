@@ -222,6 +222,8 @@ class Programme {
   --
   + {static} trouverParId(id : int) : ?Programme
   + {static} creer(patient : Patient, auteur : Nutritionniste, donnees : array) : Programme
+  + getPatient() : Patient
+  + getAuteur() : Nutritionniste
   + {static} mettreAJourStatuts() : int
   + getSemaines() : array
   + getRepasDuJour(date : DateTime) : RepasProgramme[]
@@ -297,6 +299,16 @@ note as NOTE_ACCESSEURS
   de recherche simples ne sont pas représentés
   pour garder le diagramme lisible.
   Les constantes sont notées {static}.
+end note
+
+note right of Programme
+  <b>RG15</b> : l'association « élabore » désigne
+  l'<b>auteur</b> du programme (« Élaboré par … »).
+  L'accès est décidé par l'association « suit »
+  (nutritionniste actuel du patient).
+  <b>RG16</b> : une recette au plus une fois par
+  (date, type de repas) ; la rajouter augmente
+  ses portions (max 5).
 end note
 
 note bottom of ApportsNutritionnels

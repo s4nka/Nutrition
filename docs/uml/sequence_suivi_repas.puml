@@ -86,6 +86,11 @@ activate P
 P -> DB : SELECT … FROM programme WHERE id = :id
 P --> C2 : programme
 C2 -> UC : peutGererPatient(programme.getPatient())
+note right of UC
+  RG15 : nutritionniste actuel du patient
+  (même pour un programme passé) ;
+  ancien nutritionniste → 403
+end note
 UC --> C2 : true (sinon 403)
 C2 -> P : calculerTauxAdhesion()
 P -> DB : SELECT COUNT(*) AS prevus,\n SUM(s.statut = 'realise') AS realises,\n SUM(s.statut = 'partiel') AS partiels\nFROM repas_programme rp LEFT JOIN suivi_repas s …\nWHERE rp.programme_id = :id AND rp.date_repas <= CURDATE()

@@ -150,3 +150,30 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/installer.php --demo --force
 - Questions de la phase 0 encore ouvertes (catégorie « Pains et galettes », accès aux programmes après réaffectation, même recette deux fois dans une case).
 - Pas de limitation du nombre d'essais de connexion (non demandée par le cahier ; évolution possible).
 - L'expiration de session est testée en simulant l'heure de dernière activité, pas en attendant réellement 60 minutes.
+
+---
+
+## Phase 1 (suite) — Réponses aux questions de la phase 0 : catégories, RG15, RG16 — 20/11/2026
+
+**Fait :**
+1. **Catégorie « Pain / galette »** : les catégories de recettes sont maintenant Soupe, Plat principal, Entrée / salade, Pain / galette, Petit-déjeuner, Collation, Dessert, Boisson (installateur mis à jour, base réinstallée avec `--demo`). La catégorie est descriptive : elle ne limite jamais le type de repas où la recette est planifiée.
+2. **RG15** (nouvelle règle) : l'accès aux données d'un patient dépend de son nutritionniste **actuel** (`patient.nutritionniste_id`), jamais de `programme.nutritionniste_id`, qui reste l'auteur du programme (« Élaboré par … »). Après réaffectation, l'ancien nutritionniste reçoit 403 ; le chef accède à tout. Déjà respectée par `Nutritionniste::peutGererPatient()` (docblock complété) ; les contrôleurs de programmes (phase 5) appelleront `peutGererPatient($programme->getPatient())`.
+3. **RG16** (nouvelle règle) : une recette au plus une fois par case. Clé unique `uq_repas_programme_case_recette (programme_id, date_repas, type_repas, recette_id)` dans `schema.sql` ; elle remplace l'index `(programme_id, date_repas)`, dont elle commence par les mêmes colonnes. Le comportement (ajout → portions additionnées, plafonnées à 5, toast « Portions mises à jour : N portions » ; copie « ajouter » → recette ignorée et comptée) sera codé en phase 5 dans `Programme::ajouterRepas()`, `copierJour()`, `copierSemaine()`.
+4. Documents mis à jour : cahier des charges (§3.3, §3.5, §3.6, §3.9 avec RG15 et RG16, §6.4), `modele_relationnel.md` (tables, schéma textuel, RG15 et RG16 avec leur lieu de contrôle).
+5. UML mis à jour et rendu de nouveau (20 images, les 4 modifiées relues) : `classes.puml` (méthodes `Programme::getPatient()` et `getAuteur()`, note RG15/RG16), `sequence_elaboration_programme.puml` (RG16 : alternative « recette déjà dans la case → UPDATE des portions », toast ; note RG15), `sequence_suivi_repas.puml` (note RG15), `cas_utilisation_chef.puml` (note RG15 sur la réaffectation).
+
+**Fichiers modifiés :** `docs/CAHIER_DES_CHARGES.md`, `docs/modele_relationnel.md`, `database/schema.sql`, `database/installer.php`, `docs/uml/*.puml` (4) et `docs/uml/images/*`, `app/Models/Nutritionniste.php` (commentaire), `tests/test_auth.php`, nouveau `tests/test_schema.php`.
+
+**Décisions prises / écarts :**
+- La clé unique RG16 sert aussi d'index pour charger un jour ou une semaine (pas d'index en double).
+- `CLAUDE.md` mentionne encore « RG01–RG14 » : c'est votre fichier d'instructions, je ne l'ai pas modifié. Les règles de référence sont désormais RG01–RG16 (cahier §3.9).
+
+**Tests effectués :**
+- `php -l` sur les 47 fichiers PHP : aucune erreur.
+- Nouveau `tests/test_schema.php` (25 vérifications) : `schema.sql` exécuté deux fois dans une base temporaire, 13 tables InnoDB / utf8mb4, CASCADE seulement sur les 4 relations enfants, NULL ≠ 0, contraintes RG02, RG03, RG04, RG05, RG07, RG08, RG14, **RG16** (même recette deux fois dans une case refusée ; autre recette dans la case, même recette dans une autre case et « Pain / galette » en collation acceptés), e-mail unique, suivi unique, cascades. Base temporaire supprimée.
+- `test_auth.php` : + 4 vérifications RG15 (avant réaffectation : pas d'accès ; après : accès pour le nouveau, perte d'accès pour l'ancien, le chef garde l'accès).
+- `tests/lancer_tests.php` : **227 OK, 0 ÉCHEC** (auth 60, format 29, http 68, schema 25, validator 45).
+- Installateur `--demo --force` : 8 catégories en base, accents corrects (vérifiés en hexadécimal UTF-8).
+- Relecture (échappement, CSRF, `requirePost()`, SQL, textes anglais) : rien à signaler.
+
+**Reste à faire / problèmes connus :** plus de question ouverte. RG15 sera contrôlée de bout en bout (HTTP 403 après réaffectation) en phase 4, quand la réaffectation et les dossiers patients existeront ; RG16 côté PHP en phase 5.

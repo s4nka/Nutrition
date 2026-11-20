@@ -69,6 +69,11 @@ C -> C : Csrf::verifier()
 C -> P : Programme::trouverParId(id)
 P --> C : programme
 C -> UC : peutGererPatient(programme.getPatient())
+note right of UC
+  RG15 : décidé par le nutritionniste
+  ACTUEL du patient, pas par l'auteur
+  du programme
+end note
 UC --> C : true (sinon 403)
 C -> R : Recette::trouverParId(recetteId)
 C -> P : ajouterRepas(date, 'dejeuner', recette, 1.5)
@@ -77,8 +82,14 @@ note right of P
   RG08 : date entre date_debut et date_fin
   RG14 : 0,5 ≤ portions ≤ 5, pas de 0,5
 end note
-P -> DB : INSERT INTO repas_programme (…)
-P --> C : RepasProgramme
+P -> DB : SELECT id, nb_portions FROM repas_programme\nWHERE programme_id = :p AND date_repas = :d\nAND type_repas = :t AND recette_id = :r
+alt recette déjà présente dans la case (RG16)
+  P -> DB : UPDATE repas_programme\nSET nb_portions = LEAST(nb_portions + 1.5, 5) WHERE id = :id
+  P --> C : RepasProgramme (portions mises à jour)
+else recette absente de la case
+  P -> DB : INSERT INTO repas_programme (…)
+  P --> C : RepasProgramme (nouveau)
+end
 
 == 3. Totaux du jour comparés aux objectifs ==
 C -> P : comparerAuxObjectifs(date)
@@ -99,8 +110,8 @@ end
 P -> P : pour chaque objectif : ratio = valeur / cible\nvert ±10 %, orange ±20 %, rouge au-delà
 P --> C : tableau (valeur, cible, ratio, niveau)
 deactivate P
-C --> V : JSON (repas ajouté, totaux du jour, niveaux)
-V --> U : met à jour la case et les barres de progression
+C --> V : JSON (repas, ajouté ou mis à jour,\ntotaux du jour, niveaux)
+V --> U : met à jour la case et les barres de progression ;\nsi mise à jour : toast « Portions mises à jour : 2,5 portions »
 deactivate C
 
 == 4. Activation (RG09) ==

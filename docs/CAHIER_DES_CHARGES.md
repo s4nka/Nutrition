@@ -57,7 +57,8 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 - Une valeur manquante dans la source (« - », « traces ») est enregistrée comme **inconnue** (NULL), sans être confondue avec 0. Elle est signalée par un indicateur « donnée incomplète » dans les calculs.
 
 ### 3.3 Gestion des recettes
-- Liste avec recherche, filtre par catégorie (soupe, plat principal, entrée/salade, petit-déjeuner, collation, dessert, boisson) et origine (traditionnelle ou moderne).
+- Liste avec recherche, filtre par catégorie (soupe, plat principal, entrée / salade, pain / galette, petit-déjeuner, collation, dessert, boisson) et origine (traditionnelle ou moderne).
+- La catégorie est **descriptive** : elle ne limite jamais le type de repas dans lequel la recette peut être planifiée (par exemple, un msemen peut aller au petit-déjeuner ou en collation).
 - Fiche recette : nom, catégorie, origine, description, étapes de préparation, temps de préparation, **nombre de portions**, auteur.
 - Ingrédients : ajout dynamique de lignes (aliment + quantité en g ou ml), avec recherche d'aliment par saisie (auto-complétion en JavaScript).
 - **Calcul automatique** (section 5) :
@@ -84,18 +85,20 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 - Liste des patients du nutritionniste, avec recherche. Le chef voit tous les patients, avec un filtre par nutritionniste.
 - Dossier : nom, prénom, sexe, date de naissance (l'âge est calculé), téléphone, e-mail, taille, poids, niveau d'activité, objectif (perte de poids, prise de masse, maintien, rééquilibrage, autre), allergies ou aliments à éviter (texte libre), notes du nutritionniste.
 - Vue dossier : informations, programme actif, historique des programmes, taux de suivi.
-- Le chef peut réaffecter un patient à un autre nutritionniste.
+- Le chef peut réaffecter un patient à un autre nutritionniste. Le nouveau nutritionniste accède alors à tout le dossier, y compris les programmes passés ; l'ancien n'y a plus accès (RG15).
 
 ### 3.6 Programmes alimentaires
 - Un programme appartient à un patient et porte : titre, **date de début**, **date de fin**, objectifs journaliers saisis par le nutritionniste (énergie, protéines, glucides, lipides), remarques, et un statut (`brouillon`, `actif` ou `terminé`).
 - Un seul programme **actif** par patient à la fois. Les programmes passés constituent l'historique.
 - **Éditeur de programme :** une grille *jours réels × types de repas* (petit-déjeuner, déjeuner, collation, dîner), affichée semaine par semaine.
-  - Chaque case accepte une ou plusieurs recettes, avec un **nombre de portions** pour le patient (1 par défaut, par pas de 0,5).
+  - Chaque case accepte une ou plusieurs recettes différentes, avec un **nombre de portions** pour le patient (1 par défaut, par pas de 0,5). Ajouter une recette déjà présente dans la case augmente ses portions au lieu de créer une seconde ligne (RG16) ; un message l'indique (« Portions mises à jour : 2 portions »).
+  - La page d'un programme indique son auteur : « Élaboré par … » (RG15).
   - Les **totaux du jour** sont comparés aux objectifs, avec des barres de progression colorées (vert : dans la cible, orange : écart modéré, rouge : écart important).
 - **Outils de remplissage rapide.** Ils sont indispensables, parce que les programmes utilisent des dates réelles :
   - copier un jour vers un autre ;
   - copier une semaine vers la semaine suivante ;
   - vider un jour.
+  - En mode « ajouter », une recette déjà présente dans la case cible n'est pas copiée : elle est ignorée et comptée dans le bilan de la copie (RG16).
 - Le passage d'un programme de `brouillon` à `actif` le rend visible au patient.
 
 ### 3.7 Espace patient
@@ -131,6 +134,8 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 | RG12 | Le patient ne peut renseigner le suivi que pour les repas dont la date est passée ou égale à aujourd'hui. Il peut modifier ce suivi tant que le programme est actif. |
 | RG13 | Taux d'adhésion = (nb réalisés + 0,5 × nb partiels) ÷ nb de repas planifiés jusqu'à aujourd'hui inclus. Un repas sans suivi compte comme non réalisé. Le taux vaut 0 % s'il n'y a encore aucun repas planifié. |
 | RG14 | Le nombre de portions d'un repas planifié est compris entre 0,5 et 5, par pas de 0,5. |
+| RG15 | L'accès aux données d'un patient (dossier, programme actif, programmes passés, suivi) est décidé par son nutritionniste **actuel** (`patient.nutritionniste_id`), jamais par l'auteur d'un programme (`programme.nutritionniste_id`). Ce dernier est conservé pour la traçabilité et affiché « Élaboré par … » sur les pages du programme. Après une réaffectation, l'ancien nutritionniste perd tout accès à ce patient (403). Le chef garde l'accès à tout. |
+| RG16 | Une recette apparaît au plus une fois par case (même programme, même date, même type de repas). Ajouter une recette déjà présente dans la case augmente ses portions (somme, plafonnée à 5 selon RG14) et l'interface affiche « Portions mises à jour : N portions ». Lors d'une copie de jour ou de semaine en mode « ajouter », une recette déjà présente dans la case cible est ignorée et comptée dans le bilan de la copie. |
 
 ---
 
@@ -276,7 +281,7 @@ nutrition/
 | `recette` | id, nom, categorie_id, origine (`traditionnelle`, `moderne`), description, instructions, nb_portions, temps_preparation, auteur_id, date_creation, date_modification |
 | `ingredient` | id, recette_id, aliment_id, quantite, ordre |
 | `programme` | id, patient_id, nutritionniste_id, titre, date_debut, date_fin, objectif_energie, objectif_proteines, objectif_glucides, objectif_lipides, statut, remarques, date_creation |
-| `repas_programme` | id, programme_id, date_repas, type_repas (`petit_dejeuner`, `dejeuner`, `collation`, `diner`), recette_id, nb_portions, remarque |
+| `repas_programme` | id, programme_id, date_repas, type_repas (`petit_dejeuner`, `dejeuner`, `collation`, `diner`), recette_id, nb_portions, remarque — UNIQUE(programme_id, date_repas, type_repas, recette_id) (RG16) |
 | `suivi_repas` | id, repas_programme_id (unique), statut (`realise`, `partiel`, `non_realise`), commentaire, date_saisie |
 
 ---

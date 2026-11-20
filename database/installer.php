@@ -72,9 +72,9 @@ const NUTRIMENTS = [
     ['vit_d', 'Vitamine D', 'µg', 0, 14],
 ];
 
-/** Catégories de recettes (cahier des charges §3.3). */
+/** Catégories de recettes (cahier des charges §3.3). Purement descriptives : elles ne limitent pas le type de repas. */
 const CATEGORIES_RECETTES = [
-    'Soupe', 'Plat principal', 'Entrée / salade', 'Petit-déjeuner', 'Collation', 'Dessert', 'Boisson',
+    'Soupe', 'Plat principal', 'Entrée / salade', 'Pain / galette', 'Petit-déjeuner', 'Collation', 'Dessert', 'Boisson',
 ];
 
 /** Comptes de démonstration (option --demo). */

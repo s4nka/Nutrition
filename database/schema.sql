@@ -239,7 +239,8 @@ CREATE TABLE ingredient (
 -- ============================================================
 
 -- Programme alimentaire daté d'un patient.
--- nutritionniste_id = auteur du programme (conservé si le patient est réaffecté).
+-- nutritionniste_id = auteur du programme (« Élaboré par … »), conservé si le patient est réaffecté.
+-- RG15 : il ne sert PAS à décider de l'accès ; l'accès dépend de patient.nutritionniste_id.
 -- RG08 : date_fin >= date_debut (contrainte CHECK).
 -- RG09 (un seul programme actif par patient) est garanti en PHP, dans une transaction.
 CREATE TABLE programme (
@@ -279,6 +280,9 @@ CREATE TABLE programme (
 -- RG05 : une recette utilisée dans un programme ne peut pas être supprimée (FK RESTRICT).
 -- RG08 (date dans les bornes du programme) est vérifiée en PHP.
 -- RG14 : 0,5 <= nb_portions <= 5, par pas de 0,5 (contrainte CHECK).
+-- RG16 : une recette au plus une fois par case (programme, date, type de repas) : clé unique.
+--        Cette clé commence par (programme_id, date_repas) : elle sert aussi d'index
+--        pour charger les repas d'un jour ou d'une semaine.
 CREATE TABLE repas_programme (
     id            INT UNSIGNED   NOT NULL AUTO_INCREMENT,
     programme_id  INT UNSIGNED   NOT NULL,
@@ -288,7 +292,7 @@ CREATE TABLE repas_programme (
     nb_portions   DECIMAL(4,1)   NOT NULL DEFAULT 1.0,
     remarque      VARCHAR(255)   NULL,
     PRIMARY KEY (id),
-    KEY idx_repas_programme_date (programme_id, date_repas),
+    UNIQUE KEY uq_repas_programme_case_recette (programme_id, date_repas, type_repas, recette_id),
     KEY idx_repas_programme_recette (recette_id),
     CONSTRAINT fk_repas_programme_programme
         FOREIGN KEY (programme_id) REFERENCES programme (id)
