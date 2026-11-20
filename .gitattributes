@@ -1,0 +1,5 @@
+# Fins de ligne Unix (LF) pour tous les fichiers texte, quel que soit le réglage git de la machine.
+* text=auto eol=lf
+*.png binary
+*.woff binary
+*.woff2 binary
