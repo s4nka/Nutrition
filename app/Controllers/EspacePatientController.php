@@ -5,20 +5,256 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\Format;
+use App\Models\Nutriment;
+use App\Models\Patient;
+use App\Models\Programme;
+use App\Models\RepasProgramme;
 
 /**
- * Espace du patient (pensé pour le téléphone).
- * En phase 1, seule la page « Aujourd'hui » existe, avec un état vide :
- * les programmes alimentaires arrivent en phase 5 et le suivi en phase 6.
+ * Espace du patient (pensé pour le téléphone) : « Aujourd'hui », « Mon programme »,
+ * fiche d'un repas et « Historique » (cahier des charges §3.7).
+ *
+ * Contrôle d'accès, en plus du rôle « patient » vérifié par le routeur : chaque
+ * programme et chaque repas passent par Patient::peutConsulterProgramme() :
+ * le programme doit être À CE PATIENT et ne pas être un brouillon (sinon 403).
+ *
+ * Le suivi des repas (boutons Réalisé / Partiellement / Non réalisé) est enregistré
+ * par SuiviController (point d'accès JSON) ; ici, on ne fait qu'afficher.
  */
 final class EspacePatientController extends Controller
 {
-    /** Page d'accueil du patient : ses repas du jour. */
+    /** Nutriments affichés sur les cartes de repas, dans l'ordre. */
+    private const CODES_MACROS = ['proteines' => 'Prot.', 'glucides' => 'Gluc.', 'lipides' => 'Lip.'];
+
+    /** Nombre de jours montrés après aujourd'hui (« les jours suivants »). */
+    private const JOURS_SUIVANTS = 3;
+
+    // ------------------------------------------------------------------
+    // Pages
+    // ------------------------------------------------------------------
+
+    /**
+     * Page d'accueil : les repas du jour (avec les boutons de suivi), la journée
+     * prévue comparée aux objectifs, puis les jours suivants.
+     */
     public function aujourdhui(): void
     {
-        $this->render('patient/aujourdhui', [
+        $patient = $this->patient();
+        $programme = $patient->getProgrammeActif();
+        $aujourdhui = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        $donnees = [
             'titre' => "Aujourd'hui",
-            'aujourdhui' => new \DateTimeImmutable('today'),
+            'aujourdhui' => $aujourdhui,
+            'programme' => $programme,
+            'aDesHistoriques' => $patient->getHistorique() !== [],
+            'scripts' => ['js/suivi-patient.js'],
+        ];
+        if ($programme !== null) {
+            $unites = $this->unites();
+            $repasDuJour = $programme->getRepasDuJour($aujourdhui);
+            $donnees['jour'] = $this->donneesJour($programme, $aujourdhui, $repasDuJour, $unites);
+            // Jours suivants : une seule requête pour les 3 jours.
+            $demain = (new \DateTimeImmutable('tomorrow'));
+            $suivants = [];
+            foreach (RepasProgramme::trouverParProgramme($programme->getId(), $demain->format('Y-m-d'), $demain->modify('+' . (self::JOURS_SUIVANTS - 1) . ' days')->format('Y-m-d')) as $repas) {
+                $suivants[$repas->getDateRepas()][$repas->getTypeRepas()][] = $repas->getRecette()->getNom();
+            }
+            $donnees['joursSuivants'] = $suivants;
+            $donnees['numeroSemaine'] = $programme->numeroSemaineDe($aujourdhui);
+        }
+        $this->render('patient/aujourdhui', $donnees);
+    }
+
+    /**
+     * « Mon programme » : le programme actif semaine par semaine (?semaine=…), ou un
+     * programme terminé de l'historique (?id=…), en lecture seule.
+     * Les repas futurs se consultent mais ne se renseignent pas (RG12).
+     */
+    public function programme(): void
+    {
+        $patient = $this->patient();
+        if (isset($_GET['id'])) {
+            $programme = $this->programmeDuPatient($patient, $this->idDepuisUrl());
+        } else {
+            $programme = $patient->getProgrammeActif();
+        }
+        if ($programme === null) {
+            $this->render('patient/programme', ['titre' => 'Mon programme', 'programme' => null]);
+            return;
+        }
+
+        $aujourdhui = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        $numero = (int) ($_GET['semaine'] ?? 0);
+        if (!$programme->semaineExiste($numero)) {
+            $numero = $programme->numeroSemaineDe($aujourdhui);
+        }
+        $parJour = [];
+        foreach ($programme->getRepasSemaine($numero) as $repas) {
+            $parJour[$repas->getDateRepas()][] = $repas;
+        }
+        $unites = $this->unites();
+        $jours = [];
+        foreach ($programme->getJoursSemaine($numero) as $date) {
+            if ($programme->contientDate($date)) {
+                $jours[] = $this->donneesJour($programme, $date, $parJour[$date] ?? [], $unites);
+            }
+        }
+        $this->render('patient/programme', [
+            'titre' => $programme->getStatut() === Programme::STATUT_ACTIF ? 'Mon programme' : $programme->getTitre(),
+            'programme' => $programme,
+            'semaines' => $programme->getSemaines(),
+            'numero' => $numero,
+            'jours' => $jours,
+            'taux' => $programme->getStatut() === Programme::STATUT_TERMINE ? $programme->calculerTauxAdhesion() : null,
         ]);
+    }
+
+    /**
+     * Fiche d'un repas : plat, portions recommandées, ingrédients AJUSTÉS à la portion
+     * du patient, apports de sa portion, étapes, et son suivi (RG12).
+     */
+    public function repas(): void
+    {
+        $patient = $this->patient();
+        $repas = RepasProgramme::trouverParId($this->idDepuisUrl());
+        if ($repas === null) {
+            $this->afficherErreur(404);
+        }
+        $programme = $this->programmeDuPatient($patient, $repas->getProgrammeId());
+        $recette = $repas->getRecette();
+        $this->render('patient/repas', [
+            'titre' => $recette->getNom(),
+            'repas' => $repas,
+            'recette' => $recette,
+            'programme' => $programme,
+            'ingredients' => $repas->getIngredientsAjustes(),
+            'apports' => $repas->calculerApports(),
+            'principaux' => Nutriment::trouverPrincipaux(),
+            'secondaires' => Nutriment::trouverSecondaires(),
+            'carte' => $this->donneesRepas($repas, $programme, $this->unites()),
+            'scripts' => ['js/suivi-patient.js'],
+        ]);
+    }
+
+    /** « Historique » : programmes terminés, avec leur taux d'adhésion (RG13). */
+    public function historique(): void
+    {
+        $programmes = [];
+        foreach ($this->patient()->getHistorique() as $programme) {
+            $programmes[] = ['programme' => $programme, 'taux' => $programme->calculerTauxAdhesion()];
+        }
+        $this->render('patient/historique', ['titre' => 'Historique', 'programmes' => $programmes]);
+    }
+
+    // ------------------------------------------------------------------
+    // Données mises en forme pour les vues
+    // ------------------------------------------------------------------
+
+    /**
+     * Une journée : ses repas rangés par type, le nombre de repas déjà suivis, et ses
+     * apports prévus comparés aux objectifs (calculés par Programme, affichés ici).
+     *
+     * @param RepasProgramme[] $repasDuJour
+     */
+    private function donneesJour(Programme $programme, string $date, array $repasDuJour, array $unites): array
+    {
+        $parType = [];
+        $nbSuivis = 0;
+        foreach ($repasDuJour as $repas) {
+            $parType[$repas->getTypeRepas()][] = $this->donneesRepas($repas, $programme, $unites);
+            $nbSuivis += $repas->getSuivi() === null ? 0 : 1;
+        }
+        $types = [];
+        foreach (RepasProgramme::TYPES as $code => $libelle) {
+            if (isset($parType[$code])) {
+                $types[] = ['code' => $code, 'libelle' => $libelle, 'repas' => $parType[$code]];
+            }
+        }
+        $comparaison = $programme->comparerApports(Programme::sommerApports($repasDuJour), count($repasDuJour));
+        $objectifs = [];
+        foreach (['energie' => 'Énergie', 'proteines' => 'Protéines', 'glucides' => 'Glucides', 'lipides' => 'Lipides'] as $code => $nom) {
+            $c = $comparaison[$code];
+            $objectifs[] = [
+                'nom' => $nom,
+                'valeur' => Format::valeur($c['valeur'] ?? 0.0, $unites[$code]),
+                'cible' => $c['cible'] === null ? null : Format::valeur($c['cible'], $unites[$code]),
+                'largeur' => $c['ratio'] === null ? 0 : (int) min(100, round($c['ratio'] * 100)),
+                'niveau' => $c['niveau'],
+            ];
+        }
+        $aujourdhui = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        return [
+            'date' => $date,
+            'libelle' => Format::majuscule(Format::dateLongue($date)),
+            'aujourdhui' => $date === $aujourdhui,
+            'futur' => $date > $aujourdhui,
+            'types' => $types,
+            'nb_repas' => count($repasDuJour),
+            'nb_suivis' => $nbSuivis,
+            'objectifs' => $objectifs,
+        ];
+    }
+
+    /** Un repas tel qu'il est affiché sur une carte (textes déjà au format français). */
+    private function donneesRepas(RepasProgramme $repas, Programme $programme, array $unites): array
+    {
+        $apports = $repas->calculerApports();
+        $macros = [];
+        foreach (self::CODES_MACROS as $code => $abreviation) {
+            $macros[] = $abreviation . ' ' . Format::valeur($apports->get($code), $unites[$code]);
+        }
+        return [
+            'id' => $repas->getId(),
+            'nom' => $repas->getRecette()->getNom(),
+            'url' => url('patient/repas', ['id' => $repas->getId()]),
+            'portions' => Format::portions($repas->getNbPortions()),
+            'energie' => Format::valeur($apports->get('energie'), $unites['energie']),
+            'macros' => implode(' · ', $macros),
+            'remarque' => $repas->getRemarque(),
+            'suivi' => $repas->getSuivi(),
+            'raison' => $repas->raisonNonSaisissable($programme),   // null = le patient peut le renseigner (RG12)
+            'futur' => $repas->getDateRepas() > (new \DateTimeImmutable('today'))->format('Y-m-d'),
+        ];
+    }
+
+    /** @return array<string, string> code du nutriment => unité */
+    private function unites(): array
+    {
+        $unites = [];
+        foreach (Nutriment::trouverTous() as $n) {
+            $unites[$n->getCode()] = $n->getUnite();
+        }
+        return $unites;
+    }
+
+    // ------------------------------------------------------------------
+    // Contrôle d'accès
+    // ------------------------------------------------------------------
+
+    /** Patient connecté (le routeur a vérifié le rôle). */
+    private function patient(): Patient
+    {
+        $utilisateur = $this->getUtilisateur();
+        if (!$utilisateur instanceof Patient) {
+            $this->afficherErreur(403);
+        }
+        return $utilisateur;
+    }
+
+    /**
+     * Programme que le patient a le droit de voir : le sien, actif ou terminé.
+     * 404 s'il n'existe pas ; 403 s'il appartient à un autre patient ou s'il est en brouillon.
+     */
+    private function programmeDuPatient(Patient $patient, int $id): Programme
+    {
+        $programme = Programme::trouverParId($id);
+        if ($programme === null) {
+            $this->afficherErreur(404);
+        }
+        if (!$patient->peutConsulterProgramme($programme)) {
+            $this->afficherErreur(403, 'Ce programme ne vous concerne pas, ou il n\'est pas encore disponible.');
+        }
+        return $programme;
     }
 }

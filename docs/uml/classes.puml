@@ -103,6 +103,7 @@ class Patient {
   + getProgrammes() : Programme[]
   + getProgrammeActif() : ?Programme
   + getHistorique() : Programme[]
+  + peutConsulterProgramme(p : Programme) : bool
 }
 
 Utilisateur <|-- Nutritionniste
@@ -259,8 +260,11 @@ class Programme {
   + estModifiable() : bool
   + calculerTauxAdhesion() : float
   + calculerTauxAdhesionSemaine(numero : int) : float
+  + getStatistiquesSuivi(semaine : ?int) : array
+  + {static} tauxAdhesion(prevus : int, realises : int, partiels : int) : float
   + getRepasNonRealises() : RepasProgramme[]
-  + getCommentaires() : SuiviRepas[]
+  + getCommentaires() : RepasProgramme[]
+  + estVisiblePourPatient() : bool
 }
 
 class RepasProgramme {
@@ -275,9 +279,10 @@ class RepasProgramme {
   + {static} trouverParProgramme(programmeId : int, debut : string, fin : string) : RepasProgramme[]
   + {static} portionsValides(nbPortions : float) : bool
   + calculerApports() : ApportsNutritionnels
-  + getIngredientsAjustes() : array
+  + getIngredientsAjustes() : Ingredient[]
   + getSuivi() : ?SuiviRepas
-  + estSaisissable() : bool
+  + estSaisissable(p : Programme) : bool
+  + raisonNonSaisissable(p : Programme) : ?string
   + estVerrouille() : bool
   + modifierPortions(nbPortions : float) : void
   + modifierRemarque(remarque : ?string) : void
@@ -291,7 +296,11 @@ class SuiviRepas {
   - commentaire : ?string
   - dateSaisie : DateTime
   --
-  + enregistrer() : void
+  + {static} pour(r : RepasProgramme, statut : string) : SuiviRepas
+  + {static} derniersParPatient(ids : int[]) : array
+  + setStatut(statut : string) : void
+  + setCommentaire(commentaire : ?string) : void
+  + enregistrer(r : RepasProgramme, p : Programme) : void
 }
 
 ' ================= Associations =================

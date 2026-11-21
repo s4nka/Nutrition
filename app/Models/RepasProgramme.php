@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Core\Format;
 use App\Core\Model;
 
 /**
@@ -27,6 +28,14 @@ class RepasProgramme extends Model
         'dejeuner' => 'Déjeuner',
         'collation' => 'Collation',
         'diner' => 'Dîner',
+    ];
+
+    /** Icône (Bootstrap Icons) de chaque type de repas, pour l'espace patient. */
+    public const ICONES = [
+        'petit_dejeuner' => 'cup-hot',
+        'dejeuner' => 'sun',
+        'collation' => 'apple',
+        'diner' => 'moon-stars',
     ];
 
     /** RG14 : bornes et pas du nombre de portions d'un repas planifié. */
@@ -168,6 +177,55 @@ class RepasProgramme extends Model
     public function calculerApports(): ApportsNutritionnels
     {
         return $this->recette->calculerApportsParPortion()->multiplier($this->nbPortions);
+    }
+
+    /**
+     * Ingrédients avec les quantités que le PATIENT doit manger :
+     *   quantité de la recette × (portions prévues ÷ portions de la recette).
+     * Exemple : recette pour 4 portions avec 200 g de semoule, patient 1,5 portion
+     * → 200 × 1,5 / 4 = 75 g. Les quantités ne sont arrondies qu'à l'affichage.
+     *
+     * @return Ingredient[]
+     */
+    public function getIngredientsAjustes(): array
+    {
+        $facteur = $this->nbPortions / $this->recette->getNbPortions();
+        return array_map(
+            fn (Ingredient $i) => new Ingredient($i->getAliment(), $i->getQuantite() * $facteur, $i->getOrdre()),
+            $this->recette->getIngredients()
+        );
+    }
+
+    /**
+     * RG12 : le patient peut-il indiquer (ou modifier) le suivi de ce repas ?
+     * Oui si le programme est actif et si la date du repas est passée ou égale à aujourd'hui.
+     */
+    public function estSaisissable(Programme $programme): bool
+    {
+        return $this->raisonNonSaisissable($programme) === null;
+    }
+
+    /**
+     * Pourquoi le suivi est refusé (RG12), en français ; null s'il est autorisé.
+     * Sert à la fois au contrôle (SuiviRepas::enregistrer()) et au message affiché.
+     */
+    public function raisonNonSaisissable(Programme $programme): ?string
+    {
+        if ($programme->getId() !== $this->programmeId) {
+            throw new \LogicException('Ce repas n\'appartient pas à ce programme.');
+        }
+        if ($programme->getStatut() === Programme::STATUT_BROUILLON) {
+            return 'Ce programme n\'est pas encore actif : son suivi n\'est pas encore possible.';
+        }
+        if ($programme->getStatut() === Programme::STATUT_TERMINE) {
+            return 'Ce programme est terminé : son suivi est conservé tel quel et ne peut plus être modifié.';
+        }
+        $aujourdhui = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        if ($this->dateRepas > $aujourdhui) {   // dates AAAA-MM-JJ : comparaison de textes correcte
+            return 'Ce repas est prévu le ' . Format::dateLongue($this->dateRepas)
+                . ' : vous pourrez indiquer s\'il a été réalisé à partir de ce jour-là.';
+        }
+        return null;
     }
 
     // ------------------------------------------------------------------

@@ -317,6 +317,16 @@ class Patient extends Utilisateur
         return null;
     }
 
+    /**
+     * Le patient peut-il consulter ce programme ? Seulement s'il est À LUI
+     * et s'il n'est pas un brouillon (un brouillon n'est visible qu'après activation).
+     * Toutes les pages de l'espace patient passent par cette vérification.
+     */
+    public function peutConsulterProgramme(Programme $programme): bool
+    {
+        return $programme->getPatientId() === $this->id && $programme->estVisiblePourPatient();
+    }
+
     /** Historique : programmes terminés, du plus récent au plus ancien. @return Programme[] */
     public function getHistorique(): array
     {

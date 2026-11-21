@@ -49,10 +49,10 @@ activate C
 C -> C : Csrf::verifier(), requireRole(patient)
 C -> RP : RepasProgramme::trouverParId(repasId)
 activate RP
-RP -> DB : SELECT rp.*, p.patient_id, p.statut\nFROM repas_programme rp JOIN programme p …
+RP -> DB : SELECT rp.*, s.* FROM repas_programme rp\nLEFT JOIN suivi_repas s … (repas + suivi éventuel)
 RP --> C : repas
-C -> C : programme.patient_id = utilisateur connecté ?\n(sinon 403)
-C -> RP : estSaisissable()
+C -> C : Programme::trouverParId(), Patient::peutConsulterProgramme()\n(programme du patient connecté, pas un brouillon ; sinon 403)
+C -> RP : estSaisissable(programme)
 note right of RP
   RG12 : date_repas ≤ aujourd'hui
   et programme au statut 'actif'
@@ -63,10 +63,9 @@ alt repas futur ou programme non actif
 else repas saisissable
   RP --> C : true
   C -> RP : getSuivi()
-  RP -> DB : SELECT … FROM suivi_repas WHERE repas_programme_id = :id
-  RP --> C : suivi existant ou null
+  RP --> C : suivi existant ou null (déjà chargé avec le repas)
   deactivate RP
-  C -> S : setStatut('realise'), setCommentaire(…) ; enregistrer()
+  C -> S : SuiviRepas::pour(repas), setStatut('realise'),\nsetCommentaire(…) ; enregistrer(repas, programme)
   activate S
   S -> DB : INSERT INTO suivi_repas (repas_programme_id, statut, commentaire)\nVALUES (…) ON DUPLICATE KEY UPDATE statut = …, commentaire = …
   note right of S : un seul suivi par repas\n(clé UNIQUE repas_programme_id)

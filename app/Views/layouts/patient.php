@@ -3,16 +3,23 @@
  * Gabarit de l'espace patient, pensé d'abord pour le téléphone :
  * barre du haut simple et navigation en bas d'écran (grandes zones tactiles).
  *
- * Variables : $titre, $contenu, $utilisateurConnecte.
+ * Variables : $titre, $contenu, $utilisateurConnecte, $scripts (facultatif : JS propres à la page).
  */
 
 use App\Core\Csrf;
 
 $moduleActuel = (string) ($_GET['route'] ?? '');
+// La fiche d'un repas fait partie de « Mon programme » ; un programme terminé ouvert depuis l'historique, de « Historique ».
+if ($moduleActuel === 'patient/repas') {
+    $moduleActuel = 'patient/programme';
+} elseif ($moduleActuel === 'patient/programme' && isset($_GET['id'])) {
+    $moduleActuel = 'patient/historique';
+}
 
-// Seules les pages déjà réalisées apparaissent (Mon programme et Historique arrivent en phase 6).
 $navigation = [
     ['patient/aujourdhui', 'sun', "Aujourd'hui"],
+    ['patient/programme', 'calendar-week', 'Mon programme'],
+    ['patient/historique', 'clock-history', 'Historique'],
     ['compte/index', 'person-circle', 'Mon compte'],
 ];
 ?>
@@ -57,5 +64,8 @@ $navigation = [
 <?php require RACINE . '/app/Views/partials/modal_confirmation.php'; ?>
 <script src="<?= e(asset('vendor/bootstrap/js/bootstrap.bundle.min.js')) ?>"></script>
 <script src="<?= e(asset('js/app.js')) ?>"></script>
+<?php foreach ($scripts ?? [] as $script): ?>
+    <script src="<?= e(asset($script)) ?>"></script>
+<?php endforeach; ?>
 </body>
 </html>

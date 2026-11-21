@@ -12,6 +12,7 @@ use App\Controllers\NutrimentController;
 use App\Controllers\PatientController;
 use App\Controllers\ProgrammeController;
 use App\Controllers\RecetteController;
+use App\Controllers\SuiviController;
 use App\Controllers\EspacePatientController;
 use App\Controllers\ErreurController;
 use App\Controllers\NutritionnisteController;
@@ -112,6 +113,7 @@ final class Router
         'programmes/copier-jour-json' => [ProgrammeController::class, 'copierJourJson', [self::CHEF, self::NUTRITIONNISTE]],
         'programmes/copier-semaine-json' => [ProgrammeController::class, 'copierSemaineJson', [self::CHEF, self::NUTRITIONNISTE]],
         'programmes/vider-jour-json' => [ProgrammeController::class, 'viderJourJson', [self::CHEF, self::NUTRITIONNISTE]],
+        'programmes/suivi' => [ProgrammeController::class, 'suivi', [self::CHEF, self::NUTRITIONNISTE]],
 
         // Paramètres (chef uniquement) : nutriments suivis et catégories d'aliments
         'nutriments/liste' => [NutrimentController::class, 'liste', [self::CHEF]],
@@ -124,8 +126,12 @@ final class Router
         'categories-aliments/renommer' => [CategorieAlimentController::class, 'renommer', [self::CHEF]],
         'categories-aliments/supprimer' => [CategorieAlimentController::class, 'supprimer', [self::CHEF]],
 
-        // Espace patient
+        // Espace patient — chaque programme et chaque repas : ceux du patient connecté, jamais un brouillon
         'patient/aujourdhui' => [EspacePatientController::class, 'aujourdhui', [self::PATIENT]],
+        'patient/programme' => [EspacePatientController::class, 'programme', [self::PATIENT]],
+        'patient/repas' => [EspacePatientController::class, 'repas', [self::PATIENT]],
+        'patient/historique' => [EspacePatientController::class, 'historique', [self::PATIENT]],
+        'suivi/enregistrer-json' => [SuiviController::class, 'enregistrerJson', [self::PATIENT]],
     ];
 
     /**

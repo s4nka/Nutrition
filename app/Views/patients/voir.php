@@ -3,7 +3,8 @@
  * Dossier patient : identité (âge calculé, IMC), informations nutritionnelles,
  * allergies mises en évidence, notes, programme actif, brouillons et historique des programmes.
  * Variables : $patient, $referent (?Nutritionniste), $estChef, $nutritionnistes (chef : pour la réaffectation),
- *             $programmeActif (?Programme), $brouillons (Programme[]), $historique (Programme[]).
+ *             $programmeActif (?Programme), $tauxActif (?float, RG13), $brouillons (Programme[]),
+ *             $historique (Programme[]), $tauxHistorique (identifiant du programme => taux d'adhésion).
  */
 use App\Core\Csrf;
 use App\Core\Format;
@@ -147,8 +148,12 @@ $imc = $p->calculerImc();
                     </p>
                     <p class="small mb-1">Du <?= e(Format::date($programmeActif->getDateDebut())) ?> au <?= e(Format::date($programmeActif->getDateFin())) ?>
                         · Élaboré par <?= e($programmeActif->getAuteurNom()) ?></p>
+                    <p class="small mb-1">Taux d'adhésion jusqu'à aujourd'hui : <strong class="text-primary"><?= e(Format::pourcentage($tauxActif)) ?></strong></p>
                     <a href="<?= e(url('programmes/voir', ['id' => $programmeActif->getId()])) ?>" class="btn btn-outline-primary btn-sm mt-1">
                         <i class="bi bi-grid-3x3-gap me-1" aria-hidden="true"></i> Ouvrir l'éditeur
+                    </a>
+                    <a href="<?= e(url('programmes/suivi', ['id' => $programmeActif->getId()])) ?>" class="btn btn-outline-primary btn-sm mt-1">
+                        <i class="bi bi-graph-up-arrow me-1" aria-hidden="true"></i> Voir le suivi
                     </a>
                 </div>
             <?php else: ?>
@@ -188,10 +193,16 @@ $imc = $p->calculerImc();
                             <span>
                                 <a href="<?= e(url('programmes/voir', ['id' => $h->getId()])) ?>" class="fw-semibold text-decoration-none"><?= e($h->getTitre()) ?></a>
                                 <span class="d-block small text-body-secondary">Du <?= e(Format::date($h->getDateDebut())) ?> au <?= e(Format::date($h->getDateFin())) ?> · Élaboré par <?= e($h->getAuteurNom()) ?></span>
+                                <span class="d-block small">Taux d'adhésion : <strong><?= e(Format::pourcentage($tauxHistorique[$h->getId()])) ?></strong></span>
                             </span>
-                            <a href="<?= e(url('programmes/voir', ['id' => $h->getId()])) ?>" class="btn btn-outline-secondary btn-sm">
-                                <i class="bi bi-eye me-1" aria-hidden="true"></i> Consulter
-                            </a>
+                            <span class="d-flex gap-1">
+                                <a href="<?= e(url('programmes/voir', ['id' => $h->getId()])) ?>" class="btn btn-outline-secondary btn-sm">
+                                    <i class="bi bi-eye me-1" aria-hidden="true"></i> Consulter
+                                </a>
+                                <a href="<?= e(url('programmes/suivi', ['id' => $h->getId()])) ?>" class="btn btn-outline-secondary btn-sm">
+                                    <i class="bi bi-graph-up-arrow me-1" aria-hidden="true"></i> Suivi
+                                </a>
+                            </span>
                         </li>
                     <?php endforeach; ?>
                 </ul>

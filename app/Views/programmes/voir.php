@@ -108,6 +108,8 @@ if ($concurrent !== null) {
     <?php endif; ?>
 </section>
 
+<?php $ongletActif = 'grille'; require __DIR__ . '/_onglets.php'; ?>
+
 <!-- Navigation par semaine -->
 <div class="barre-semaines carte mb-3">
     <button type="button" class="btn btn-outline-secondary" id="semainePrecedente">

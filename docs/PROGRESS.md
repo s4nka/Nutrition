@@ -43,7 +43,7 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 | Nutritionniste | Karim Haddad | k.haddad@nutrition.dz |
 | Nutritionniste | Sarah Meziane | s.meziane@nutrition.dz |
 
-Patients de démonstration (même mot de passe) : tableau de la phase 4. Leurs programmes : phase 5.
+Patients de démonstration (même mot de passe) : tableau de la phase 4. Leurs programmes : phase 5 ; leur suivi : phase 6.
 
 ---
 
@@ -433,3 +433,47 @@ Les 4 macronutriments sont complets pour les 34 recettes. **5 recettes à faire 
 - Éditeur : repas verrouillé affiché avec un cadenas, la couleur et le libellé de son statut, sans menu ; « Vider ce jour » désactivé s'il ne reste que des repas suivis, et la confirmation annonce ceux qui seront conservés ; légende et textes d'aide des fenêtres de copie complétés.
 
 **Tests effectués :** `php -l` OK ; `tests/lancer_tests.php` : **842 OK, 0 ÉCHEC** (14 scripts), dont `test_programme.php` +16 (suivi chargé seul et pour une semaine, portions / remarque / retrait / fusion RG16 refusés, vider = 1 retiré + 2 conservés, copie « remplacer » = 1 retiré, 2 conservés, 2 doublons, suivis intacts) et `test_http_programmes.php` +8 (semaine-json indique le verrou, 422 sur modifier / retirer / rajouter, messages de bilan, suivi intact).
+
+---
+
+## Phase 6 — Espace patient, suivi des repas, historique — 21/11/2026
+
+**Fait :**
+- **Modèles** :
+  - `SuiviRepas` : statuts (Réalisé, Partiellement, Non réalisé) avec libellés, couleurs et icônes ; `pour()` (suivi existant ou nouveau), `setStatut()`, `setCommentaire()` (500 caractères au plus, vide = aucun), `enregistrer(repas, programme)` (INSERT … ON DUPLICATE KEY UPDATE : une ligne par repas ; **RG12** vérifiée ici), `derniersParPatient()` (une requête).
+  - `RepasProgramme` : `getIngredientsAjustes()` (quantité × portions prévues ÷ portions de la recette), `estSaisissable(programme)` / `raisonNonSaisissable()` (RG12, message en français), `ICONES` des types de repas.
+  - `Programme` : `getStatistiquesSuivi(?semaine)` (une requête agrégée : prévus, réalisés, partiels, non réalisés, sans suivi, taux), `calculerTauxAdhesion()`, `calculerTauxAdhesionSemaine()`, `tauxAdhesion()` (formule **RG13** seule), `getRepasNonRealises()`, `getCommentaires()`, `estVisiblePourPatient()`.
+  - `Patient::peutConsulterProgramme()` : le programme est à lui et n'est pas un brouillon. Toutes les pages et le point d'accès du patient passent par là.
+  - `Format::portions()` et `Format::pourcentage()` (le contrôleur des programmes utilise désormais `Format::portions()`).
+- **Espace patient** (mobile d'abord, vérifié à 375 px) : navigation du bas « Aujourd'hui / Mon programme / Historique / Mon compte » ; **Aujourd'hui** (date en français, « Ma journée » : repas renseignés N / M + apports prévus comparés aux objectifs, une carte par type de repas avec 3 grands boutons et « Ajouter un commentaire » en fenêtre, jours suivants) ; **Mon programme** (navigation par semaine en liens, statut de chaque repas, « À venir » pour les repas futurs) ; **fiche d'un repas** (portions recommandées, ingrédients ajustés à sa portion, apports de sa portion, minéraux et vitamines repliables, étapes, suivi) ; **Historique** (programmes terminés avec leur taux, consultation en lecture seule). « Mon compte » affichait déjà le nutritionniste et son e-mail.
+- `SuiviController::enregistrerJson()` (route `suivi/enregistrer-json`, patient uniquement, POST + jeton CSRF) et `assets/js/suivi-patient.js` (fetch, mise à jour de la carte et du compteur sans rechargement, textes insérés avec `textContent`).
+- **Côté nutritionniste** : onglets « Grille des repas / Suivi du patient » sur le programme ; page `programmes/suivi` (taux d'adhésion en grand + anneau Chart.js, barres par semaine, commentaires du plus récent au plus ancien, repas non réalisés, calendrier jours × repas coloré, état vide pour un brouillon) avec `assets/js/programme-suivi.js` (Chart.js local) ; dossier patient : taux du programme actif et de chaque programme de l'historique, liens « Voir le suivi » ; liste des patients : colonne « Dernier suivi » remplie.
+- **Données de démonstration** : `seed_programmes_demo.php` enregistre le suivi des jours passés (tirage reproductible) : Yasmine 71 %, Rachid 59 %, M. Cherif 75 %, Lina 80 % (35 commentaires), Mme Mansouri 84 %.
+- UML : `classes.puml` et `sequence_suivi_repas.puml` mis à jour (méthodes réellement écrites) et rendus de nouveau.
+
+**Fichiers principaux :** `app/Models/{SuiviRepas,RepasProgramme,Programme,Patient}.php`, `app/Controllers/{EspacePatientController,SuiviController,ProgrammeController,PatientController}.php`, `app/Views/patient/*`, `app/Views/programmes/{suivi,_onglets}.php`, `app/Views/layouts/patient.php`, `assets/js/{suivi-patient,programme-suivi}.js`, `assets/css/app.css` (section 12), `database/seed_programmes_demo.php`, `tests/{test_suivi,test_http_suivi}.php`.
+
+**Décisions prises / écarts par rapport au cahier :**
+1. Suivi de démonstration écrit par `seed_programmes_demo.php` (et non `installer.php --demo`), pour la même raison qu'en phase 5. Pour un programme terminé, le script le laisse actif le temps d'enregistrer son suivi (RG12), puis le passe à « terminé ».
+2. « Progression du jour » = apports **prévus** comparés aux objectifs + compteur de repas renseignés. Aucun apport « consommé » n'est calculé (ce serait une règle nouvelle, non demandée). Reporté au cahier §3.7.
+3. RG13 appliquée à la lettre : les repas d'aujourd'hui sans suivi comptent déjà comme non réalisés (le taux baisse le matin puis remonte quand le patient renseigne ses repas) et figurent dans « Repas non réalisés ». Voir la question ci-dessous.
+4. Le patient renseigne ses repas sur « Aujourd'hui » ou sur la fiche du repas (les jours passés : depuis « Mon programme » → fiche). Un simple bouton de statut garde le commentaire déjà saisi ; la fenêtre « commentaire » demande aussi le statut (une ligne de suivi a toujours un statut).
+5. Le patient ne peut pas « effacer » un suivi (non demandé) ; il peut le modifier tant que le programme est actif (RG12).
+6. `getCommentaires()` renvoie les repas (avec leur suivi) et non les seuls suivis : la page a besoin de la date, du type de repas et de la recette. Diagramme de classes mis à jour.
+7. `estSaisissable()` reçoit le programme (il faut son statut pour RG12) ; messages distincts pour un brouillon, un programme terminé et un repas futur.
+
+**Tests effectués :**
+- Chaîne complète sur une base vidée : `installer.php --demo --force` → `import_ciqual.php` (3 484 aliments) → `seed_recettes_algeriennes.php` (34 recettes) → `seed_programmes_demo.php` (6 programmes, suivis) ; relancé : mêmes chiffres (tirage reproductible).
+- `php -l` sur tous les fichiers PHP (103) : aucune erreur.
+- `tests/lancer_tests.php` : **951 OK, 0 ÉCHEC** (16 scripts), dont :
+  - `test_suivi.php` (50) : ingrédients ajustés (recette 4 portions, patient 1,5 → 75 g et 37,5 g ; somme = apports du repas 93,75 kcal), formule RG13, **cas calculé à la main : 10 prévus, 6 réalisés, 2 partiels, 1 non réalisé, 1 sans suivi → 70 %**, semaine 1 = 5,5 ÷ 7, semaine 2 = 50 %, 0 % sans repas, RG12 (brouillon, repas futur, programme terminé, statut inconnu, commentaire trop long), une seule ligne par repas et commentaire conservé, repas non réalisés et commentaires dans l'ordre, visibilité (autre patient, brouillon), RG17 après un suivi.
+  - `test_http_suivi.php` (52) : pages du patient sans erreur PHP, quantité ajustée affichée, suivi sans jeton / faux jeton → 403, repas de demain → 422, GET → 405, **patient A sur le repas, le programme ou le POST de suivi du patient B → 403**, son brouillon → 403, nutritionniste sur les pages du patient → 403, onglet « Suivi » (40 % calculé à la main, Chart.js local, aucune ressource externe), autre nutritionniste → 403, chef → 200, « Dernier suivi », commentaire `<script>` échappé partout, programme terminé en lecture seule (422 au suivi).
+  - `test_format.php` : + 7 (portions, pourcentages).
+- Contrôle visuel (navigateur intégré) : Aujourd'hui, Mon programme et fiche d'un repas à 375 px ; enregistrement d'un statut et d'un commentaire (carte et compteur mis à jour sans rechargement) ; éditeur avec repas verrouillés (RG17) ; onglet « Suivi » (graphiques, listes, calendrier). Corrigés pendant le contrôle : débordement horizontal de la page dû aux textes « visually-hidden » du calendrier, statuts tronqués dans les listes, libellés de la navigation du patient.
+- Relecture : toutes les sorties passent par `e()` (ou `textContent`), le point d'accès exige POST + jeton, contrôle de propriété patient sur chaque page et sur le POST, RG15 sur l'onglet « Suivi », SQL uniquement avec des marqueurs, aucun texte anglais.
+
+**À tester manuellement par l'étudiant :** voir la liste de contrôle de fin de phase 6.
+
+**Reste à faire / problèmes connus :**
+- Question : faut-il exclure les repas du jour **sans suivi** du taux d'adhésion (et de « Repas non réalisés ») jusqu'au lendemain ? Aujourd'hui RG13 les compte (« jusqu'à aujourd'hui inclus »), ce qui fait baisser le taux en début de journée (Yasmine : 71 % dans les données de démonstration).
+- Phase 7 : recherche par tous les critères, tableaux de bord (derniers commentaires, adhésion moyenne), finitions.

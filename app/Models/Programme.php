@@ -694,6 +694,105 @@ class Programme extends Model
     }
 
     // ------------------------------------------------------------------
+    // Suivi par le patient : taux d'adhésion (RG13), repas non réalisés, commentaires
+    // ------------------------------------------------------------------
+
+    /**
+     * RG13 : taux d'adhésion du programme, entre 0 et 1.
+     *   taux = (nb réalisés + 0,5 × nb partiels) ÷ nb de repas planifiés jusqu'à aujourd'hui inclus
+     * Un repas sans suivi compte comme non réalisé ; 0 s'il n'y a encore aucun repas planifié.
+     */
+    public function calculerTauxAdhesion(): float
+    {
+        return $this->getStatistiquesSuivi()['taux'];
+    }
+
+    /** RG13 appliquée aux seuls repas de la semaine numéro $numero (jusqu'à aujourd'hui inclus). */
+    public function calculerTauxAdhesionSemaine(int $numero): float
+    {
+        return $this->getStatistiquesSuivi($numero)['taux'];
+    }
+
+    /**
+     * Comptes du suivi des repas planifiés jusqu'à aujourd'hui inclus (tout le programme,
+     * ou une seule semaine), et taux d'adhésion RG13. Une seule requête agrégée :
+     * LEFT JOIN suivi_repas garde les repas sans suivi (s.statut est alors NULL).
+     *
+     * @return array{prevus: int, realises: int, partiels: int, non_realises: int, sans_suivi: int, taux: float}
+     */
+    public function getStatistiquesSuivi(?int $semaine = null): array
+    {
+        $aujourdhui = (new DateTimeImmutable('today'))->format('Y-m-d');
+        $debut = $this->dateDebut;
+        $fin = min($this->dateFin, $aujourdhui);   // « jusqu'à aujourd'hui inclus »
+        if ($semaine !== null) {
+            $jours = $this->getJoursSemaine($semaine);
+            $debut = $jours[0];
+            $fin = min($jours[6], $fin);
+        }
+        $ligne = self::lireUne(
+            "SELECT COUNT(*) AS prevus,
+                    COALESCE(SUM(s.statut = 'realise'), 0) AS realises,
+                    COALESCE(SUM(s.statut = 'partiel'), 0) AS partiels,
+                    COALESCE(SUM(s.statut = 'non_realise'), 0) AS non_realises,
+                    COALESCE(SUM(s.id IS NULL), 0) AS sans_suivi
+             FROM repas_programme rp
+             LEFT JOIN suivi_repas s ON s.repas_programme_id = rp.id
+             WHERE rp.programme_id = ? AND rp.date_repas BETWEEN ? AND ?",
+            [$this->id, $debut, $fin]
+        );
+        $stats = array_map('intval', $ligne);
+        $stats['taux'] = self::tauxAdhesion($stats['prevus'], $stats['realises'], $stats['partiels']);
+        return $stats;
+    }
+
+    /**
+     * Formule de RG13 (séparée pour être testée et expliquée seule).
+     * Exemple : 10 prévus, 6 réalisés, 2 partiels → (6 + 0,5 × 2) ÷ 10 = 0,70.
+     */
+    public static function tauxAdhesion(int $prevus, int $realises, int $partiels): float
+    {
+        if ($prevus === 0) {
+            return 0.0;
+        }
+        return ($realises + 0.5 * $partiels) / $prevus;
+    }
+
+    /**
+     * Repas planifiés jusqu'à aujourd'hui inclus qui n'ont pas été réalisés : statut
+     * « Non réalisé » ou aucun suivi (RG13 : sans suivi = non réalisé). Du plus récent au plus ancien.
+     * @return RepasProgramme[]
+     */
+    public function getRepasNonRealises(): array
+    {
+        return RepasProgramme::listeDepuisRequete(
+            RepasProgramme::sqlSelection() . " WHERE rp.programme_id = ? AND rp.date_repas <= ? AND (s.id IS NULL OR s.statut = 'non_realise')
+             ORDER BY rp.date_repas DESC, " . RepasProgramme::SQL_ORDRE_TYPES . ', rp.id',
+            [$this->id, (new DateTimeImmutable('today'))->format('Y-m-d')]
+        );
+    }
+
+    /**
+     * Repas dont le suivi porte un commentaire du patient, du plus récent au plus ancien
+     * (date de saisie). Le commentaire est donné par $repas->getSuivi()->getCommentaire().
+     * @return RepasProgramme[]
+     */
+    public function getCommentaires(): array
+    {
+        return RepasProgramme::listeDepuisRequete(
+            RepasProgramme::sqlSelection() . ' WHERE rp.programme_id = ? AND s.commentaire IS NOT NULL
+             ORDER BY s.date_saisie DESC, rp.date_repas DESC, rp.id DESC',
+            [$this->id]
+        );
+    }
+
+    /** Le patient peut-il voir ce programme ? Jamais un brouillon (seuls les programmes actifs et terminés). */
+    public function estVisiblePourPatient(): bool
+    {
+        return $this->statut !== self::STATUT_BROUILLON;
+    }
+
+    // ------------------------------------------------------------------
     // Cycle de vie : brouillon → actif → terminé
     // ------------------------------------------------------------------
 

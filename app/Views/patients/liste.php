@@ -1,7 +1,8 @@
 <?php
 /**
  * « Mes patients » (nutritionniste) ou « Tous les patients » (chef).
- * Variables : $titre, $estChef, $patients, $nutritionnistes, $recherche, $etat, $filtreNutritionniste, $total, $pagination.
+ * Variables : $titre, $estChef, $patients, $nutritionnistes, $recherche, $etat, $filtreNutritionniste, $total, $pagination,
+ *             $programmesActifs (patient => Programme), $derniersSuivis (patient => date du dernier suivi).
  */
 use App\Core\Format;
 use App\Models\Patient;
@@ -106,7 +107,13 @@ $filtreActif = $recherche !== '' || $etat !== 'actif' || $filtreNutritionniste !
                                 <span class="text-body-secondary"><?= e(Format::INCONNU) ?></span>
                             <?php endif; ?>
                         </td>
-                        <td class="d-none d-xl-table-cell text-body-secondary"><?= e(Format::INCONNU) ?></td>
+                        <td class="d-none d-xl-table-cell small text-nowrap">
+                            <?php if (isset($derniersSuivis[$p->getId()])): ?>
+                                <?= e(Format::dateHeure($derniersSuivis[$p->getId()])) ?>
+                            <?php else: ?>
+                                <span class="text-body-secondary"><?= e(Format::INCONNU) ?></span>
+                            <?php endif; ?>
+                        </td>
                         <td>
                             <?php if ($p->estActif()): ?>
                                 <span class="badge badge-etat badge-actif">Actif</span>

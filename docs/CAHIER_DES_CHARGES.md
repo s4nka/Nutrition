@@ -112,11 +112,13 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 - Pour chaque repas passé ou du jour : statut **Réalisé**, **Partiellement** ou **Non réalisé**, avec un commentaire facultatif (par exemple « portion trop grande »).
 - Historique des programmes terminés, consultables en lecture seule.
 - Interface pensée pour le **téléphone** (responsive), car c'est l'usage principal du patient.
+- Précisions de la phase 6 : la barre « Ma journée » compare les apports **prévus** du jour aux objectifs et compte les repas déjà renseignés (« Repas renseignés : 2 / 5 ») ; aucun apport « consommé » n'est calculé. Les repas se renseignent depuis « Aujourd'hui » ou la fiche du repas ; « Mon programme » affiche le statut de chaque repas. Un brouillon n'est jamais visible par le patient (403 par l'URL). Un simple bouton de statut conserve le commentaire déjà saisi.
 
 ### 3.8 Suivi par le nutritionniste
 - Pour chaque programme :
   - **taux d'adhésion** = repas réalisés (un repas partiel compte pour ½) ÷ repas prévus jusqu'à aujourd'hui ;
   - liste des repas non réalisés et des commentaires du patient.
+  - Onglet « Suivi » du programme (phase 6) : taux global (anneau Chart.js), taux par semaine commencée (barres), calendrier jours × repas coloré par statut. Conformément à RG13, les repas du jour sans suivi comptent déjà comme non réalisés.
 - Tableau de bord du nutritionniste : nombre de patients, programmes actifs, programmes se terminant bientôt, derniers commentaires des patients.
 - Tableau de bord du chef : les mêmes indicateurs pour toute la clinique, ventilés par nutritionniste.
 
@@ -324,7 +326,7 @@ Les recettes sont saisies avec des quantités standard estimées, **à faire val
 
 ### 8.3 Données de démonstration
 - 1 nutritionniste chef, 2 nutritionnistes, 4 à 5 patients.
-- Des programmes actifs et terminés, avec un historique de suivi réaliste. Ils sont créés par `database/seed_programmes_demo.php`, lancé en dernier (il a besoin des recettes) : `installer.php --demo` → `import_ciqual.php` → `seed_recettes_algeriennes.php` → `seed_programmes_demo.php`. Les dates sont calculées à partir du jour où le script est lancé.
+- Des programmes actifs et terminés, avec un historique de suivi réaliste. Ils sont créés par `database/seed_programmes_demo.php`, lancé en dernier (il a besoin des recettes) : `installer.php --demo` → `import_ciqual.php` → `seed_recettes_algeriennes.php` → `seed_programmes_demo.php`. Les dates sont calculées à partir du jour où le script est lancé. Le même script enregistre le suivi des jours passés (tirage reproductible : surtout « Réalisé », quelques « Partiellement », « Non réalisé » et oublis, commentaires en français) ; aujourd'hui, seul le petit-déjeuner est renseigné.
 - Les identifiants de démonstration sont listés dans le README.
 
 ---

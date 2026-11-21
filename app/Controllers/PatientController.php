@@ -11,6 +11,7 @@ use App\Models\Nutritionniste;
 use App\Models\NutritionnisteChef;
 use App\Models\Patient;
 use App\Models\Programme;
+use App\Models\SuiviRepas;
 use App\Models\Utilisateur;
 
 /**
@@ -53,6 +54,8 @@ final class PatientController extends Controller
             'patients' => $patients,
             // Programme actif de chaque patient de la page, en une seule requête.
             'programmesActifs' => Programme::actifsParPatient(array_map(fn (Patient $p) => $p->getId(), $patients)),
+            // Date du dernier suivi saisi par chaque patient de la page, en une seule requête.
+            'derniersSuivis' => SuiviRepas::derniersParPatient(array_map(fn (Patient $p) => $p->getId(), $patients)),
             'nutritionnistes' => $estChef ? Nutritionniste::trouverActifs() : [],
             'recherche' => $recherche,
             'etat' => $etat,
@@ -89,8 +92,13 @@ final class PatientController extends Controller
             'titre' => $patient->getNomComplet(),
             'patient' => $patient,
             'programmeActif' => $programmeActif,
+            'tauxActif' => $programmeActif?->calculerTauxAdhesion(),
             'brouillons' => $brouillons,
             'historique' => $historique,
+            'tauxHistorique' => array_combine(
+                array_map(fn (Programme $h) => $h->getId(), $historique),
+                array_map(fn (Programme $h) => $h->calculerTauxAdhesion(), $historique)
+            ),
             'referent' => $patient->getNutritionniste(),
             'estChef' => $utilisateur instanceof NutritionnisteChef,
             'nutritionnistes' => $utilisateur instanceof NutritionnisteChef ? Nutritionniste::trouverActifs() : [],

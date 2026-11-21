@@ -73,6 +73,19 @@ final class Format
         return self::nombre($quantite, $decimales) . self::ESPACE . $unite;
     }
 
+    /** Nombre de portions : « 1 portion », « 1,5 portion », « 2 portions ». */
+    public static function portions(float $portions): string
+    {
+        $entier = abs($portions - round($portions)) < 0.001;
+        return self::nombre($portions, $entier ? 0 : 1) . ' portion' . ($portions >= 2 ? 's' : '');
+    }
+
+    /** Taux entre 0 et 1 affiché en pourcentage entier : 0.7 → « 70 % ». */
+    public static function pourcentage(float $taux): string
+    {
+        return self::nombre($taux * 100, 0) . self::ESPACE . '%';
+    }
+
     /**
      * Version HTML de valeur() : une valeur inconnue affiche « — » avec
      * l'info-bulle « Donnée non disponible ». Le résultat est déjà échappé.

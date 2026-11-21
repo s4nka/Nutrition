@@ -18,6 +18,14 @@
  * Seul le passage d'un programme passé à « terminé » est écrit directement en SQL :
  * activer() refuse (à juste titre) un programme dont la date de fin est dépassée.
  *
+ * Suivi de démonstration (phase 6) : pour les jours passés des programmes actifs et terminés,
+ * un suivi réaliste est enregistré (surtout « Réalisé », quelques « Partiellement » et « Non réalisé »,
+ * quelques repas sans suivi, des commentaires en français). Aujourd'hui, seul le petit-déjeuner
+ * peut être renseigné : le reste de la journée sert à la démonstration de l'espace patient.
+ * Le tirage est pseudo-aléatoire mais REPRODUCTIBLE (graine fixe par programme).
+ * Le suivi est enregistré avec SuiviRepas::enregistrer(), qui exige un programme actif (RG12) :
+ * un programme terminé est donc marqué « terminé » seulement après son suivi.
+ *
  * Ré-exécutable : les programmes de démonstration (mêmes patient et titre) sont d'abord supprimés.
  * Les menus sont des exemples plausibles, à faire valider par un professionnel.
  */
@@ -37,6 +45,8 @@ use App\Models\Nutritionniste;
 use App\Models\Patient;
 use App\Models\Programme;
 use App\Models\Recette;
+use App\Models\RepasProgramme;
+use App\Models\SuiviRepas;
 use App\Models\Utilisateur;
 
 // ----------------------------------------------------------------------
@@ -140,7 +150,59 @@ const PROGRAMMES_DEMO = [
 ];
 
 // ----------------------------------------------------------------------
-// 3. Création
+// 3. Suivi de démonstration : commentaires possibles selon le statut
+// ----------------------------------------------------------------------
+const COMMENTAIRES_DEMO = [
+    'realise' => ['Très bon, toute la famille a aimé.', 'Préparé avec moins d\'huile.', 'Parfait, bien rassasié(e).'],
+    'partiel' => ['Portion un peu trop copieuse.', 'J\'ai laissé la moitié du pain.', 'Pas eu le temps de tout finir.'],
+    'non_realise' => ['Remplacé par une salade.', 'Repas pris à l\'extérieur.', 'Pas faim ce soir.'],
+];
+
+/** Heure de saisie plausible selon le type de repas (pour des dates de saisie réalistes). */
+const HEURES_SAISIE = ['petit_dejeuner' => '09:10:00', 'dejeuner' => '14:05:00', 'collation' => '17:30:00', 'diner' => '21:40:00'];
+
+/**
+ * Remplit le suivi des jours passés d'un programme ACTIF (voir l'en-tête du fichier).
+ * @return array<string, int> nombre de suivis par statut, repas laissés sans suivi, commentaires
+ */
+function remplirSuivi(PDO $db, Programme $programme, DateTimeImmutable $aujourdhui): array
+{
+    mt_srand(crc32($programme->getTitre()));   // même tirage à chaque exécution
+    $comptes = ['realise' => 0, 'partiel' => 0, 'non_realise' => 0, 'sans' => 0, 'commentaires' => 0];
+    $datation = $db->prepare('UPDATE suivi_repas SET date_saisie = ? WHERE repas_programme_id = ?');
+    $fin = min($aujourdhui->format('Y-m-d'), $programme->getDateFin());
+    foreach (RepasProgramme::trouverParProgramme($programme->getId(), $programme->getDateDebut(), $fin) as $repas) {
+        $estAujourdhui = $repas->getDateRepas() === $aujourdhui->format('Y-m-d');
+        if ($estAujourdhui && $repas->getTypeRepas() !== 'petit_dejeuner') {
+            continue;   // le reste de la journée est laissé au patient (démonstration)
+        }
+        $tirage = mt_rand(1, 100);
+        $statut = match (true) {
+            $tirage <= 74 => SuiviRepas::STATUT_REALISE,
+            $tirage <= 86 => SuiviRepas::STATUT_PARTIEL,
+            $tirage <= 94 => SuiviRepas::STATUT_NON_REALISE,
+            default => null,   // le patient a oublié de renseigner ce repas
+        };
+        if ($statut === null) {
+            $comptes['sans']++;
+            continue;
+        }
+        $suivi = SuiviRepas::pour($repas, $statut);
+        // Un commentaire pour environ 1 repas partiel ou non réalisé sur 2, et 1 réalisé sur 15.
+        if (mt_rand(1, 100) <= ($statut === SuiviRepas::STATUT_REALISE ? 7 : 50)) {
+            $choix = COMMENTAIRES_DEMO[$statut];
+            $suivi->setCommentaire($choix[mt_rand(0, count($choix) - 1)]);
+            $comptes['commentaires']++;
+        }
+        $suivi->enregistrer($repas, $programme);
+        $datation->execute([$repas->getDateRepas() . ' ' . HEURES_SAISIE[$repas->getTypeRepas()], $repas->getId()]);
+        $comptes[$statut]++;
+    }
+    return $comptes;
+}
+
+// ----------------------------------------------------------------------
+// 4. Création
 // ----------------------------------------------------------------------
 
 function afficher(string $texte): void
@@ -208,14 +270,25 @@ try {
             }
         }
 
+        $suivi = null;
         if ($d['statut'] === Programme::STATUT_ACTIF) {
             $programme->activer();   // RG09
+            $suivi = remplirSuivi($db, $programme, $aujourdhui);
         } elseif ($d['statut'] === Programme::STATUT_TERMINE) {
-            // Programme mené à son terme dans le passé (voir l'en-tête du fichier).
+            // Programme mené à son terme dans le passé (voir l'en-tête du fichier) : il est
+            // actif le temps d'enregistrer son suivi (RG12), puis passe à « terminé ».
+            $db->prepare('UPDATE programme SET statut = ? WHERE id = ?')->execute([Programme::STATUT_ACTIF, $programme->getId()]);
+            $programme = Programme::trouverParId($programme->getId());
+            $suivi = remplirSuivi($db, $programme, $aujourdhui);
             $db->prepare('UPDATE programme SET statut = ? WHERE id = ?')->execute([Programme::STATUT_TERMINE, $programme->getId()]);
         }
         afficher(sprintf('%-22s « %s » : %s, du %s au %s, %d repas', $patient->getNomComplet(), $d['titre'],
             Programme::STATUTS[$d['statut']], Format::date($debut), Format::date($fin), $nbRepas));
+        if ($suivi !== null) {
+            afficher(sprintf('%22s   suivi : %d réalisés, %d partiels, %d non réalisés, %d sans suivi, %d commentaires — adhésion %s',
+                '', $suivi['realise'], $suivi['partiel'], $suivi['non_realise'], $suivi['sans'], $suivi['commentaires'],
+                Format::pourcentage($programme->calculerTauxAdhesion())));
+        }
     }
     $db->commit();
 } catch (Throwable $e) {

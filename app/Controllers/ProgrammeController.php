@@ -185,6 +185,74 @@ final class ProgrammeController extends Controller
     }
 
     /**
+     * Onglet « Suivi » d'un programme (RG13) : taux d'adhésion global et par semaine
+     * (graphiques Chart.js), calendrier jours × repas coloré par statut, commentaires
+     * du patient et repas non réalisés. Même contrôle d'accès que l'éditeur (RG15).
+     */
+    public function suivi(): void
+    {
+        $programme = $this->trouverProgramme();
+        $aujourdhui = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        $stats = $programme->getStatistiquesSuivi();
+
+        // Taux par semaine : seulement pour les semaines commencées (les autres n'ont pas de barre).
+        $semaines = [];
+        foreach ($programme->getSemaines() as $numero => $semaine) {
+            $statsSemaine = $semaine['debut'] <= $aujourdhui ? $programme->getStatistiquesSuivi($numero) : null;
+            $semaines[] = [
+                'libelle' => 'Semaine ' . $numero,
+                'periode' => $semaine['libelle'],
+                'taux' => ($statsSemaine === null || $statsSemaine['prevus'] === 0) ? null : round($statsSemaine['taux'] * 100, 1),
+                'prevus' => $statsSemaine['prevus'] ?? 0,
+            ];
+        }
+
+        // Calendrier : tous les repas du programme (une requête), rangés par date puis par type.
+        $calendrier = [];
+        foreach (RepasProgramme::trouverParProgramme($programme->getId(), $programme->getDateDebut(), $programme->getDateFin()) as $repas) {
+            $suivi = $repas->getSuivi();
+            if ($suivi !== null) {
+                [$classe, $libelle] = [$suivi->getStatut(), $suivi->getLibelleStatut()];
+            } elseif ($repas->getDateRepas() > $aujourdhui) {
+                [$classe, $libelle] = ['futur', 'À venir'];
+            } else {
+                [$classe, $libelle] = ['sans', 'Pas de suivi (compté non réalisé)'];
+            }
+            $calendrier[$repas->getDateRepas()][$repas->getTypeRepas()][] = [
+                'nom' => $repas->getRecette()->getNom(),
+                'classe' => $classe,
+                'libelle' => $libelle,
+                'commentaire' => $suivi?->getCommentaire(),
+            ];
+        }
+        $jours = [];
+        for ($d = new \DateTimeImmutable($programme->getDateDebut()); $d->format('Y-m-d') <= $programme->getDateFin(); $d = $d->modify('+1 day')) {
+            $jours[] = $d->format('Y-m-d');
+        }
+
+        $this->render('programmes/suivi', [
+            'titre' => 'Suivi — ' . $programme->getTitre(),
+            'programme' => $programme,
+            'patient' => $programme->getPatient(),
+            'stats' => $stats,
+            'semaines' => $semaines,
+            'jours' => $jours,
+            'calendrier' => $calendrier,
+            'aujourdhui' => $aujourdhui,
+            'commentaires' => $programme->getCommentaires(),
+            'nonRealises' => $programme->getRepasNonRealises(),
+            'estChef' => $this->nutritionniste() instanceof NutritionnisteChef,
+            // Données des deux graphiques (lues par assets/js/programme-suivi.js).
+            'graphiques' => [
+                'repartition' => [$stats['realises'], $stats['partiels'], $stats['non_realises'], $stats['sans_suivi']],
+                'semaines' => array_map(fn ($s) => $s['libelle'], $semaines),
+                'taux' => array_map(fn ($s) => $s['taux'], $semaines),
+            ],
+            'scripts' => ['vendor/chartjs/chart.umd.min.js', 'js/programme-suivi.js'],
+        ]);
+    }
+
+    /**
      * Active le programme (POST). RG09 : le programme actif du patient est terminé.
      * Le formulaire renvoie l'identifiant du programme annoncé dans la fenêtre de
      * confirmation (« termine_id ») : si la situation a changé entre-temps, on n'active
@@ -305,11 +373,11 @@ final class ProgrammeController extends Controller
         $repas = $resultat['repas'];
         if ($resultat['fusion']) {
             // RG16 : message demandé par le cahier des charges.
-            $message = 'Portions mises à jour : ' . $this->textePortions($repas->getNbPortions())
+            $message = 'Portions mises à jour : ' . Format::portions($repas->getNbPortions())
                 . ($resultat['plafonne'] ? ' (maximum de ' . Format::nombre(RepasProgramme::PORTIONS_MAX, 0) . ' portions atteint)' : '');
         } else {
             $message = '« ' . $recette->getNom() . ' » ajouté(e) : ' . mb_strtolower(RepasProgramme::TYPES[$type]) . ' du '
-                . Format::dateLongue($date) . ', ' . $this->textePortions($portions) . '.';
+                . Format::dateLongue($date) . ', ' . Format::portions($portions) . '.';
         }
         $this->repondreAvecSemaine($programme, $message, $resultat['plafonne'] ? 'avertissement' : 'succes');
     }
@@ -331,7 +399,7 @@ final class ProgrammeController extends Controller
         } catch (\DomainException $e) {
             $this->erreurJson($e->getMessage());
         }
-        $this->repondreAvecSemaine($programme, '« ' . $repas->getRecette()->getNom() . ' » : ' . $this->textePortions($portions) . '.');
+        $this->repondreAvecSemaine($programme, '« ' . $repas->getRecette()->getNom() . ' » : ' . Format::portions($portions) . '.');
     }
 
     /** Retire un repas de la grille (POST). RG17 : refusé (422) si le repas est déjà suivi. */
@@ -431,7 +499,7 @@ final class ProgrammeController extends Controller
                     'nom' => $repas->getRecette()->getNom(),
                     'url' => url('recettes/voir', ['id' => $repas->getRecette()->getId()]),
                     'portions' => $repas->getNbPortions(),
-                    'portions_texte' => $this->textePortions($repas->getNbPortions()),
+                    'portions_texte' => Format::portions($repas->getNbPortions()),
                     'energie' => Format::valeur($repas->calculerApports()->get('energie'), $unites['energie']),
                     'remarque' => $repas->getRemarque(),
                     // RG17 : repas déjà suivi → verrouillé (icône cadenas, couleur du statut, pas de menu).
@@ -529,13 +597,6 @@ final class ProgrammeController extends Controller
     private function texteVerrouilles(int $nb): string
     {
         return $nb . ' repas déjà suivi' . ($nb > 1 ? 's' : '') . ' conservé' . ($nb > 1 ? 's' : '');
-    }
-
-    /** « 1 portion », « 1,5 portion », « 2 portions ». */
-    private function textePortions(float $portions): string
-    {
-        $entier = abs($portions - round($portions)) < 0.001;
-        return Format::nombre($portions, $entier ? 0 : 1) . ' portion' . ($portions >= 2 ? 's' : '');
     }
 
     /** @return array<string, string> code => unité (kcal, g…) */

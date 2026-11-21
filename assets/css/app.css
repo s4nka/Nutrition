@@ -568,6 +568,11 @@ a:focus-visible,
     font-size: 1.4rem;
 }
 
+.navigation-patient a span {
+    text-align: center;
+    line-height: 1.15;
+}
+
 .navigation-patient a.active {
     color: var(--vert);
     box-shadow: inset 0 3px 0 var(--vert);
@@ -1201,4 +1206,403 @@ a:focus-visible,
     padding: .6rem .75rem;
     border: 1px solid var(--bordure);
     border-radius: 10px;
+}
+
+/* ---------- 12. Suivi des repas (phase 6) ---------- */
+
+/* Couleurs des statuts de suivi (patient et nutritionniste) */
+:root {
+    --suivi-realise: #2E7D5B;
+    --suivi-partiel: #E8A33D;
+    --suivi-non-realise: #C0392B;
+    --suivi-sans: #C9D3CD;
+}
+
+/* --- Espace patient --- */
+.lien-retour {
+    display: inline-block;
+    margin-bottom: .5rem;
+    padding: .25rem 0;
+    text-decoration: none;
+    font-weight: 500;
+}
+
+.carte-type-repas,
+.carte-jour-patient,
+.carte-journee {
+    padding: 1rem;
+}
+
+.titre-type-repas {
+    color: var(--vert-fonce);
+    margin-bottom: .75rem;
+}
+
+.titre-type-repas-petit {
+    font-size: .78rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    color: var(--texte-doux);
+    margin: .75rem 0 .35rem;
+}
+
+.repas-patient + .repas-patient {
+    margin-top: .9rem;
+    padding-top: .9rem;
+    border-top: 1px dashed var(--bordure);
+}
+
+.repas-patient-entete {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-bottom: .25rem;
+}
+
+.repas-patient-nom {
+    font-weight: 600;
+    font-size: 1.05rem;
+    color: var(--texte);
+    text-decoration: none;
+}
+
+a.repas-patient-nom:hover,
+a.repas-patient-nom:focus {
+    color: var(--vert);
+    text-decoration: underline;
+}
+
+.repas-patient-remarque {
+    font-size: .85rem;
+    color: var(--ambre-fonce);
+}
+
+.repas-patient-commentaire {
+    font-size: .85rem;
+    font-style: italic;
+    color: var(--texte-doux);
+}
+
+.badge-suivi {
+    flex-shrink: 0;
+    background: var(--fond);
+    color: var(--texte-doux);
+    border: 1px solid var(--bordure);
+    font-weight: 600;
+}
+
+.badge-suivi-realise { background: var(--suivi-realise); border-color: var(--suivi-realise); color: #fff; }
+.badge-suivi-partiel { background: var(--suivi-partiel); border-color: var(--suivi-partiel); color: #1F2A24; }
+.badge-suivi-non_realise { background: var(--suivi-non-realise); border-color: var(--suivi-non-realise); color: #fff; }
+
+/* Trois grands boutons, faciles à toucher sur un téléphone */
+.boutons-suivi,
+.choix-statut {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .5rem;
+    margin-top: .5rem;
+}
+
+.btn-suivi {
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .1rem;
+    font-size: .85rem;
+    font-weight: 600;
+    line-height: 1.15;
+    border: 2px solid var(--bordure);
+    background: #fff;
+    color: var(--texte);
+    border-radius: 12px;
+}
+
+.btn-suivi .bi {
+    font-size: 1.2rem;
+}
+
+.btn-suivi-realise .bi { color: var(--suivi-realise); }
+.btn-suivi-partiel .bi { color: var(--ambre-fonce); }
+.btn-suivi-non_realise .bi { color: var(--suivi-non-realise); }
+
+.btn-suivi:hover {
+    border-color: var(--vert-moyen);
+    background: var(--vert-clair);
+}
+
+.btn-suivi-realise.active,
+.btn-check:checked + .btn-suivi-realise {
+    background: var(--suivi-realise);
+    border-color: var(--suivi-realise);
+    color: #fff;
+}
+
+.btn-suivi-partiel.active,
+.btn-check:checked + .btn-suivi-partiel {
+    background: var(--suivi-partiel);
+    border-color: var(--suivi-partiel);
+    color: #1F2A24;
+}
+
+.btn-suivi-non_realise.active,
+.btn-check:checked + .btn-suivi-non_realise {
+    background: var(--suivi-non-realise);
+    border-color: var(--suivi-non-realise);
+    color: #fff;
+}
+
+.btn-suivi.active .bi,
+.btn-check:checked + .btn-suivi .bi {
+    color: inherit;
+}
+
+.compteur-suivi {
+    font-size: .9rem;
+    color: var(--texte-doux);
+}
+
+.progress-suivi {
+    height: .6rem;
+}
+
+.progress-suivi .progress-bar {
+    background: var(--vert);
+}
+
+.objectifs-patient {
+    display: grid;
+    gap: .6rem;
+}
+
+.progress-objectif {
+    height: .45rem;
+    margin-top: .2rem;
+}
+
+.liste-jour-suivant {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    font-size: .9rem;
+}
+
+.liste-jour-suivant li + li {
+    margin-top: .2rem;
+}
+
+.navigation-semaines-patient {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+
+.navigation-semaines-patient .btn {
+    min-width: 48px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.semaine-courante {
+    flex: 1;
+    text-align: center;
+    font-weight: 600;
+}
+
+.jour-patient-aujourdhui {
+    border: 2px solid var(--ambre);
+}
+
+.liste-ingredients-patient {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.liste-ingredients-patient li {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .5rem 0;
+    border-bottom: 1px solid var(--bordure);
+}
+
+.liste-ingredients-patient li:last-child {
+    border-bottom: 0;
+}
+
+.liste-ingredients-patient strong {
+    white-space: nowrap;
+}
+
+.apports-patient {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .5rem;
+    margin-bottom: .5rem;
+}
+
+.apports-patient div {
+    background: var(--vert-clair);
+    border-radius: 10px;
+    padding: .5rem .75rem;
+}
+
+.apports-patient-secondaires div {
+    background: var(--fond);
+}
+
+.apports-patient dt {
+    font-size: .8rem;
+    font-weight: 500;
+    color: var(--texte-doux);
+}
+
+.apports-patient dd {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 700;
+}
+
+.etapes-patient li + li {
+    margin-top: .4rem;
+}
+
+a.carte-historique {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem;
+    color: var(--texte);
+    text-decoration: none;
+}
+
+a.carte-historique:hover,
+a.carte-historique:focus {
+    border-color: var(--vert-moyen);
+}
+
+.taux-historique {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: var(--vert);
+}
+
+.zone-toasts-patient {
+    bottom: 76px;   /* au-dessus de la navigation du bas */
+    z-index: 1090;
+}
+
+/* --- Côté nutritionniste : page « Suivi » d'un programme --- */
+.taux-adhesion {
+    font-size: 3rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--vert);
+}
+
+.zone-graphique {
+    position: relative;
+    height: 240px;
+}
+
+.zone-graphique-anneau {
+    height: 180px;
+    min-width: 160px;
+}
+
+.legende-suivi {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    font-size: .9rem;
+}
+
+.legende-suivi li {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .2rem 0;
+}
+
+.puce-suivi {
+    display: inline-block;
+    width: .75rem;
+    height: .75rem;
+    border-radius: 50%;
+    margin-right: .35rem;
+    vertical-align: -.05rem;
+}
+
+.puce-suivi-realise { background: var(--suivi-realise); }
+.puce-suivi-partiel { background: var(--suivi-partiel); }
+.puce-suivi-non_realise { background: var(--suivi-non-realise); }
+.puce-suivi-sans { background: var(--suivi-sans); }
+.puce-suivi-futur { background: #fff; border: 1px solid var(--suivi-sans); }
+
+.calendrier-suivi {
+    font-size: .85rem;
+}
+
+.calendrier-suivi th[scope="row"] {
+    white-space: nowrap;
+    font-weight: 500;
+}
+
+.calendrier-suivi td {
+    min-width: 8rem;
+}
+
+.calendrier-suivi .ligne-future th,
+.calendrier-suivi .ligne-future td {
+    color: var(--texte-doux);
+    background: var(--fond);
+}
+
+.pastille-suivi {
+    position: relative;   /* garde son texte « visually-hidden » dans le tableau défilant */
+    display: inline-block;
+    max-width: 100%;
+    margin: 0 .25rem .25rem 0;
+    padding: .1rem .5rem;
+    border-radius: 999px;
+    font-size: .78rem;
+    border: 1px solid transparent;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: middle;
+}
+
+.pastille-suivi-realise { background: var(--suivi-realise); color: #fff; }
+.pastille-suivi-partiel { background: var(--suivi-partiel); color: #1F2A24; }
+.pastille-suivi-non_realise { background: var(--suivi-non-realise); color: #fff; }
+.pastille-suivi-sans { background: var(--suivi-sans); color: #1F2A24; }
+.pastille-suivi-futur { background: #fff; border-color: var(--suivi-sans); color: var(--texte-doux); }
+
+.liste-suivi {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.liste-suivi li {
+    padding: .6rem 0;
+    border-bottom: 1px solid var(--bordure);
+}
+
+.liste-suivi li:last-child {
+    border-bottom: 0;
+}
+
+.liste-suivi .pastille-suivi {
+    flex-shrink: 0;   /* le statut reste lisible en entier */
+    align-self: flex-start;
 }

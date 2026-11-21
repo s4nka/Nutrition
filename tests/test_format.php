@@ -59,4 +59,13 @@ verifierException('date de naissance invalide refusée', InvalidArgumentExceptio
 section('Majuscule');
 verifierEgal('première lettre accentuée', 'Été', Format::majuscule('été'));
 
+section('Portions et pourcentages (phase 6)');
+verifierEgal('1 → « 1 portion »', '1 portion', Format::portions(1.0));
+verifierEgal('0,5 → « 0,5 portion »', '0,5 portion', Format::portions(0.5));
+verifierEgal('1,5 → « 1,5 portion » (singulier sous 2)', '1,5 portion', Format::portions(1.5));
+verifierEgal('2 → « 2 portions »', '2 portions', Format::portions(2.0));
+verifierEgal('0,7 → « 70 % » (espace insécable)', '70' . "\u{00A0}" . '%', Format::pourcentage(0.7));
+verifierEgal('5,5 ÷ 7 → « 79 % » (arrondi à l\'affichage)', '79' . "\u{00A0}" . '%', Format::pourcentage(5.5 / 7));
+verifierEgal('0 → « 0 % »', '0' . "\u{00A0}" . '%', Format::pourcentage(0.0));
+
 resume();
