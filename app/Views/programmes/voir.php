@@ -133,6 +133,7 @@ if ($concurrent !== null) {
     <span><span class="puce-niveau puce-vert" aria-hidden="true"></span> écart à l'objectif ≤ 10 %</span>
     <span><span class="puce-niveau puce-orange" aria-hidden="true"></span> ≤ 20 %</span>
     <span><span class="puce-niveau puce-rouge" aria-hidden="true"></span> &gt; 20 %</span>
+    <span><i class="bi bi-lock-fill" aria-hidden="true"></i> repas déjà suivi par le patient : verrouillé</span>
 </p>
 
 <div id="grilleProgramme" class="grille-programme" aria-live="polite"
@@ -263,7 +264,7 @@ if ($concurrent !== null) {
                                 <label class="form-check-label" for="copieJourMode-<?= e($mode) ?>"><?= e($libelle) ?></label>
                             </div>
                         <?php endforeach; ?>
-                        <p class="small text-body-secondary mt-1 mb-0">En mode « ajouter », une recette déjà présente dans la case cible n'est pas copiée.</p>
+                        <p class="small text-body-secondary mt-1 mb-0">En mode « ajouter », une recette déjà présente dans la case cible n'est pas copiée. En mode « remplacer », les repas déjà suivis par le patient sont conservés.</p>
                     </fieldset>
                     <fieldset>
                         <legend class="form-label fs-6">Dates cibles <span class="obligatoire" aria-hidden="true">*</span></legend>
@@ -314,7 +315,7 @@ if ($concurrent !== null) {
                             </div>
                         <?php endforeach; ?>
                     </fieldset>
-                    <p class="small text-body-secondary mt-2 mb-0">Chaque jour est copié sur le jour correspondant (1er jour → 1er jour…). Les jours situés après la fin du programme sont ignorés.</p>
+                    <p class="small text-body-secondary mt-2 mb-0">Chaque jour est copié sur le jour correspondant (1er jour → 1er jour…). Les jours situés après la fin du programme sont ignorés. Les repas déjà suivis par le patient ne sont jamais remplacés.</p>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>

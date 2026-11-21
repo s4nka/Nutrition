@@ -14,7 +14,10 @@ use App\Core\Model;
  *
  * Règles : RG08 (date comprise dans le programme, contrôlée par Programme),
  * RG14 (portions entre 0,5 et 5, par pas de 0,5), RG16 (une recette au plus
- * une fois par case, garantie par Programme::ajouterRepas() et par une clé unique).
+ * une fois par case, garantie par Programme::ajouterRepas() et par une clé unique),
+ * RG17 (un repas qui a déjà un suivi est verrouillé : ni retiré, ni modifié).
+ *
+ * Le suivi éventuel (SuiviRepas) est chargé avec le repas, dans la même requête (LEFT JOIN).
  */
 class RepasProgramme extends Model
 {
@@ -40,6 +43,17 @@ class RepasProgramme extends Model
     private Recette $recette;
     private float $nbPortions;
     private ?string $remarque;
+    /** Suivi indiqué par le patient (null = pas encore de suivi). */
+    private ?SuiviRepas $suivi = null;
+
+    /** Début commun des requêtes de lecture : le repas et son suivi éventuel. */
+    private const SQL_SELECTION = 'SELECT rp.id, rp.programme_id, rp.date_repas, rp.type_repas, rp.recette_id, rp.nb_portions, rp.remarque, '
+        . SuiviRepas::SQL_COLONNES . '
+        FROM repas_programme rp
+        LEFT JOIN suivi_repas s ON s.repas_programme_id = rp.id';
+
+    /** Tri des types de repas dans l'ordre de la journée (ordre de TYPES). */
+    public const SQL_ORDRE_TYPES = "FIELD(rp.type_repas, 'petit_dejeuner', 'dejeuner', 'collation', 'diner')";
 
     /**
      * @param string $dateRepas date au format AAAA-MM-JJ
@@ -62,13 +76,10 @@ class RepasProgramme extends Model
     // Recherche
     // ------------------------------------------------------------------
 
-    /** Un repas planifié, avec sa recette et ses ingrédients. */
+    /** Un repas planifié, avec sa recette, ses ingrédients et son suivi. */
     public static function trouverParId(int $id): ?RepasProgramme
     {
-        $ligne = self::lireUne(
-            'SELECT id, programme_id, date_repas, type_repas, recette_id, nb_portions, remarque FROM repas_programme WHERE id = ?',
-            [$id]
-        );
+        $ligne = self::lireUne(self::SQL_SELECTION . ' WHERE rp.id = ?', [$id]);
         if ($ligne === null) {
             return null;
         }
@@ -85,21 +96,37 @@ class RepasProgramme extends Model
      */
     public static function trouverParProgramme(int $programmeId, string $debut, string $fin): array
     {
-        $lignes = self::lireTout(
-            "SELECT id, programme_id, date_repas, type_repas, recette_id, nb_portions, remarque
-             FROM repas_programme
-             WHERE programme_id = ? AND date_repas BETWEEN ? AND ?
-             ORDER BY date_repas, FIELD(type_repas, 'petit_dejeuner', 'dejeuner', 'collation', 'diner'), id",
+        return self::listeDepuisRequete(
+            self::SQL_SELECTION . " WHERE rp.programme_id = ? AND rp.date_repas BETWEEN ? AND ?
+             ORDER BY rp.date_repas, " . self::SQL_ORDRE_TYPES . ', rp.id',
             [$programmeId, $debut, $fin]
         );
+    }
+
+    /**
+     * Exécute une requête qui commence par SQL_SELECTION (éventuellement avec d'autres
+     * conditions) et construit les repas, avec toutes leurs recettes chargées d'un coup.
+     * Utilisée aussi par Programme (repas non réalisés, commentaires).
+     *
+     * @return RepasProgramme[]
+     */
+    public static function listeDepuisRequete(string $sql, array $parametres): array
+    {
+        $lignes = self::lireTout($sql, $parametres);
         $recettes = Recette::trouverParIds(array_column($lignes, 'recette_id'));
         return array_map(fn (array $l) => self::depuisLigne($l, $recettes), $lignes);
+    }
+
+    /** Début de requête de lecture des repas avec leur suivi (pour Programme). */
+    public static function sqlSelection(): string
+    {
+        return self::SQL_SELECTION;
     }
 
     /** @param array<int, Recette> $recettes */
     private static function depuisLigne(array $l, array $recettes): RepasProgramme
     {
-        return new RepasProgramme(
+        $repas = new RepasProgramme(
             (int) $l['programme_id'],
             $l['date_repas'],
             $l['type_repas'],
@@ -108,6 +135,8 @@ class RepasProgramme extends Model
             $l['remarque'],
             (int) $l['id']
         );
+        $repas->suivi = SuiviRepas::depuisJointure($l);
+        return $repas;
     }
 
     // ------------------------------------------------------------------
@@ -159,11 +188,37 @@ class RepasProgramme extends Model
     }
 
     /**
+     * RG17 : un repas que le patient a déjà suivi (Réalisé, Partiellement, Non réalisé)
+     * est verrouillé. Le retirer ou changer ses portions effacerait ou fausserait
+     * ce suivi (et le taux d'adhésion, RG13) : on l'interdit.
+     */
+    public function estVerrouille(): bool
+    {
+        return $this->suivi !== null;
+    }
+
+    /** @throws \DomainException RG17 : le repas a déjà un suivi */
+    public function verifierNonVerrouille(): void
+    {
+        if ($this->estVerrouille()) {
+            throw new \DomainException(self::messageVerrouille($this->recette->getNom()));
+        }
+    }
+
+    /** Message affiché quand on tente de modifier un repas verrouillé (RG17). */
+    public static function messageVerrouille(string $nomRecette): string
+    {
+        return '« ' . $nomRecette . ' » a déjà été suivi par le patient : ce repas est verrouillé '
+            . 'et ne peut plus être retiré ni modifié.';
+    }
+
+    /**
      * Change le nombre de portions (RG14).
-     * @throws \DomainException si la valeur n'est pas entre 0,5 et 5 par pas de 0,5
+     * @throws \DomainException si la valeur n'est pas entre 0,5 et 5 par pas de 0,5, ou si le repas est verrouillé (RG17)
      */
     public function modifierPortions(float $nbPortions): void
     {
+        $this->verifierNonVerrouille();
         if (!self::portionsValides($nbPortions)) {
             throw new \DomainException(self::messagePortions());
         }
@@ -171,9 +226,13 @@ class RepasProgramme extends Model
         $this->nbPortions = $nbPortions;
     }
 
-    /** Remarque pour le patient (« sans sel ajouté »…) ; vide = aucune remarque. */
+    /**
+     * Remarque pour le patient (« sans sel ajouté »…) ; vide = aucune remarque.
+     * @throws \DomainException si la remarque est trop longue ou si le repas est verrouillé (RG17)
+     */
     public function modifierRemarque(?string $remarque): void
     {
+        $this->verifierNonVerrouille();
         $remarque = trim((string) $remarque);
         if (mb_strlen($remarque) > self::REMARQUE_LONGUEUR_MAX) {
             throw new \DomainException('La remarque ne doit pas dépasser ' . self::REMARQUE_LONGUEUR_MAX . ' caractères.');
@@ -182,9 +241,13 @@ class RepasProgramme extends Model
         self::executer('UPDATE repas_programme SET remarque = ? WHERE id = ?', [$this->remarque, $this->id]);
     }
 
-    /** Retire le repas de la grille. */
+    /**
+     * Retire le repas de la grille.
+     * @throws \DomainException RG17 : un repas déjà suivi ne peut pas être retiré
+     */
     public function retirer(): void
     {
+        $this->verifierNonVerrouille();
         self::executer('DELETE FROM repas_programme WHERE id = ?', [$this->id]);
     }
 
@@ -235,5 +298,11 @@ class RepasProgramme extends Model
     public function getRemarque(): ?string
     {
         return $this->remarque;
+    }
+
+    /** Suivi indiqué par le patient, ou null s'il n'y en a pas encore. */
+    public function getSuivi(): ?SuiviRepas
+    {
+        return $this->suivi;
     }
 }

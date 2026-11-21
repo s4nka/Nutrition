@@ -101,6 +101,8 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
   - copier une semaine vers la semaine suivante ;
   - vider un jour.
   - En mode « ajouter », une recette déjà présente dans la case cible n'est pas copiée : elle est ignorée et comptée dans le bilan de la copie (RG16).
+  - Un repas que le patient a déjà suivi est **verrouillé** (RG17) : « Vider ce jour » et la copie en mode « remplacer » le conservent, et le bilan l'indique (« 2 repas déjà suivis conservés »).
+- Dans l'éditeur, un repas verrouillé s'affiche avec un cadenas et la couleur de son statut de suivi, sans menu d'actions (décision de la phase 5, avant la phase 6).
 - Le passage d'un programme de `brouillon` à `actif` le rend visible au patient.
 
 ### 3.7 Espace patient
@@ -138,6 +140,7 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 | RG14 | Le nombre de portions d'un repas planifié est compris entre 0,5 et 5, par pas de 0,5. |
 | RG15 | L'accès aux données d'un patient (dossier, programme actif, programmes passés, suivi) est décidé par son nutritionniste **actuel** (`patient.nutritionniste_id`), jamais par l'auteur d'un programme (`programme.nutritionniste_id`). Ce dernier est conservé pour la traçabilité et affiché « Élaboré par … » sur les pages du programme. Après une réaffectation, l'ancien nutritionniste perd tout accès à ce patient (403). Le chef garde l'accès à tout. |
 | RG16 | Une recette apparaît au plus une fois par case (même programme, même date, même type de repas). Ajouter une recette déjà présente dans la case augmente ses portions (somme, plafonnée à 5 selon RG14) et l'interface affiche « Portions mises à jour : N portions ». Lors d'une copie de jour ou de semaine en mode « ajouter », une recette déjà présente dans la case cible est ignorée et comptée dans le bilan de la copie. |
+| RG17 | Un repas planifié qui a déjà un suivi (`suivi_repas`) est **verrouillé** : il ne peut plus être retiré, ses portions et sa remarque ne peuvent plus changer (y compris par l'ajout de la même recette dans sa case, RG16), et il n'est ni effacé par « Vider ce jour » ni remplacé par une copie en mode « remplacer ». Les repas verrouillés sont ignorés et comptés dans le bilan (« 2 repas déjà suivis conservés »). Les points d'accès JSON de l'éditeur répondent 422 avec un message en français s'ils sont appelés sur un repas verrouillé. |
 
 ---
 

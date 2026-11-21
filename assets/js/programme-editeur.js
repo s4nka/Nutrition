@@ -9,6 +9,10 @@
  *    ou d'une semaine, vider un jour. Chaque appel envoie le jeton CSRF dans l'en-tête
  *    X-CSRF-Token ; le serveur répond avec un message (toast) et la semaine mise à jour.
  *
+ * RG17 : un repas déjà suivi par le patient est « verrouillé » : il s'affiche avec un
+ * cadenas et la couleur de son statut, sans menu (ni portions, ni remarque, ni retrait).
+ * Le serveur le refuse de toute façon (erreur 422) : ce n'est qu'une aide visuelle.
+ *
  * AUCUN calcul nutritionnel ici : les totaux, les pourcentages et les couleurs sont
  * calculés par le serveur (Programme, ApportsNutritionnels) ; ce fichier ne fait qu'afficher.
  * Les textes venant de la base (noms de recettes, remarques) sont insérés avec
@@ -188,7 +192,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     /** Une recette dans une case : nom (lien vers la fiche), portions, énergie, remarque, menu. */
     function dessinerRepas(r, jour, type) {
-        const li = element('li', 'repas');
+        const li = element('li', 'repas' + (r.verrouille ? ' repas-verrouille repas-suivi-' + r.suivi : ''));
         const texte = element('div', 'repas-texte');
         const lien = element('a', 'repas-nom', r.nom);
         lien.href = r.url;
@@ -203,7 +207,15 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         li.appendChild(texte);
 
-        if (semaine.modifiable) {
+        if (r.verrouille) {
+            // RG17 : repas déjà suivi → cadenas et statut, aucune action possible.
+            const verrou = element('span', 'repas-verrou');
+            verrou.title = 'Suivi par le patient : ' + r.suivi_libelle + ' — repas verrouillé';
+            verrou.appendChild(icone('lock-fill'));
+            verrou.appendChild(element('span', 'visually-hidden', 'Suivi par le patient : ' + r.suivi_libelle + ', repas verrouillé'));
+            li.appendChild(verrou);
+            texte.appendChild(element('span', 'repas-statut', r.suivi_libelle));
+        } else if (semaine.modifiable) {
             const menu = element('div', 'dropdown');
             const bouton = element('button', 'btn btn-menu-repas');
             bouton.type = 'button';
@@ -248,7 +260,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const vider = entreeMenu('eraser', 'Vider ce jour', function () { viderJour(jour); }, true);
         if (jour.nb_repas === 0) {
             copier.querySelector('button').disabled = true;
-            vider.querySelector('button').disabled = true;
+        }
+        if (jour.nb_repas_modifiables === 0) {
+            vider.querySelector('button').disabled = true;   // RG17 : il ne reste que des repas suivis
         }
         liste.appendChild(copier);
         liste.appendChild(vider);
@@ -481,7 +495,9 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function viderJour(jour) {
-        confirmer('Vider le ' + jour.libelle + ' ? Ses ' + jour.nb_repas + ' repas seront retirés.', 'Vider ce jour', function () {
+        const conserves = jour.nb_repas - jour.nb_repas_modifiables;
+        confirmer('Vider le ' + jour.libelle + ' ? ' + jour.nb_repas_modifiables + ' repas seront retirés.'
+            + (conserves > 0 ? ' Les ' + conserves + ' repas déjà suivis par le patient seront conservés.' : ''), 'Vider ce jour', function () {
             modifier(urls.urlViderJour, { date: jour.date });
         });
     }

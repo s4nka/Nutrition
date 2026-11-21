@@ -229,20 +229,20 @@ try {
     $p->ajouterRepas(jour(3), 'diner', $plat, 1.0);
     $bilan = $p->copierJour(jour(1), [jour(3)], Programme::MODE_AJOUTER);
     verifierEgal('ajouter : 1 copié (plat du déjeuner), 1 doublon ignoré (collation, RG16)',
-        ['copies' => 1, 'doublons' => 1, 'hors_dates' => 0, 'retires' => 0], $bilan);
+        ['copies' => 1, 'doublons' => 1, 'hors_dates' => 0, 'retires' => 0, 'verrouilles' => 0], $bilan);
     verifierEgal('… le jour 3 a maintenant 3 repas', 3, compterRepas($db, $p->getId(), 'date_repas = ?', [jour(3)]));
     $collationJour3 = array_values(array_filter($p->getRepasDuJour(jour(3)), fn ($r) => $r->getTypeRepas() === 'collation'))[0];
     verifierEgal('… la collation existante garde ses portions (1, non écrasée)', 1.0, $collationJour3->getNbPortions());
 
     $p->ajouterRepas(jour(4), 'petit_dejeuner', $collation, 1.0);
     $bilan = $p->copierJour(jour(1), [jour(4), jour(5)], Programme::MODE_REMPLACER);
-    verifierEgal('remplacer vers 2 dates : 4 copiés, 1 retiré', ['copies' => 4, 'doublons' => 0, 'hors_dates' => 0, 'retires' => 1], $bilan);
+    verifierEgal('remplacer vers 2 dates : 4 copiés, 1 retiré', ['copies' => 4, 'doublons' => 0, 'hors_dates' => 0, 'retires' => 1, 'verrouilles' => 0], $bilan);
     verifierEgal('… le jour 4 est une copie exacte du jour 1 (2 repas)', 2, compterRepas($db, $p->getId(), 'date_repas = ?', [jour(4)]));
     verifierEgal('… le petit-déjeuner du jour 4 a disparu', 0, compterRepas($db, $p->getId(), 'date_repas = ? AND type_repas = ?', [jour(4), 'petit_dejeuner']));
     verifierValeur('… et ses apports sont ceux du jour 1 (650 kcal)', 650.0, $p->calculerApportsJour(jour(4))->get('energie'));
 
     $bilan = $p->copierJour(jour(1), [jour(12), jour(1)], Programme::MODE_AJOUTER);
-    verifierEgal('cible hors des dates : ignorée et comptée (2 repas) ; cible = source : ignorée', ['copies' => 0, 'doublons' => 0, 'hors_dates' => 2, 'retires' => 0], $bilan);
+    verifierEgal('cible hors des dates : ignorée et comptée (2 repas) ; cible = source : ignorée', ['copies' => 0, 'doublons' => 0, 'hors_dates' => 2, 'retires' => 0, 'verrouilles' => 0], $bilan);
     verifierEgal('… aucun repas créé hors des dates du programme', 0, compterRepas($db, $p->getId(), 'date_repas NOT BETWEEN ? AND ?', [jour(0), jour(9)]));
     verifierException('mode inconnu → refusé', DomainException::class, fn () => $p->copierJour(jour(1), [jour(2)], 'fusionner'));
 
@@ -258,20 +258,75 @@ try {
     //   jour 0 → jour 7 : 1 repas copié ; jour 1 → jour 8 : 2 copiés ; jour 2 → jour 9 : rien
     //   jours 3, 4 (5 repas) → jours 10, 11 : hors des dates, ignorés et comptés ; jours 5, 6 : vides.
     $bilan = $p->copierSemaine(1, 2, Programme::MODE_AJOUTER);
-    verifierEgal('bilan : 3 copiés, 5 hors des dates', ['copies' => 3, 'doublons' => 0, 'hors_dates' => 5, 'retires' => 0], $bilan);
+    verifierEgal('bilan : 3 copiés, 5 hors des dates', ['copies' => 3, 'doublons' => 0, 'hors_dates' => 5, 'retires' => 0, 'verrouilles' => 0], $bilan);
     verifierEgal('… 3 repas de plus au total', $avant + 3, compterRepas($db, $p->getId()));
     verifierEgal('… aucun repas après la date de fin (RG08)', 0, compterRepas($db, $p->getId(), 'date_repas > ?', [jour(9)]));
     $bilan = $p->copierSemaine(1, 2, Programme::MODE_AJOUTER);
-    verifierEgal('même copie une 2e fois : 3 doublons ignorés (RG16)', ['copies' => 0, 'doublons' => 3, 'hors_dates' => 5, 'retires' => 0], $bilan);
+    verifierEgal('même copie une 2e fois : 3 doublons ignorés (RG16)', ['copies' => 0, 'doublons' => 3, 'hors_dates' => 5, 'retires' => 0, 'verrouilles' => 0], $bilan);
     $bilan = $p->copierSemaine(1, 2, Programme::MODE_REMPLACER);
-    verifierEgal('mode remplacer : 3 retirés puis 3 copiés', ['copies' => 3, 'doublons' => 0, 'hors_dates' => 5, 'retires' => 3], $bilan);
+    verifierEgal('mode remplacer : 3 retirés puis 3 copiés', ['copies' => 3, 'doublons' => 0, 'hors_dates' => 5, 'retires' => 3, 'verrouilles' => 0], $bilan);
     verifierException('copier une semaine sur elle-même → refusé', DomainException::class, fn () => $p->copierSemaine(1, 1, Programme::MODE_AJOUTER));
     verifierException('semaine inexistante → refusé', DomainException::class, fn () => $p->copierSemaine(1, 3, Programme::MODE_AJOUTER));
 
     section('Vider un jour');
-    verifierEgal('viderJour(jour 3) retire 3 repas', 3, $p->viderJour(jour(3)));
+    verifierEgal('viderJour(jour 3) retire 3 repas', ['retires' => 3, 'verrouilles' => 0], $p->viderJour(jour(3)));
     verifierEgal('… le jour est vide', 0, compterRepas($db, $p->getId(), 'date_repas = ?', [jour(3)]));
     verifierException('vider une date hors du programme → refusé', DomainException::class, fn () => $p->viderJour(jour(20)));
+
+    // ==================================================================
+    section('RG17 : un repas déjà suivi par le patient est verrouillé');
+    // ==================================================================
+    // Jour 2 (vide jusqu'ici) : plat au déjeuner et collation en collation (suivis), collation au dîner (libre).
+    $p->ajouterRepas(jour(2), 'dejeuner', $plat, 1.0);
+    $p->ajouterRepas(jour(2), 'collation', $collation, 1.0);
+    $p->ajouterRepas(jour(2), 'diner', $collation, 1.0);
+    $parType = [];
+    foreach ($p->getRepasDuJour(jour(2)) as $r) {
+        $parType[$r->getTypeRepas()] = $r->getId();
+    }
+    // Suivis écrits directement en base : ce test ne porte que sur l'éditeur du nutritionniste.
+    $ajoutSuivi = $db->prepare('INSERT INTO suivi_repas (repas_programme_id, statut, commentaire) VALUES (?, ?, ?)');
+    $ajoutSuivi->execute([$parType['dejeuner'], 'realise', null]);
+    $ajoutSuivi->execute([$parType['collation'], 'partiel', 'Portion trop grande']);
+    $compterSuivis = function () use ($db, $parType): int {
+        $q = $db->prepare('SELECT COUNT(*) FROM suivi_repas WHERE repas_programme_id IN (?, ?)');
+        $q->execute([$parType['dejeuner'], $parType['collation']]);
+        return (int) $q->fetchColumn();
+    };
+
+    $suivi = RepasProgramme::trouverParId($parType['dejeuner']);
+    verifier('un repas avec un suivi est verrouillé', $suivi->estVerrouille());
+    verifierEgal('… son suivi est chargé avec lui (Réalisé)', 'Réalisé', $suivi->getSuivi()?->getLibelleStatut());
+    verifier('un repas sans suivi n\'est pas verrouillé', !RepasProgramme::trouverParId($parType['diner'])->estVerrouille());
+    $suiviParLaSemaine = array_values(array_filter($p->getRepasSemaine(1), fn ($r) => $r->getId() === $parType['collation']))[0];
+    verifierEgal('… le suivi est aussi chargé pour toute une semaine (Partiellement)', 'partiel', $suiviParLaSemaine->getSuivi()?->getStatut());
+
+    verifierException('changer les portions d\'un repas suivi → refusé', DomainException::class, fn () => $suivi->modifierPortions(2.0));
+    verifierException('changer sa remarque → refusé', DomainException::class, fn () => $suivi->modifierRemarque('Sans sel'));
+    verifierException('le retirer → refusé', DomainException::class, fn () => $suivi->retirer());
+    verifierException('ajouter la même recette dans sa case (RG16 : portions augmentées) → refusé', DomainException::class,
+        fn () => $p->ajouterRepas(jour(2), 'dejeuner', $plat, 1.0));
+    $relu = RepasProgramme::trouverParId($parType['dejeuner']);
+    verifier('… le repas est toujours là, avec 1 portion et sans remarque', $relu !== null && $relu->getNbPortions() === 1.0 && $relu->getRemarque() === null);
+
+    verifierEgal('vider le jour : 1 repas retiré, 2 repas suivis conservés', ['retires' => 1, 'verrouilles' => 2], $p->viderJour(jour(2)));
+    verifierEgal('… il reste les 2 repas suivis', 2, compterRepas($db, $p->getId(), 'date_repas = ?', [jour(2)]));
+    verifierEgal('… et leurs 2 suivis', 2, $compterSuivis());
+
+    // Copie « remplacer » du jour 1 (plat au déjeuner, collation en collation) vers le jour 2 :
+    // les 2 repas suivis restent ; le dîner libre ajouté est remplacé ; les 2 recettes du jour 1
+    // sont déjà dans les cases suivies → ignorées (RG16).
+    $p->ajouterRepas(jour(2), 'diner', $plat, 1.0);
+    $bilan = $p->copierJour(jour(1), [jour(2)], Programme::MODE_REMPLACER);
+    verifierEgal('copie « remplacer » vers un jour suivi : 1 retiré, 2 suivis conservés, 2 doublons',
+        ['copies' => 0, 'doublons' => 2, 'hors_dates' => 0, 'retires' => 1, 'verrouilles' => 2], $bilan);
+    verifierEgal('… les 2 suivis sont intacts', 2, $compterSuivis());
+    verifierEgal('… les repas suivis gardent leurs portions (1 et 1)', [1.0, 1.0],
+        array_map(fn ($r) => $r->getNbPortions(), $p->getRepasDuJour(jour(2))));
+
+    // Remise à zéro du jour 2 pour la suite (suivis effacés directement, réservé au test).
+    $db->prepare('DELETE FROM suivi_repas WHERE repas_programme_id IN (?, ?)')->execute([$parType['dejeuner'], $parType['collation']]);
+    verifierEgal('sans suivi, le jour se vide de nouveau normalement', ['retires' => 2, 'verrouilles' => 0], $p->viderJour(jour(2)));
 
     // ==================================================================
     section('RG08 : modification des dates avec des repas planifiés');

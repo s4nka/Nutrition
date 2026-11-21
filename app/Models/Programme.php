@@ -24,7 +24,9 @@ use DateTimeImmutable;
  * - RG14 : portions entre 0,5 et 5 par pas de 0,5 (RepasProgramme) ;
  * - RG15 : l'auteur (nutritionniste_id) n'est conservé que pour la traçabilité
  *   (« Élaboré par … ») ; l'ACCÈS se décide par Nutritionniste::peutGererPatient($programme->getPatient()) ;
- * - RG16 : une recette au plus une fois par case ; la rajouter augmente ses portions.
+ * - RG16 : une recette au plus une fois par case ; la rajouter augmente ses portions ;
+ * - RG17 : un repas déjà suivi par le patient est verrouillé : il n'est ni retiré, ni
+ *   modifié, ni remplacé (« Vider ce jour » et la copie en mode « remplacer » le conservent).
  *
  * Un programme terminé est conservé tel quel (historique) : il n'est plus modifiable.
  */
@@ -538,6 +540,11 @@ class Programme extends Model
                 $repas->inserer();
                 return ['repas' => $repas, 'fusion' => false, 'plafonne' => false];
             }
+            if ($existant->estVerrouille()) {
+                // RG17 : augmenter les portions fausserait le suivi déjà indiqué par le patient.
+                throw new \DomainException('« ' . $recette->getNom() . ' » est déjà dans cette case et a déjà été suivi par le patient : '
+                    . 'ses portions ne peuvent plus changer.');
+            }
             $somme = $existant->getNbPortions() + $nbPortions;
             $existant->modifierPortions(min($somme, RepasProgramme::PORTIONS_MAX));
             return ['repas' => $existant, 'fusion' => true, 'plafonne' => $somme > RepasProgramme::PORTIONS_MAX];
@@ -546,12 +553,13 @@ class Programme extends Model
 
     /**
      * Copie les repas d'un jour vers une ou plusieurs dates du programme.
-     * Mode « remplacer » : les repas de la date cible sont d'abord retirés.
+     * Mode « remplacer » : les repas de la date cible sont d'abord retirés, sauf ceux
+     * déjà suivis par le patient (RG17), conservés et comptés dans le bilan.
      * Mode « ajouter » : RG16, une recette déjà présente dans la case cible est ignorée et comptée.
      * Une date cible hors du programme (RG08) est ignorée et ses repas sont comptés.
      *
      * @param string[] $cibles dates AAAA-MM-JJ
-     * @return array{copies: int, doublons: int, hors_dates: int, retires: int} bilan de la copie
+     * @return array{copies: int, doublons: int, hors_dates: int, retires: int, verrouilles: int} bilan de la copie
      */
     public function copierJour(string $source, array $cibles, string $mode): array
     {
@@ -580,7 +588,7 @@ class Programme extends Model
      * Les jours cibles situés après la fin du programme sont ignorés et leurs repas
      * comptés dans le bilan (aucun repas n'est jamais créé hors des dates, RG08).
      *
-     * @return array{copies: int, doublons: int, hors_dates: int, retires: int}
+     * @return array{copies: int, doublons: int, hors_dates: int, retires: int, verrouilles: int}
      */
     public function copierSemaine(int $numero, int $semaineCible, string $mode): array
     {
@@ -616,14 +624,36 @@ class Programme extends Model
     }
 
     /**
-     * Retire tous les repas d'une date.
-     * @return int nombre de repas retirés
+     * Retire les repas d'une date. RG17 : les repas déjà suivis par le patient sont conservés.
+     * @return array{retires: int, verrouilles: int} repas retirés et repas suivis conservés
      */
-    public function viderJour(string $date): int
+    public function viderJour(string $date): array
     {
         $this->verifierModifiable();
         $this->verifierDateDansProgramme($date);
-        return self::executer('DELETE FROM repas_programme WHERE programme_id = ? AND date_repas = ?', [$this->id, $date])->rowCount();
+        return self::enTransaction(fn (): array => $this->retirerRepasNonSuivis($date));
+    }
+
+    /**
+     * Retire les repas d'une date qui n'ont pas de suivi (RG17), et compte ceux qui en ont.
+     * Partie commune à viderJour() et à la copie en mode « remplacer ».
+     *
+     * @return array{retires: int, verrouilles: int}
+     */
+    private function retirerRepasNonSuivis(string $date): array
+    {
+        $verrouilles = (int) self::lireValeur(
+            'SELECT COUNT(*) FROM repas_programme rp JOIN suivi_repas s ON s.repas_programme_id = rp.id
+             WHERE rp.programme_id = ? AND rp.date_repas = ?',
+            [$this->id, $date]
+        );
+        // LEFT JOIN … WHERE s.id IS NULL : seulement les repas SANS suivi.
+        $retires = self::executer(
+            'DELETE rp FROM repas_programme rp LEFT JOIN suivi_repas s ON s.repas_programme_id = rp.id
+             WHERE rp.programme_id = ? AND rp.date_repas = ? AND s.id IS NULL',
+            [$this->id, $date]
+        )->rowCount();
+        return ['retires' => $retires, 'verrouilles' => $verrouilles];
     }
 
     /**
@@ -633,14 +663,13 @@ class Programme extends Model
     private function copierRepasVers(array $repasSource, string $cible, string $mode, array &$bilan): void
     {
         if ($mode === self::MODE_REMPLACER) {
-            $bilan['retires'] += self::executer(
-                'DELETE FROM repas_programme WHERE programme_id = ? AND date_repas = ?',
-                [$this->id, $cible]
-            )->rowCount();
+            $retrait = $this->retirerRepasNonSuivis($cible);   // RG17 : les repas suivis restent
+            $bilan['retires'] += $retrait['retires'];
+            $bilan['verrouilles'] += $retrait['verrouilles'];
         }
         foreach ($repasSource as $repas) {
             if ($this->trouverDansCase($cible, $repas->getTypeRepas(), $repas->getRecette()->getId()) !== null) {
-                $bilan['doublons']++;   // RG16 : déjà dans la case cible, ignorée
+                $bilan['doublons']++;   // RG16 : déjà dans la case cible (éventuellement un repas suivi conservé), ignorée
                 continue;
             }
             (new RepasProgramme($this->id, $cible, $repas->getTypeRepas(), $repas->getRecette(), $repas->getNbPortions(), $repas->getRemarque()))->inserer();
@@ -658,10 +687,10 @@ class Programme extends Model
         return $id === null ? null : RepasProgramme::trouverParId((int) $id);
     }
 
-    /** @return array{copies: int, doublons: int, hors_dates: int, retires: int} */
+    /** @return array{copies: int, doublons: int, hors_dates: int, retires: int, verrouilles: int} */
     private static function bilanVide(): array
     {
-        return ['copies' => 0, 'doublons' => 0, 'hors_dates' => 0, 'retires' => 0];
+        return ['copies' => 0, 'doublons' => 0, 'hors_dates' => 0, 'retires' => 0, 'verrouilles' => 0];
     }
 
     // ------------------------------------------------------------------

@@ -969,6 +969,28 @@ a:focus-visible,
     font-style: italic;
 }
 
+/* RG17 : repas déjà suivi par le patient → verrouillé, bordure gauche à la couleur du statut */
+.repas-verrouille {
+    border-left-width: 4px;
+    padding-right: .4rem;
+}
+
+.repas-suivi-realise { border-left-color: var(--bs-success); background: #EEF7F1; }
+.repas-suivi-partiel { border-left-color: var(--ambre); background: var(--ambre-clair); }
+.repas-suivi-non_realise { border-left-color: var(--bs-danger); background: #FBEFEF; }
+
+.repas-verrou {
+    color: var(--texte-doux);
+    font-size: .8rem;
+    padding-top: .1rem;
+}
+
+.repas-statut {
+    font-size: .72rem;
+    font-weight: 600;
+    color: var(--texte-doux);
+}
+
 .btn-menu-repas {
     padding: .15rem .4rem;
     line-height: 1;

@@ -171,6 +171,38 @@ try {
     verifier('vider un jour → 1 repas retiré', $s['code'] === 200 && str_contains($s['json']['message'], '1 repas retiré'));
     $s = appelJson($karim, 'POST', 'programmes/retirer-repas-json&repas=' . $repasId, [], $jeton);
     verifier('retirer un repas → 200', $s['code'] === 200 && str_contains($s['json']['message'], 'retiré'));
+
+    // ------------------------------------------------------------------
+    section('RG17 : repas déjà suivi par le patient (verrouillé) via les points d\'accès JSON');
+    // ------------------------------------------------------------------
+    // Jour 3 : le couscous copié plus haut ; on y ajoute une 2e recette, libre. Le suivi est écrit en base (test).
+    $chorba = Recette::trouverParNom('Chorba frik');
+    appelJson($karim, 'POST', 'programmes/ajouter-repas-json&id=' . $id, ['date' => jour(3), 'type' => 'diner', 'recette_id' => (string) $chorba->getId(), 'nb_portions' => '1', 'semaine' => '1'], $jeton);
+    $q = $db->prepare('SELECT id FROM repas_programme WHERE programme_id = ? AND date_repas = ? AND type_repas = ?');
+    $q->execute([$id, jour(3), 'dejeuner']);
+    $repasSuivi = (int) $q->fetchColumn();
+    $db->prepare("INSERT INTO suivi_repas (repas_programme_id, statut) VALUES (?, 'realise')")->execute([$repasSuivi]);
+    $s = appelJson($karim, 'GET', 'programmes/semaine-json&id=' . $id . '&semaine=1');
+    $repasJour3 = $s['json']['semaine']['jours'][3]['repas']['dejeuner'][0] ?? [];
+    verifier('semaine-json : le repas suivi est marqué verrouillé, avec son statut « Réalisé »',
+        ($repasJour3['verrouille'] ?? false) === true && ($repasJour3['suivi_libelle'] ?? '') === 'Réalisé');
+    verifierEgal('… 1 repas modifiable sur 2 ce jour-là', 1, $s['json']['semaine']['jours'][3]['nb_repas_modifiables'] ?? null);
+    $s = appelJson($karim, 'POST', 'programmes/modifier-repas-json&repas=' . $repasSuivi, ['nb_portions' => '3', 'remarque' => ''], $jeton);
+    verifier('modifier les portions d\'un repas suivi → 422 avec message en français', $s['code'] === 422 && str_contains($s['json']['erreur'] ?? '', 'verrouillé'));
+    $s = appelJson($karim, 'POST', 'programmes/retirer-repas-json&repas=' . $repasSuivi, [], $jeton);
+    verifier('retirer un repas suivi → 422', $s['code'] === 422 && str_contains($s['json']['erreur'] ?? '', 'déjà été suivi'));
+    $s = appelJson($karim, 'POST', 'programmes/ajouter-repas-json&id=' . $id, ['date' => jour(3)] + $ajout, $jeton);
+    verifier('rajouter la même recette dans sa case (RG16) → 422', $s['code'] === 422 && str_contains($s['json']['erreur'] ?? '', 'déjà été suivi'));
+    $s = appelJson($karim, 'POST', 'programmes/vider-jour-json&id=' . $id, ['date' => jour(3)], $jeton);
+    verifier('vider le jour → « 1 repas retiré, 1 repas déjà suivi conservé »', $s['code'] === 200
+        && str_contains($s['json']['message'], '1 repas retiré') && str_contains($s['json']['message'], '1 repas déjà suivi conservé'));
+    $s = appelJson($karim, 'POST', 'programmes/copier-jour-json&id=' . $id, ['source' => jour(1), 'cibles' => [jour(3)], 'mode' => 'remplacer'], $jeton);
+    verifier('copie « remplacer » vers ce jour → le repas suivi est conservé et annoncé', $s['code'] === 200
+        && str_contains($s['json']['message'], '1 repas déjà suivi conservé'));
+    $q = $db->prepare('SELECT COUNT(*) FROM suivi_repas WHERE repas_programme_id = ?');
+    $q->execute([$repasSuivi]);
+    verifierEgal('… le suivi est intact', 1, (int) $q->fetchColumn());
+    $db->prepare('DELETE FROM suivi_repas WHERE repas_programme_id = ?')->execute([$repasSuivi]);
     verifierEgal('ajout en GET → 405 (action POST uniquement)', 405, $karim->get('programmes/ajouter-repas-json&id=' . $id)['code']);
 
     // ------------------------------------------------------------------

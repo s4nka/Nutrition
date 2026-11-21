@@ -417,5 +417,19 @@ Les 4 macronutriments sont complets pour les 34 recettes. **5 recettes à faire 
 **À tester manuellement par l'étudiant :** voir la liste de contrôle de fin de phase 5.
 
 **Reste à faire / problèmes connus :**
-- Retirer, vider ou remplacer un repas supprime aussi son suivi (ON DELETE CASCADE). Sans effet en phase 5 (aucun suivi n'existe encore) ; à trancher en phase 6 : interdire ces actions sur un repas déjà suivi, ou avertir.
+- ~~Retirer, vider ou remplacer un repas supprime aussi son suivi~~ → tranché : **RG17** (ci-dessous).
 - Phase 6 : espace patient, suivi des repas, taux d'adhésion, colonne « Dernier suivi ». Phase 7 : recherche par tous les critères du §3.4 (la fenêtre d'ajout n'a que l'énergie et les protéines), tableaux de bord.
+
+---
+
+## Phase 5 (suite) — RG17 : repas déjà suivis verrouillés — 21/11/2026
+
+**Décision de l'étudiant** (point ouvert de la phase 5) : un repas planifié qui a déjà un suivi est **verrouillé**. Reportée au cahier des charges (§3.6 et RG17 au §3.9) et dans `modele_relationnel.md`.
+
+**Fait :**
+- `SuiviRepas` (constantes des statuts, libellés, couleurs, icônes ; construit depuis une jointure). `RepasProgramme` charge son suivi dans la même requête (LEFT JOIN `suivi_repas`), `getSuivi()`, `estVerrouille()`, `verifierNonVerrouille()` ; `modifierPortions()`, `modifierRemarque()` et `retirer()` refusent un repas verrouillé.
+- `Programme::ajouterRepas()` : la fusion RG16 (portions augmentées) est refusée si le repas de la case est suivi. `viderJour()` et la copie en mode « remplacer » passent par `retirerRepasNonSuivis()` : seuls les repas sans suivi sont effacés (`DELETE … LEFT JOIN … WHERE s.id IS NULL`), les autres sont comptés. `viderJour()` renvoie maintenant `['retires', 'verrouilles']` ; le bilan des copies a une clé `verrouilles`.
+- Contrôleur : 422 avec un message en français pour les points d'accès appelés sur un repas verrouillé ; messages « 2 repas déjà suivis conservés » (toast orange) après « Vider ce jour » et les copies.
+- Éditeur : repas verrouillé affiché avec un cadenas, la couleur et le libellé de son statut, sans menu ; « Vider ce jour » désactivé s'il ne reste que des repas suivis, et la confirmation annonce ceux qui seront conservés ; légende et textes d'aide des fenêtres de copie complétés.
+
+**Tests effectués :** `php -l` OK ; `tests/lancer_tests.php` : **842 OK, 0 ÉCHEC** (14 scripts), dont `test_programme.php` +16 (suivi chargé seul et pour une semaine, portions / remarque / retrait / fusion RG16 refusés, vider = 1 retiré + 2 conservés, copie « remplacer » = 1 retiré, 2 conservés, 2 doublons, suivis intacts) et `test_http_programmes.php` +8 (semaine-json indique le verrou, 422 sur modifier / retirer / rajouter, messages de bilan, suivi intact).

@@ -251,7 +251,7 @@ class Programme {
   + comparerAuxObjectifs(date : string) : array
   + copierJour(source : string, cibles : string[], mode : string) : array
   + copierSemaine(numero : int, cible : int, mode : string) : array
-  + viderJour(date : string) : int
+  + viderJour(date : string) : array
   + getProgrammeActifConcurrent() : ?Programme
   + activer() : ?Programme
   + terminer() : void
@@ -278,6 +278,7 @@ class RepasProgramme {
   + getIngredientsAjustes() : array
   + getSuivi() : ?SuiviRepas
   + estSaisissable() : bool
+  + estVerrouille() : bool
   + modifierPortions(nbPortions : float) : void
   + modifierRemarque(remarque : ?string) : void
   + retirer() : void
@@ -332,6 +333,8 @@ note right of Programme
   <b>RG16</b> : une recette au plus une fois par
   (date, type de repas) ; la rajouter augmente
   ses portions (max 5).
+  <b>RG17</b> : un repas qui a un suivi est verrouillé
+  (ni retiré, ni modifié, ni remplacé).
 end note
 
 note bottom of ApportsNutritionnels

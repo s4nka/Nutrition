@@ -314,7 +314,7 @@ final class ProgrammeController extends Controller
         $this->repondreAvecSemaine($programme, $message, $resultat['plafonne'] ? 'avertissement' : 'succes');
     }
 
-    /** Modifie les portions et la remarque d'un repas planifié (POST). */
+    /** Modifie les portions et la remarque d'un repas planifié (POST). RG17 : refusé (422) si le repas est déjà suivi. */
     public function modifierRepasJson(): void
     {
         $this->requirePost();
@@ -322,6 +322,7 @@ final class ProgrammeController extends Controller
         $portions = $this->nombreFacultatif($_POST['nb_portions'] ?? '');
         try {
             $programme->verifierModifiable();
+            $repas->verifierNonVerrouille();   // RG17
             if ($portions === null) {
                 throw new \DomainException(RepasProgramme::messagePortions());
             }
@@ -333,17 +334,17 @@ final class ProgrammeController extends Controller
         $this->repondreAvecSemaine($programme, '« ' . $repas->getRecette()->getNom() . ' » : ' . $this->textePortions($portions) . '.');
     }
 
-    /** Retire un repas de la grille (POST). */
+    /** Retire un repas de la grille (POST). RG17 : refusé (422) si le repas est déjà suivi. */
     public function retirerRepasJson(): void
     {
         $this->requirePost();
         [$repas, $programme] = $this->trouverRepas();
         try {
             $programme->verifierModifiable();
+            $repas->retirer();
         } catch (\DomainException $e) {
             $this->erreurJson($e->getMessage());
         }
-        $repas->retirer();
         $this->repondreAvecSemaine($programme, '« ' . $repas->getRecette()->getNom() . ' » a été retiré(e) du ' . mb_strtolower($repas->getLibelleType())
             . ' du ' . Format::dateLongue($repas->getDateRepas()) . '.');
     }
@@ -378,18 +379,23 @@ final class ProgrammeController extends Controller
         $this->repondreAvecSemaine($programme, $this->messageBilan($bilan), $this->typeMessageBilan($bilan));
     }
 
-    /** Vide un jour (POST : date). */
+    /** Vide un jour (POST : date). RG17 : les repas déjà suivis sont conservés et annoncés. */
     public function viderJourJson(): void
     {
         $this->requirePost();
         $programme = $this->trouverProgramme(true);
         $date = (string) ($_POST['date'] ?? '');
         try {
-            $nb = $programme->viderJour($date);
+            $bilan = $programme->viderJour($date);
         } catch (\DomainException $e) {
             $this->erreurJson($e->getMessage());
         }
-        $this->repondreAvecSemaine($programme, Format::dateAvecJour($date) . ' : ' . $nb . ' repas retiré' . ($nb > 1 ? 's' : '') . '.');
+        $nb = $bilan['retires'];
+        $message = Format::dateAvecJour($date) . ' : ' . $nb . ' repas retiré' . ($nb > 1 ? 's' : '');
+        if ($bilan['verrouilles'] > 0) {
+            $message .= ', ' . $this->texteVerrouilles($bilan['verrouilles']);
+        }
+        $this->repondreAvecSemaine($programme, $message . '.', $bilan['verrouilles'] > 0 ? 'avertissement' : 'succes');
     }
 
     // ------------------------------------------------------------------
@@ -416,7 +422,10 @@ final class ProgrammeController extends Controller
         foreach ($programme->getJoursSemaine($numero) as $date) {
             $repasDuJour = $parJour[$date] ?? [];
             $cases = array_fill_keys(array_keys(RepasProgramme::TYPES), []);
+            $nbVerrouilles = 0;
             foreach ($repasDuJour as $repas) {
+                $suivi = $repas->getSuivi();
+                $nbVerrouilles += $suivi === null ? 0 : 1;
                 $cases[$repas->getTypeRepas()][] = [
                     'id' => $repas->getId(),
                     'nom' => $repas->getRecette()->getNom(),
@@ -425,6 +434,10 @@ final class ProgrammeController extends Controller
                     'portions_texte' => $this->textePortions($repas->getNbPortions()),
                     'energie' => Format::valeur($repas->calculerApports()->get('energie'), $unites['energie']),
                     'remarque' => $repas->getRemarque(),
+                    // RG17 : repas déjà suivi → verrouillé (icône cadenas, couleur du statut, pas de menu).
+                    'verrouille' => $suivi !== null,
+                    'suivi' => $suivi?->getStatut(),
+                    'suivi_libelle' => $suivi?->getLibelleStatut(),
                 ];
             }
             $comparaison = $programme->comparerApports(Programme::sommerApports($repasDuJour), count($repasDuJour));
@@ -441,6 +454,7 @@ final class ProgrammeController extends Controller
                 'dans_programme' => $programme->contientDate($date),
                 'aujourdhui' => $date === $aujourdhui,
                 'nb_repas' => count($repasDuJour),
+                'nb_repas_modifiables' => count($repasDuJour) - $nbVerrouilles,
                 'repas' => $cases,
                 'totaux' => $totaux,
             ];
@@ -500,12 +514,21 @@ final class ProgrammeController extends Controller
         if ($bilan['hors_dates'] > 0) {
             $parties[] = $bilan['hors_dates'] . ' repas ignoré' . ($bilan['hors_dates'] > 1 ? 's' : '') . ' car hors des dates du programme';
         }
+        if ($bilan['verrouilles'] > 0) {
+            $parties[] = $this->texteVerrouilles($bilan['verrouilles']);   // RG17
+        }
         return 'Copie terminée : ' . implode(', ', $parties) . '.';
     }
 
     private function typeMessageBilan(array $bilan): string
     {
-        return ($bilan['doublons'] > 0 || $bilan['hors_dates'] > 0) ? 'avertissement' : 'succes';
+        return ($bilan['doublons'] > 0 || $bilan['hors_dates'] > 0 || $bilan['verrouilles'] > 0) ? 'avertissement' : 'succes';
+    }
+
+    /** RG17 : « 1 repas déjà suivi conservé », « 2 repas déjà suivis conservés ». */
+    private function texteVerrouilles(int $nb): string
+    {
+        return $nb . ' repas déjà suivi' . ($nb > 1 ? 's' : '') . ' conservé' . ($nb > 1 ? 's' : '');
     }
 
     /** « 1 portion », « 1,5 portion », « 2 portions ». */
