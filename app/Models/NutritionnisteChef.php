@@ -44,6 +44,45 @@ class NutritionnisteChef extends Nutritionniste
     }
 
     /**
+     * Le chef voit tous les patients de la clinique ; il peut filtrer par nutritionniste.
+     * @return Patient[]
+     */
+    public function getPatients(string $recherche, ?bool $actif, int $page, ?int $filtreNutritionniste = null): array
+    {
+        return Patient::rechercher($recherche, $actif, $filtreNutritionniste, $page);
+    }
+
+    public function compterPatients(string $recherche, ?bool $actif, ?int $filtreNutritionniste = null): int
+    {
+        return Patient::compterRecherche($recherche, $actif, $filtreNutritionniste);
+    }
+
+    /** Le chef peut créer un patient pour lui-même ou le rattacher directement à un autre nutritionniste. */
+    public function creerPatient(array $donnees, string $motDePasseProvisoire, ?Nutritionniste $referent = null): Patient
+    {
+        $patient = new Patient();
+        $patient->modifierInformations($donnees);
+        $patient->setNutritionnisteId(($referent ?? $this)->getId());
+        $patient->creer($motDePasseProvisoire);
+        return $patient;
+    }
+
+    /**
+     * Réaffecte un patient à un autre nutritionniste (RG07 ; RG15 : l'ancien perd l'accès).
+     * @throws \DomainException si le nouveau nutritionniste est désactivé ou est déjà le référent
+     */
+    public function reaffecterPatient(Patient $patient, Nutritionniste $nouveau): void
+    {
+        if (!$nouveau->estActif()) {
+            throw new \DomainException('Impossible de réaffecter le patient à un compte désactivé.');
+        }
+        if ($nouveau->getId() === $patient->getNutritionnisteId()) {
+            throw new \DomainException($nouveau->getNomComplet() . ' suit déjà ce patient.');
+        }
+        $patient->reaffecter($nouveau);
+    }
+
+    /**
      * Crée le compte d'un nouveau nutritionniste.
      *
      * @param array{nom: string, prenom: string, email: string, telephone?: ?string, specialite?: ?string} $donnees

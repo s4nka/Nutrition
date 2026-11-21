@@ -58,6 +58,42 @@ class Nutritionniste extends Utilisateur
     }
 
     // ------------------------------------------------------------------
+    // Patients (redéfinis dans NutritionnisteChef)
+    // ------------------------------------------------------------------
+
+    /**
+     * Patients de CE nutritionniste, page par page. Le filtre est imposé ici, dans
+     * le modèle : un nutritionniste ne peut pas obtenir la liste des patients d'un autre.
+     * Le paramètre $filtreNutritionniste ne sert qu'au chef (il est ignoré ici).
+     *
+     * @return Patient[]
+     */
+    public function getPatients(string $recherche, ?bool $actif, int $page, ?int $filtreNutritionniste = null): array
+    {
+        return Patient::rechercher($recherche, $actif, $this->id, $page);
+    }
+
+    /** Nombre de résultats de getPatients() (pour la pagination). */
+    public function compterPatients(string $recherche, ?bool $actif, ?int $filtreNutritionniste = null): int
+    {
+        return Patient::compterRecherche($recherche, $actif, $this->id);
+    }
+
+    /**
+     * Crée le compte d'un patient rattaché à ce nutritionniste.
+     * Le paramètre $referent ne sert qu'au chef (il est ignoré ici : un nutritionniste
+     * ne crée des patients que pour lui-même).
+     */
+    public function creerPatient(array $donnees, string $motDePasseProvisoire, ?Nutritionniste $referent = null): Patient
+    {
+        $patient = new Patient();
+        $patient->modifierInformations($donnees);
+        $patient->setNutritionnisteId($this->id);
+        $patient->creer($motDePasseProvisoire);
+        return $patient;
+    }
+
+    // ------------------------------------------------------------------
     // Enregistrement
     // ------------------------------------------------------------------
 
@@ -118,6 +154,19 @@ class Nutritionniste extends Utilisateur
     {
         [$where, $parametres] = self::conditionsRecherche($recherche, $actif);
         return (int) self::lireValeur('SELECT COUNT(*) FROM utilisateur u WHERE ' . $where, $parametres);
+    }
+
+    /**
+     * Nutritionnistes actifs, chef compris (pour choisir le référent d'un patient).
+     * @return Nutritionniste[]
+     */
+    public static function trouverActifs(): array
+    {
+        $lignes = self::lireTout(
+            self::SQL_SELECTION . ' WHERE u.role IN (?, ?) AND u.actif = 1 ORDER BY u.nom, u.prenom',
+            [self::ROLE_CHEF, self::ROLE_NUTRITIONNISTE]
+        );
+        return array_map(fn (array $ligne) => self::depuisLigne($ligne), $lignes);
     }
 
     /** Nombre de nutritionnistes (hors chef) actifs ou désactivés. */

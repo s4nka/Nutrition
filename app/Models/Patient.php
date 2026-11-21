@@ -9,10 +9,14 @@ use App\Core\Format;
 /**
  * Patient suivi par un nutritionniste.
  *
- * Hérite de Utilisateur (il se connecte à son espace) et ajoute ses
- * informations de santé (table « patient »). En phase 1, seule la
- * lecture est nécessaire (connexion du patient) ; la création et la
- * gestion des dossiers arrivent en phase 4.
+ * Hérite de Utilisateur (il se connecte à son espace) et ajoute son dossier
+ * (table « patient ») : identité, mesures, activité, objectif, allergies, notes.
+ *
+ * Règles :
+ * - RG06 : un compte n'est jamais supprimé, seulement désactivé ;
+ * - RG07 : un patient a un seul nutritionniste à la fois ;
+ * - RG15 : l'accès au dossier dépend de son nutritionniste ACTUEL
+ *   (Nutritionniste::peutGererPatient()).
  */
 class Patient extends Utilisateur
 {
@@ -38,7 +42,31 @@ class Patient extends Utilisateur
         'autre' => 'Autre',
     ];
 
+    /**
+     * Catégories de l'IMC de l'Organisation mondiale de la santé (adultes) :
+     * borne supérieure (exclue) => libellé.
+     */
+    public const CATEGORIES_IMC = [
+        '18.5' => 'Insuffisance pondérale',
+        '25' => 'Corpulence normale',
+        '30' => 'Surpoids',
+        '35' => 'Obésité modérée (classe I)',
+        '40' => 'Obésité sévère (classe II)',
+        'INF' => 'Obésité morbide (classe III)',
+    ];
+
+    /** Colonnes lues pour un patient, avec le nom de son nutritionniste. */
+    private const SQL_SELECTION_PATIENT = "SELECT u.id, u.nom, u.prenom, u.email, u.mot_de_passe, u.role, u.actif,
+            u.date_creation, u.derniere_connexion,
+            p.nutritionniste_id, p.sexe, p.date_naissance, p.telephone AS patient_telephone, p.taille_cm, p.poids_kg,
+            p.niveau_activite, p.objectif, p.allergies, p.notes,
+            CONCAT(r.prenom, ' ', r.nom) AS nutritionniste_nom
+        FROM utilisateur u
+        JOIN patient p ON p.utilisateur_id = u.id
+        JOIN utilisateur r ON r.id = p.nutritionniste_id";
+
     protected ?int $nutritionnisteId = null;
+    protected ?string $nutritionnisteNom = null;
     protected string $sexe = '';
     protected ?string $dateNaissance = null;
     protected ?string $telephone = null;
@@ -64,6 +92,7 @@ class Patient extends Utilisateur
     {
         parent::remplir($ligne);
         $this->nutritionnisteId = isset($ligne['nutritionniste_id']) ? (int) $ligne['nutritionniste_id'] : null;
+        $this->nutritionnisteNom = $ligne['nutritionniste_nom'] ?? null;
         $this->sexe = $ligne['sexe'] ?? '';
         $this->dateNaissance = $ligne['date_naissance'] ?? null;
         $this->telephone = $ligne['patient_telephone'] ?? null;
@@ -75,10 +104,200 @@ class Patient extends Utilisateur
         $this->notes = $ligne['notes'] ?? null;
     }
 
+    // ------------------------------------------------------------------
+    // Recherche (toujours limitée par le nutritionniste : voir Nutritionniste::getPatients())
+    // ------------------------------------------------------------------
+
+    /**
+     * Patients correspondant à une recherche, page par page.
+     * Cette méthode est appelée par Nutritionniste::getPatients(), qui impose son
+     * propre identifiant : un nutritionniste ne reçoit ainsi jamais les patients d'un autre.
+     *
+     * @param int|null $nutritionnisteId patients de ce nutritionniste seulement (null = tous, réservé au chef)
+     * @return Patient[]
+     */
+    public static function rechercher(string $texte, ?bool $actif, ?int $nutritionnisteId, int $page, int $parPage = ELEMENTS_PAR_PAGE): array
+    {
+        [$where, $parametres] = self::conditionsRecherche($texte, $actif, $nutritionnisteId);
+        $parametres['limite'] = $parPage;
+        $parametres['decalage'] = ($page - 1) * $parPage;
+        $lignes = self::lireTout(
+            self::SQL_SELECTION_PATIENT . " WHERE $where ORDER BY u.nom, u.prenom LIMIT :limite OFFSET :decalage",
+            $parametres
+        );
+        return array_map(fn (array $l) => self::depuisLigne($l), $lignes);
+    }
+
+    /** Nombre total de résultats de rechercher() (pour la pagination). */
+    public static function compterRecherche(string $texte, ?bool $actif, ?int $nutritionnisteId): int
+    {
+        [$where, $parametres] = self::conditionsRecherche($texte, $actif, $nutritionnisteId);
+        return (int) self::lireValeur(
+            "SELECT COUNT(*) FROM utilisateur u JOIN patient p ON p.utilisateur_id = u.id WHERE $where",
+            $parametres
+        );
+    }
+
+    /** @return array{0: string, 1: array} */
+    private static function conditionsRecherche(string $texte, ?bool $actif, ?int $nutritionnisteId): array
+    {
+        $conditions = ['1 = 1'];
+        $parametres = [];
+        if ($nutritionnisteId !== null) {
+            $conditions[] = 'p.nutritionniste_id = :nutritionniste';
+            $parametres['nutritionniste'] = $nutritionnisteId;
+        }
+        if (trim($texte) !== '') {
+            // Un nom de paramètre par usage : les requêtes préparées natives l'exigent.
+            $conditions[] = "(u.nom LIKE :r1 OR u.prenom LIKE :r2 OR u.email LIKE :r3 OR CONCAT(u.prenom, ' ', u.nom) LIKE :r4)";
+            $motif = self::motifRecherche($texte);
+            $parametres += ['r1' => $motif, 'r2' => $motif, 'r3' => $motif, 'r4' => $motif];
+        }
+        if ($actif !== null) {
+            $conditions[] = 'u.actif = :actif';
+            $parametres['actif'] = $actif;
+        }
+        return [implode(' AND ', $conditions), $parametres];
+    }
+
+    // ------------------------------------------------------------------
+    // Création, modification, état du compte
+    // ------------------------------------------------------------------
+
+    /**
+     * Crée le compte du patient : ligne « utilisateur » + ligne « patient », dans UNE
+     * transaction (si la seconde échoue, la première est annulée).
+     */
+    public function creer(string $motDePasseProvisoire): void
+    {
+        if ($this->id !== null) {
+            throw new \LogicException('Ce patient existe déjà.');
+        }
+        if ($this->nutritionnisteId === null) {
+            throw new \LogicException('Un patient doit être rattaché à un nutritionniste (RG07).');
+        }
+        self::enTransaction(function () use ($motDePasseProvisoire): void {
+            $this->insererUtilisateur($motDePasseProvisoire);
+            self::executer(
+                'INSERT INTO patient (utilisateur_id, nutritionniste_id, sexe, date_naissance, telephone, taille_cm, poids_kg,
+                    niveau_activite, objectif, allergies, notes)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                [$this->id, $this->nutritionnisteId, $this->sexe, $this->dateNaissance, $this->telephone,
+                    self::decimal($this->tailleCm), self::decimal($this->poidsKg), $this->niveauActivite, $this->objectif,
+                    $this->allergies, $this->notes]
+            );
+        });
+    }
+
+    /** Enregistre les modifications du dossier (identité et informations de santé), en une transaction. */
+    public function modifier(): void
+    {
+        self::enTransaction(function (): void {
+            $this->mettreAJourUtilisateur();
+            self::executer(
+                'UPDATE patient SET sexe = ?, date_naissance = ?, telephone = ?, taille_cm = ?, poids_kg = ?,
+                    niveau_activite = ?, objectif = ?, allergies = ?, notes = ?
+                 WHERE utilisateur_id = ?',
+                [$this->sexe, $this->dateNaissance, $this->telephone, self::decimal($this->tailleCm), self::decimal($this->poidsKg),
+                    $this->niveauActivite, $this->objectif, $this->allergies, $this->notes, $this->id]
+            );
+        });
+    }
+
+    /** Désactive le compte : le patient ne peut plus se connecter, son dossier est conservé (RG06). */
+    public function desactiver(): void
+    {
+        $this->modifierActif(false);
+    }
+
+    /** Réactive le compte. */
+    public function reactiver(): void
+    {
+        $this->modifierActif(true);
+    }
+
+    /**
+     * Génère et enregistre un nouveau mot de passe provisoire.
+     * @return string le mot de passe en clair, à communiquer au patient (il n'est stocké que haché)
+     */
+    public function reinitialiserMotDePasse(): string
+    {
+        $motDePasse = self::genererMotDePasse();
+        $this->enregistrerMotDePasse($motDePasse);
+        return $motDePasse;
+    }
+
+    /**
+     * Rattache le patient à un autre nutritionniste (RG07 : un seul à la fois).
+     * Le contrôle des droits (chef uniquement) est fait par NutritionnisteChef::reaffecterPatient().
+     */
+    public function reaffecter(Nutritionniste $nouveau): void
+    {
+        self::executer('UPDATE patient SET nutritionniste_id = ? WHERE utilisateur_id = ?', [$nouveau->getId(), $this->id]);
+        $this->nutritionnisteId = $nouveau->getId();
+        $this->nutritionnisteNom = $nouveau->getNomComplet();
+    }
+
+    /**
+     * Copie les informations d'un formulaire déjà validé (nom, prénom, e-mail, sexe,
+     * date de naissance, téléphone, taille, poids, activité, objectif, allergies, notes).
+     * Les champs facultatifs vides deviennent null.
+     */
+    public function modifierInformations(array $donnees): void
+    {
+        $this->setNom($donnees['nom']);
+        $this->setPrenom($donnees['prenom']);
+        $this->setEmail($donnees['email']);
+        $this->sexe = $donnees['sexe'];
+        $this->dateNaissance = $donnees['date_naissance'];
+        $this->telephone = self::texteOuNull($donnees['telephone'] ?? null);
+        $this->tailleCm = $donnees['taille_cm'] ?? null;
+        $this->poidsKg = $donnees['poids_kg'] ?? null;
+        $this->niveauActivite = self::texteOuNull($donnees['niveau_activite'] ?? null);
+        $this->objectif = self::texteOuNull($donnees['objectif'] ?? null);
+        $this->allergies = self::texteOuNull($donnees['allergies'] ?? null);
+        $this->notes = self::texteOuNull($donnees['notes'] ?? null);
+    }
+
+    // ------------------------------------------------------------------
+    // Calculs d'affichage
+    // ------------------------------------------------------------------
+
     /** Âge en années révolues, calculé à partir de la date de naissance. */
     public function getAge(): ?int
     {
         return $this->dateNaissance === null ? null : Format::age($this->dateNaissance);
+    }
+
+    /** IMC = poids (kg) ÷ taille (m)² ; null si la taille ou le poids manque. */
+    public function calculerImc(): ?float
+    {
+        if ($this->tailleCm === null || $this->poidsKg === null || $this->tailleCm <= 0) {
+            return null;
+        }
+        $tailleM = $this->tailleCm / 100;
+        return $this->poidsKg / ($tailleM * $tailleM);
+    }
+
+    /**
+     * Catégorie OMS de l'IMC. Ces seuils concernent les adultes : avant 18 ans, l'IMC
+     * s'interprète avec des courbes de croissance, on ne donne donc pas de catégorie.
+     */
+    public function getCategorieImc(): ?string
+    {
+        $imc = $this->calculerImc();
+        if ($imc === null) {
+            return null;
+        }
+        if (($this->getAge() ?? 18) < 18) {
+            return 'Moins de 18 ans : à interpréter avec les courbes de croissance';
+        }
+        foreach (self::CATEGORIES_IMC as $borne => $libelle) {
+            if ($borne === 'INF' || $imc < (float) $borne) {
+                return $libelle;
+            }
+        }
+        return null;
     }
 
     /** Nutritionniste qui suit ce patient. */
@@ -88,9 +307,40 @@ class Patient extends Utilisateur
         return $nutritionniste instanceof Nutritionniste ? $nutritionniste : null;
     }
 
+    /** Valeur décimale pour la base (le point comme séparateur, ou null). */
+    private static function decimal(?float $valeur): ?string
+    {
+        return $valeur === null ? null : (string) $valeur;
+    }
+
+    private static function texteOuNull(?string $texte): ?string
+    {
+        $texte = trim((string) $texte);
+        return $texte === '' ? null : $texte;
+    }
+
+    // ------------------------------------------------------------------
+    // Accesseurs
+    // ------------------------------------------------------------------
+
     public function getNutritionnisteId(): ?int
     {
         return $this->nutritionnisteId;
+    }
+
+    /** Le nutritionniste de rattachement d'un NOUVEAU patient (ensuite : reaffecter()). */
+    public function setNutritionnisteId(int $nutritionnisteId): void
+    {
+        if ($this->id !== null) {
+            throw new \LogicException('Pour changer de nutritionniste, utilisez la réaffectation.');
+        }
+        $this->nutritionnisteId = $nutritionnisteId;
+    }
+
+    /** Nom du nutritionniste (rempli par les listes ; sinon voir getNutritionniste()). */
+    public function getNutritionnisteNom(): ?string
+    {
+        return $this->nutritionnisteNom;
     }
 
     public function getSexe(): string

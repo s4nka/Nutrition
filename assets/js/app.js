@@ -14,7 +14,41 @@ document.addEventListener('DOMContentLoaded', function () {
     initialiserConfirmations();
     initialiserAffichageMotDePasse();
     initialiserRenommage();
+    initialiserCopie();
 });
+
+/*
+ * 4. Boutons « Copier » : data-copier="id-de-l-element" copie son texte dans le
+ *    presse-papiers (avec repli si l'API du presse-papiers n'est pas disponible,
+ *    par exemple en http hors de localhost).
+ */
+function initialiserCopie() {
+    document.querySelectorAll('[data-copier]').forEach(function (bouton) {
+        const source = document.getElementById(bouton.dataset.copier);
+        if (!source) {
+            return;
+        }
+        const libelle = bouton.innerHTML;
+        bouton.addEventListener('click', function () {
+            const texte = source.value !== undefined ? source.value : source.textContent;
+            const confirmer = function () {
+                bouton.textContent = 'Copié !';
+                setTimeout(function () { bouton.innerHTML = libelle; }, 2000);
+            };
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(texte).then(confirmer);
+            } else {
+                source.removeAttribute('aria-hidden');
+                source.classList.remove('visually-hidden');
+                source.select();
+                document.execCommand('copy');
+                source.classList.add('visually-hidden');
+                source.setAttribute('aria-hidden', 'true');
+                confirmer();
+            }
+        });
+    });
+}
 
 /*
  * 3. Fenêtre « Renommer » (catégories d'aliments) : le bouton cliqué fournit

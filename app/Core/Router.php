@@ -9,6 +9,7 @@ use App\Controllers\AuthController;
 use App\Controllers\CategorieAlimentController;
 use App\Controllers\CompteController;
 use App\Controllers\NutrimentController;
+use App\Controllers\PatientController;
 use App\Controllers\RecetteController;
 use App\Controllers\EspacePatientController;
 use App\Controllers\ErreurController;
@@ -76,6 +77,20 @@ final class Router
         'recettes/dupliquer' => [RecetteController::class, 'dupliquer', [self::CHEF, self::NUTRITIONNISTE]],
         'recettes/supprimer' => [RecetteController::class, 'supprimer', [self::CHEF, self::NUTRITIONNISTE]],
         'recettes/calcul-json' => [RecetteController::class, 'calculJson', [self::CHEF, self::NUTRITIONNISTE]],
+
+        // Dossiers patients (équipe) — accès au dossier : nutritionniste actuel du patient ou chef (RG15)
+        'patients/liste' => [PatientController::class, 'liste', [self::CHEF, self::NUTRITIONNISTE]],
+        'patients/voir' => [PatientController::class, 'voir', [self::CHEF, self::NUTRITIONNISTE]],
+        'patients/creer' => [PatientController::class, 'creer', [self::CHEF, self::NUTRITIONNISTE]],
+        'patients/enregistrer' => [PatientController::class, 'enregistrer', [self::CHEF, self::NUTRITIONNISTE]],
+        'patients/identifiants' => [PatientController::class, 'identifiants', [self::CHEF, self::NUTRITIONNISTE]],
+        'patients/modifier' => [PatientController::class, 'modifier', [self::CHEF, self::NUTRITIONNISTE]],
+        'patients/mettre-a-jour' => [PatientController::class, 'mettreAJour', [self::CHEF, self::NUTRITIONNISTE]],
+        'patients/desactiver' => [PatientController::class, 'desactiver', [self::CHEF, self::NUTRITIONNISTE]],
+        'patients/reactiver' => [PatientController::class, 'reactiver', [self::CHEF, self::NUTRITIONNISTE]],
+        'patients/reinitialiser-mot-de-passe' => [PatientController::class, 'reinitialiserMotDePasse', [self::CHEF, self::NUTRITIONNISTE]],
+        'patients/reaffecter' => [PatientController::class, 'reaffecter', [self::CHEF]],
+        'patients/mot-de-passe-json' => [PatientController::class, 'motDePasseJson', [self::CHEF, self::NUTRITIONNISTE]],
 
         // Paramètres (chef uniquement) : nutriments suivis et catégories d'aliments
         'nutriments/liste' => [NutrimentController::class, 'liste', [self::CHEF]],

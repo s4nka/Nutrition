@@ -761,3 +761,13 @@ a:focus-visible,
         top: 5rem;
     }
 }
+
+/* ---------- 10. Patients (phase 4) ---------- */
+.police-mono {
+    font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+    letter-spacing: .02em;
+}
+
+.identifiants dd {
+    word-break: break-all;
+}

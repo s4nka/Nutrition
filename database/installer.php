@@ -87,6 +87,37 @@ const NUTRITIONNISTES_DEMO = [
         'telephone' => '0770 34 56 78', 'specialite' => 'Diabète et maladies métaboliques'],
 ];
 
+/** Patients de démonstration (option --demo) : e-mail du nutritionniste référent => dossiers. */
+const PATIENTS_DEMO = [
+    'k.haddad@nutrition.dz' => [
+        ['prenom' => 'Yasmine', 'nom' => 'Boudiaf', 'email' => 'y.boudiaf@patient.dz', 'sexe' => 'femme',
+            'date_naissance' => '1992-03-14', 'telephone' => '0551 20 30 40', 'taille_cm' => 165.0, 'poids_kg' => 78.0,
+            'niveau_activite' => 'modere', 'objectif' => 'perte_poids', 'allergies' => null,
+            'notes' => 'Souhaite perdre 8 kg avant l\'été. Grignotage en fin de journée.'],
+        ['prenom' => 'Rachid', 'nom' => 'Belkacem', 'email' => 'r.belkacem@patient.dz', 'sexe' => 'homme',
+            'date_naissance' => '1998-11-30', 'telephone' => '0662 45 67 89', 'taille_cm' => 180.0, 'poids_kg' => 68.5,
+            'niveau_activite' => 'tres_actif', 'objectif' => 'prise_masse', 'allergies' => null,
+            'notes' => 'Football en club, 4 entraînements par semaine.'],
+    ],
+    's.meziane@nutrition.dz' => [
+        ['prenom' => 'Mohamed', 'nom' => 'Cherif', 'email' => 'm.cherif@patient.dz', 'sexe' => 'homme',
+            'date_naissance' => '1968-09-02', 'telephone' => '+213 771 23 45 67', 'taille_cm' => 172.0, 'poids_kg' => 88.5,
+            'niveau_activite' => 'sedentaire', 'objectif' => 'reequilibrage', 'allergies' => null,
+            'notes' => 'Diabète de type 2 traité par metformine. Limiter les sucres rapides.'],
+        ['prenom' => 'Lina', 'nom' => 'Hamidi', 'email' => 'l.hamidi@patient.dz', 'sexe' => 'femme',
+            'date_naissance' => '2009-06-21', 'telephone' => null, 'taille_cm' => 160.0, 'poids_kg' => 50.0,
+            'niveau_activite' => 'tres_actif', 'objectif' => 'maintien',
+            'allergies' => 'Arachides et fruits à coque (amandes, noisettes, noix). Allergie sévère : lire les étiquettes.',
+            'notes' => 'Lycéenne, pratique la natation. Suivi en lien avec ses parents.'],
+    ],
+    'chef@nutrition.dz' => [
+        ['prenom' => 'Fatima Zohra', 'nom' => 'Mansouri', 'email' => 'f.mansouri@patient.dz', 'sexe' => 'femme',
+            'date_naissance' => '1955-01-10', 'telephone' => '0560 11 22 33', 'taille_cm' => 158.0, 'poids_kg' => 66.0,
+            'niveau_activite' => 'leger', 'objectif' => 'maintien', 'allergies' => null,
+            'notes' => 'Hypertension artérielle : réduire le sel. Aime cuisiner les plats traditionnels.'],
+    ],
+];
+
 // ----------------------------------------------------------------------
 // Petites fonctions d'affichage et de saisie
 // ----------------------------------------------------------------------
@@ -218,9 +249,18 @@ try {
     afficher('Compte chef créé : ' . $compteChef->getEmail());
 
     if ($demo) {
+        $referents = [$compteChef->getEmail() => $compteChef];
         foreach (NUTRITIONNISTES_DEMO as $donnees) {
             $compte = $compteChef->ajouterNutritionniste($donnees, MOT_DE_PASSE_DEMO);
+            $referents[$compte->getEmail()] = $compte;
             afficher('Compte nutritionniste de démonstration créé : ' . $compte->getEmail());
+        }
+        // Chaque patient est créé par son nutritionniste (méthode métier creerPatient()).
+        foreach (PATIENTS_DEMO as $emailReferent => $patients) {
+            foreach ($patients as $donnees) {
+                $patient = $referents[$emailReferent]->creerPatient($donnees, MOT_DE_PASSE_DEMO);
+                afficher('Patient de démonstration créé : ' . $patient->getEmail() . ' (suivi par ' . $emailReferent . ')');
+            }
         }
     }
     $db->commit();

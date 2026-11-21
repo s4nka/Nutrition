@@ -53,8 +53,9 @@ class Nutritionniste {
   - specialite : ?string
   --
   + getRole() : string
-  + getPatients(recherche : string, page : int) : Patient[]
-  + creerPatient(donnees : array) : Patient
+  + getPatients(recherche : string, actif : ?bool, page : int) : Patient[]
+  + compterPatients(recherche : string, actif : ?bool) : int
+  + creerPatient(donnees : array, motDePasse : string) : Patient
   + creerProgramme(patient : Patient, donnees : array) : Programme
   + peutGererPatient(patient : Patient) : bool
   + peutModifierContenuDe(auteurId : int) : bool
@@ -62,7 +63,7 @@ class Nutritionniste {
 
 class NutritionnisteChef {
   + getRole() : string
-  + getPatients(recherche : string, page : int) : Patient[]
+  + getPatients(recherche : string, actif : ?bool, page : int, filtre : ?int) : Patient[]
   + peutGererPatient(patient : Patient) : bool
   + peutModifierContenuDe(auteurId : int) : bool
   + ajouterNutritionniste(donnees : array) : Nutritionniste
@@ -89,6 +90,13 @@ class Patient {
   + getRole() : string
   + getAge() : int
   + calculerImc() : ?float
+  + getCategorieImc() : ?string
+  + creer(motDePasse : string) : void
+  + modifier() : void
+  + desactiver() : void
+  + reactiver() : void
+  + reinitialiserMotDePasse() : string
+  + reaffecter(n : Nutritionniste) : void
   + getNutritionniste() : Nutritionniste
   + getProgrammeActif() : ?Programme
   + getHistorique() : Programme[]

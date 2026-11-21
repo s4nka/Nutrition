@@ -27,9 +27,12 @@ final class TableauDeBordController extends Controller
             ];
         }
 
+        // Patients actifs : les siens pour un nutritionniste, toute la clinique pour le chef
+        // (Nutritionniste::compterPatients() est redéfinie dans NutritionnisteChef).
         $this->render('tableau-de-bord/index', [
             'titre' => 'Tableau de bord',
             'indicateurs' => $indicateurs,
+            'nbPatients' => $utilisateur instanceof Nutritionniste ? $utilisateur->compterPatients('', true) : 0,
         ]);
     }
 }

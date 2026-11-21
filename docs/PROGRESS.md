@@ -323,3 +323,49 @@ Les 4 macronutriments sont complets pour les 34 recettes. **5 recettes à faire 
 **À tester manuellement par l'étudiant :** voir la liste de contrôle de fin de phase 3.
 
 **Reste à faire / problèmes connus :** faire valider par un professionnel les quantités des 34 recettes, en priorité les 5 signalées.
+
+---
+
+## Phase 4 — Dossiers patients — 21/11/2026
+
+**Fait :**
+- **Modèle `Patient` complété** : tous les champs du §6.4, constantes avec libellés français (`SEXES`, `NIVEAUX_ACTIVITE` : sédentaire, légèrement actif, modérément actif, très actif, extrêmement actif ; `OBJECTIFS` ; `CATEGORIES_IMC` de l'OMS), `rechercher()` / `compterRecherche()`, `creer()` (lignes `utilisateur` + `patient` dans une transaction), `modifier()`, `modifierInformations()`, `desactiver()` / `reactiver()` (RG06), `reinitialiserMotDePasse()`, `reaffecter()` (RG07), `getAge()`, `calculerImc()`, `getCategorieImc()`, `getNutritionniste()`.
+- **Cloisonnement dans le modèle** : `Nutritionniste::getPatients()` / `compterPatients()` imposent l'identifiant du nutritionniste ; `NutritionnisteChef` les redéfinit (tous les patients, filtre facultatif). `Nutritionniste::creerPatient()` rattache toujours le patient à son créateur ; le chef peut choisir le référent. `NutritionnisteChef::reaffecterPatient()` refuse un compte désactivé ou le même nutritionniste.
+- `Utilisateur::genererMotDePasse()` : mot de passe provisoire lisible (4 syllabes + 2 chiffres, sans l/o/0/1, `random_int()`), utilisé par le bouton « Générer » (via `patients/mot-de-passe-json`) et par la réinitialisation.
+- **Écrans** : « Mes patients » / « Tous les patients » (recherche, filtre de compte actif / désactivé / tous, filtre par nutritionniste pour le chef, pagination ; colonnes nom, âge, objectif, nutritionniste (chef), programme actif et dernier suivi affichés « — »), création (identité, santé et nutrition, connexion avec « Générer », référent pour le chef), **page d'identifiants affichée une seule fois** (mot de passe gardé en session puis effacé, page non mise en cache, bouton « Copier »), dossier (identité avec âge, IMC à 0,1 avec la catégorie OMS, informations nutritionnelles, allergies dans un encadré d'alerte, notes, « Programme actif » et « Historique des programmes » en état vide), modification, désactivation / réactivation et réinitialisation du mot de passe (fenêtres de confirmation), réaffectation par le chef (fenêtre avec le choix d'un nutritionniste actif).
+- **Accès** : chaque action sur un dossier passe par `PatientController::trouverPatient()` : 404 si ce n'est pas un patient, 403 si le patient est suivi par un autre nutritionniste (RG15). La réaffectation est réservée au chef par le routeur.
+- Tableau de bord : nombre réel de patients actifs (les siens pour un nutritionniste, ceux de la clinique pour le chef), raccourcis « Nouveau patient » et « Nouvelle recette ». Menu « Mes patients » / « Tous les patients ».
+- Diagramme de classes mis à jour (méthodes réellement implémentées) et rendu de nouveau.
+
+**Patients de démonstration** (`installer.php --demo`, mot de passe `Demo@2026`) :
+
+| Patient | E-mail | Âge | Profil | Nutritionniste |
+|---|---|---|---|---|
+| Yasmine Boudiaf | y.boudiaf@patient.dz | 34 ans | femme, 165 cm, 78 kg, modérément active, perte de poids | Karim Haddad |
+| Rachid Belkacem | r.belkacem@patient.dz | 27 ans | homme, 180 cm, 68,5 kg, footballeur, prise de masse | Karim Haddad |
+| Mohamed Cherif | m.cherif@patient.dz | 58 ans | homme, 172 cm, 88,5 kg, sédentaire, diabète de type 2, rééquilibrage | Sarah Meziane |
+| Lina Hamidi | l.hamidi@patient.dz | 17 ans | femme, 160 cm, 50 kg, nageuse, **allergie aux arachides et fruits à coque** | Sarah Meziane |
+| Fatima Zohra Mansouri | f.mansouri@patient.dz | 71 ans | femme, 158 cm, 66 kg, hypertension, maintien | Dr Amina Benali (chef) |
+
+**Fichiers principaux :** `app/Models/Patient.php`, `app/Models/{Utilisateur,Nutritionniste,NutritionnisteChef}.php`, `app/Controllers/PatientController.php`, `app/Views/patients/*`, `assets/js/patient-form.js`, `assets/js/app.js` (copie), `database/installer.php`, `tests/test_patient.php`, `tests/test_http_patients.php`.
+
+**Décisions prises / écarts :**
+1. Le mot de passe provisoire n'est jamais placé dans une URL ni dans une page obtenue par POST : il est gardé une fois en session, la page « Identifiants » l'affiche puis l'efface (actualiser la page ne le montre plus).
+2. Le formulaire de création n'a pas de confirmation du mot de passe : il est généré ou saisi, puis affiché en clair sur la page d'identifiants.
+3. Le chef choisit le nutritionniste référent à la création (par défaut lui-même). Un nutritionniste crée toujours pour lui-même.
+4. IMC : la classification OMS ne concerne que les adultes. Avant 18 ans, la catégorie est remplacée par « à interpréter avec les courbes de croissance ».
+5. Par défaut, la liste n'affiche que les comptes actifs (filtre « Compte »).
+6. L'e-mail du patient est obligatoire : c'est son identifiant de connexion.
+
+**Tests effectués :**
+- Chaîne complète : `installer.php --demo --force` (5 patients créés par leur nutritionniste), `import_ciqual.php`, `seed_recettes_algeriennes.php`.
+- `php -l` sur les 83 fichiers PHP : aucune erreur.
+- `tests/lancer_tests.php` : **636 OK, 0 ÉCHEC** (12 scripts), dont :
+  - `test_patient.php` (48) : e-mail en double → rien d'écrit ; **ROLLBACK** : la ligne `patient` refusée par la base (taille 300 cm) annule aussi la ligne `utilisateur` déjà insérée ; cloisonnement (Karim ne reçoit que ses 2 patients, filtre forcé ignoré, le chef voit les 5) ; création, modification ; réaffectation (le nouveau a accès, l'ancien le perd) et ses refus ; désactivation ; mot de passe réinitialisé ; 200 mots de passe générés conformes et différents ; IMC (78 ÷ 1,65² = 28,65 → surpoids), seuils OMS 18,5 / 25 / 30 / 35 / 40, mineur.
+  - `test_http_patients.php` (63) : liste (ses patients uniquement, filtre forcé ignoré), **son patient → 200, patient d'une collègue (URL modifiée) → 403** (voir, modifier, désactiver, réinitialiser), réaffectation par un nutritionniste → 403, erreurs du formulaire (e-mail, date future, âge > 120 ans, taille, poids, téléphone, mot de passe), création avec un mot de passe généré, identifiants affichés une seule fois (non mis en cache), réinitialisation, désactivation, réaffectation par le chef puis **ancien nutritionniste → 403 et nouvelle → 200 (RG15 de bout en bout)**, **compte patient sur les pages de l'équipe → 403**.
+- Contrôle visuel : tableau de bord, dossier de Lina (allergies, IMC d'une mineure), formulaire avec « Générer ».
+- Relecture : échappement, CSRF (4 formulaires POST sur le dossier), `requirePost()` sur toutes les actions qui modifient, contrôles de propriété, SQL, textes anglais : rien à signaler.
+
+**À tester manuellement par l'étudiant :** voir la liste de contrôle de fin de phase 4.
+
+**Reste à faire / problèmes connus :** les colonnes « Programme actif » et « Dernier suivi » et les sections du dossier seront remplies en phases 5 et 6.

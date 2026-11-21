@@ -141,6 +141,23 @@ abstract class Utilisateur extends Model
         return password_hash($motDePasseClair, PASSWORD_DEFAULT);
     }
 
+    /**
+     * Mot de passe provisoire lisible, facile à dicter ou à recopier :
+     * 4 syllabes (consonne + voyelle), puis 2 chiffres, ex. « Tabimeku47 ».
+     * Il respecte la règle des mots de passe (8 caractères, une lettre, un chiffre).
+     * Les caractères ambigus (l, o, 0, 1) sont exclus. random_int() est un générateur sûr.
+     */
+    public static function genererMotDePasse(): string
+    {
+        $consonnes = 'bdfgjkmnprstvz';
+        $voyelles = 'aeiu';
+        $motDePasse = '';
+        for ($i = 0; $i < 4; $i++) {
+            $motDePasse .= $consonnes[random_int(0, strlen($consonnes) - 1)] . $voyelles[random_int(0, strlen($voyelles) - 1)];
+        }
+        return ucfirst($motDePasse) . random_int(2, 9) . random_int(2, 9);
+    }
+
     /** Le mot de passe en clair correspond-il au hachage enregistré ? */
     public function verifierMotDePasse(string $motDePasseClair): bool
     {
