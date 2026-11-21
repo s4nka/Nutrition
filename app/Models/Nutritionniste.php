@@ -94,6 +94,38 @@ class Nutritionniste extends Utilisateur
     }
 
     // ------------------------------------------------------------------
+    // Programmes (redéfinis dans NutritionnisteChef)
+    // ------------------------------------------------------------------
+
+    /**
+     * Crée un programme (brouillon) pour un patient que ce nutritionniste suit.
+     * Le nutritionniste connecté en devient l'auteur (« Élaboré par … »).
+     * @throws \DomainException si le patient est suivi par un autre nutritionniste (RG15)
+     */
+    public function creerProgramme(Patient $patient, array $donnees): Programme
+    {
+        if (!$this->peutGererPatient($patient)) {
+            throw new \DomainException('Ce patient est suivi par un autre nutritionniste.');
+        }
+        return Programme::creer($patient, $this, $donnees);
+    }
+
+    /**
+     * Programmes des patients que CE nutritionniste suit actuellement (RG15 : même
+     * ceux élaborés par un collègue avant une réaffectation), page par page.
+     * @return Programme[]
+     */
+    public function getProgrammes(string $recherche, ?string $statut, ?int $patientId, int $page): array
+    {
+        return Programme::rechercher($this->id, $recherche, $statut, $patientId, $page);
+    }
+
+    public function compterProgrammes(string $recherche, ?string $statut, ?int $patientId): int
+    {
+        return Programme::compterRecherche($this->id, $recherche, $statut, $patientId);
+    }
+
+    // ------------------------------------------------------------------
     // Enregistrement
     // ------------------------------------------------------------------
 

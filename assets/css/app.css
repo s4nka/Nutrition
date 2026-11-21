@@ -771,3 +771,412 @@ a:focus-visible,
 .identifiants dd {
     word-break: break-all;
 }
+
+/* ---------- 11. Programmes (phase 5) ---------- */
+:root {
+    /* Couleurs des niveaux (écart du total du jour à l'objectif) */
+    --niveau-vert: #2E7D5B;
+    --niveau-orange: #E8A33D;
+    --niveau-rouge: #C8473B;
+    --niveau-neutre: #9AA8A0;
+    --hachures: repeating-linear-gradient(-45deg, #F3F5F4, #F3F5F4 8px, #ECEFED 8px, #ECEFED 16px);
+}
+
+.badge-programme-brouillon {
+    background: var(--ambre-clair);
+    color: var(--ambre-fonce);
+}
+
+.badge-programme-actif {
+    background: var(--vert-clair);
+    color: var(--vert-fonce);
+}
+
+.badge-programme-termine {
+    background: #ECEEED;
+    color: #5D6B63;
+}
+
+.pastille-objectif {
+    display: inline-block;
+    background: var(--vert-clair);
+    color: var(--vert-fonce);
+    border-radius: 999px;
+    padding: .2rem .7rem;
+    margin: 0 .25rem .25rem 0;
+    font-size: .85rem;
+}
+
+.barre-semaines {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    padding: .75rem;
+}
+
+.barre-semaines .form-select {
+    width: auto;
+    flex: 1 1 14rem;
+    max-width: 22rem;
+}
+
+.legende-niveaux {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+}
+
+.puce-niveau {
+    display: inline-block;
+    width: .75rem;
+    height: .75rem;
+    border-radius: 50%;
+    vertical-align: -.05rem;
+}
+
+.puce-vert { background: var(--niveau-vert); }
+.puce-orange { background: var(--niveau-orange); }
+.puce-rouge { background: var(--niveau-rouge); }
+
+/* --- Grille, écran étroit : une carte par jour, dans l'ordre du document --- */
+.grille-programme {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+    gap: 1rem;
+}
+
+.grille-coin,
+.grille-type {
+    display: none;
+}
+
+.jour {
+    background: #fff;
+    border: 1px solid var(--bordure);
+    border-radius: var(--rayon);
+    box-shadow: var(--ombre);
+}
+
+.jour-entete {
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .6rem .75rem;
+    border-bottom: 1px solid var(--bordure);
+    background: var(--vert-clair);
+    border-radius: var(--rayon) var(--rayon) 0 0;
+}
+
+.jour-titre {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .4rem;
+}
+
+.jour-nom {
+    font-weight: 700;
+}
+
+.jour-date {
+    color: var(--texte-doux);
+    font-size: .9rem;
+}
+
+.badge-aujourdhui {
+    background: var(--ambre);
+    color: #1F2A24;
+    font-weight: 600;
+}
+
+.jour.aujourdhui .jour-entete {
+    background: var(--ambre-clair);
+}
+
+.case {
+    padding: .45rem .5rem;
+    border-bottom: 1px dashed var(--bordure);
+    min-height: 3.25rem;
+    min-width: 0;   /* la case ne s'élargit pas au-delà de sa colonne */
+}
+
+.case-type {
+    font-size: .75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .03em;
+    color: var(--texte-doux);
+    margin-bottom: .25rem;
+}
+
+.case-repas {
+    list-style: none;
+    margin: 0 0 .35rem;
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);   /* les noms longs sont tronqués (…) */
+    gap: .35rem;
+}
+
+.repas {
+    display: flex;
+    align-items: flex-start;
+    gap: .25rem;
+    background: var(--fond);
+    border: 1px solid var(--bordure);
+    border-radius: 8px;
+    padding: .3rem .1rem .3rem .4rem;
+}
+
+.repas-texte {
+    flex: 1 1 auto;
+    min-width: 0;   /* permet de tronquer un nom trop long */
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+}
+
+.repas-nom {
+    font-weight: 600;
+    font-size: .84rem;
+    color: var(--texte);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    /* deux lignes au plus, puis « … » (le nom complet est dans l'info-bulle) */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.repas-nom:hover,
+.repas-nom:focus {
+    color: var(--vert);
+    text-decoration: underline;
+}
+
+.repas-detail {
+    font-size: .78rem;
+    color: var(--texte-doux);
+}
+
+.repas-remarque {
+    font-size: .75rem;
+    color: var(--ambre-fonce);
+    font-style: italic;
+}
+
+.btn-menu-repas {
+    padding: .15rem .4rem;
+    line-height: 1;
+    color: var(--texte-doux);
+    border: 0;
+}
+
+.btn-menu-repas:hover,
+.btn-menu-repas:focus-visible {
+    background: var(--vert-clair);
+    color: var(--vert-fonce);
+}
+
+.btn-ajouter-repas {
+    width: 100%;
+    padding: .25rem;
+    border: 1px dashed var(--vert-moyen);
+    color: var(--vert);
+    background: transparent;
+    border-radius: 8px;
+}
+
+.btn-ajouter-repas:hover,
+.btn-ajouter-repas:focus-visible {
+    background: var(--vert-clair);
+    border-style: solid;
+    color: var(--vert-fonce);
+}
+
+.case-hors-programme,
+.totaux-vide,
+.totaux-note {
+    font-size: .8rem;
+    color: var(--texte-doux);
+    margin: 0;
+}
+
+.jour-totaux {
+    min-width: 0;
+    padding: .6rem .5rem .75rem;
+    display: grid;
+    gap: .45rem;
+    align-content: start;
+}
+
+.total-ligne {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .25rem;
+    font-size: .76rem;
+    line-height: 1.2;
+}
+
+.total-nom {
+    color: var(--texte-doux);
+}
+
+.total-valeur {
+    font-weight: 600;
+    text-align: right;
+}
+
+.total .progress {
+    height: .4rem;
+    margin-top: .15rem;
+    background: #E6EBE8;
+}
+
+.total-vert .progress-bar { background: var(--niveau-vert); }
+.total-orange .progress-bar { background: var(--niveau-orange); }
+.total-rouge .progress-bar { background: var(--niveau-rouge); }
+.total-neutre .progress-bar { background: var(--niveau-neutre); }
+.total-rouge .total-valeur { color: var(--niveau-rouge); }
+.total-orange .total-valeur { color: var(--ambre-fonce); }
+
+/* Jours après la fin du programme : grisés (hachures) */
+.jour.hors-programme {
+    background: var(--hachures);
+    opacity: .8;
+}
+
+.jour.hors-programme .jour-entete {
+    background: transparent;
+}
+
+/* --- Grand écran : vraie grille 7 jours × 4 types de repas --- */
+@media (min-width: 1200px) {
+    .grille-programme {
+        grid-template-columns: 5.75rem repeat(7, minmax(0, 1fr));
+        gap: 0;
+        background: #fff;
+        border: 1px solid var(--bordure);
+        border-radius: var(--rayon);
+        box-shadow: var(--ombre);
+    }
+
+    /* Le jour « s'efface » : son en-tête, ses cases et ses totaux sont placés dans la grille. */
+    .jour,
+    .jour.hors-programme {
+        display: contents;
+    }
+
+    .grille-coin,
+    .grille-type {
+        display: block;
+        grid-column: 1;
+    }
+
+    .grille-type {
+        padding: .6rem;
+        font-size: .8rem;
+        font-weight: 700;
+        color: var(--vert-fonce);
+        border-bottom: 1px dashed var(--bordure);
+        background: var(--fond);
+    }
+
+    .grille-type-totaux {
+        border-bottom: 0;
+        border-radius: 0 0 0 var(--rayon);
+    }
+
+    .grille-coin {
+        background: var(--vert-clair);
+        border-radius: var(--rayon) 0 0 0;
+        border-bottom: 1px solid var(--bordure);
+    }
+
+    .case-type {
+        display: none;
+    }
+
+    .jour-entete,
+    .case,
+    .jour-totaux {
+        border-left: 1px solid var(--bordure);
+        border-radius: 0;
+    }
+
+    .jour.hors-programme .jour-entete,
+    .jour.hors-programme .case,
+    .jour.hors-programme .jour-totaux {
+        background: var(--hachures);
+    }
+
+    .jour.aujourdhui .case,
+    .jour.aujourdhui .jour-totaux {
+        background: #FFFBF3;
+    }
+
+    .colonne-1 { grid-column: 2; }
+    .colonne-2 { grid-column: 3; }
+    .colonne-3 { grid-column: 4; }
+    .colonne-4 { grid-column: 5; }
+    .colonne-5 { grid-column: 6; }
+    .colonne-6 { grid-column: 7; }
+    .colonne-7 { grid-column: 8; }
+    .rangee-1 { grid-row: 1; }
+    .rangee-2 { grid-row: 2; }
+    .rangee-3 { grid-row: 3; }
+    .rangee-4 { grid-row: 4; }
+    .rangee-5 { grid-row: 5; }
+    .rangee-6 { grid-row: 6; }
+}
+
+/* Fenêtre « Ajouter une recette » */
+.liste-recettes-ajout {
+    display: grid;
+    gap: .5rem;
+}
+
+.recette-ajout {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+    padding: .6rem .75rem;
+    border: 1px solid var(--bordure);
+    border-radius: 10px;
+}
+
+.recette-ajout:hover {
+    background: var(--vert-clair);
+}
+
+.dates-cibles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+}
+
+/* Programmes dans le dossier patient */
+.liste-programmes {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: .5rem;
+}
+
+.liste-programmes li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    padding: .6rem .75rem;
+    border: 1px solid var(--bordure);
+    border-radius: 10px;
+}

@@ -6,6 +6,7 @@ namespace App\Controllers;
 
 use App\Core\Controller;
 use App\Models\Nutritionniste;
+use App\Models\Programme;
 use App\Models\Utilisateur;
 
 /**
@@ -17,6 +18,9 @@ final class TableauDeBordController extends Controller
 {
     public function index(): void
     {
+        // RG10 : aussi à l'affichage du tableau de bord (une session peut durer au-delà de minuit).
+        Programme::mettreAJourStatuts();
+
         $utilisateur = $this->getUtilisateur();
         $indicateurs = null;
 

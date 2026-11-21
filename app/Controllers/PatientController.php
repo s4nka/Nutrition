@@ -10,6 +10,7 @@ use App\Core\Validator;
 use App\Models\Nutritionniste;
 use App\Models\NutritionnisteChef;
 use App\Models\Patient;
+use App\Models\Programme;
 use App\Models\Utilisateur;
 
 /**
@@ -45,10 +46,13 @@ final class PatientController extends Controller
         $nbPages = max(1, (int) ceil($total / ELEMENTS_PAR_PAGE));
         $page = min($this->pageDepuisUrl(), $nbPages);
 
+        $patients = $utilisateur->getPatients($recherche, self::ETATS[$etat], $page, $filtre);
         $this->render('patients/liste', [
             'titre' => $estChef ? 'Tous les patients' : 'Mes patients',
             'estChef' => $estChef,
-            'patients' => $utilisateur->getPatients($recherche, self::ETATS[$etat], $page, $filtre),
+            'patients' => $patients,
+            // Programme actif de chaque patient de la page, en une seule requête.
+            'programmesActifs' => Programme::actifsParPatient(array_map(fn (Patient $p) => $p->getId(), $patients)),
             'nutritionnistes' => $estChef ? Nutritionniste::trouverActifs() : [],
             'recherche' => $recherche,
             'etat' => $etat,
@@ -68,9 +72,25 @@ final class PatientController extends Controller
     {
         $patient = $this->trouverPatient();
         $utilisateur = $this->nutritionniste();
+        // Programmes du patient rangés par statut (une seule requête).
+        $programmeActif = null;
+        $brouillons = [];
+        $historique = [];
+        foreach ($patient->getProgrammes() as $programme) {
+            if ($programme->getStatut() === Programme::STATUT_ACTIF) {
+                $programmeActif = $programme;
+            } elseif ($programme->getStatut() === Programme::STATUT_BROUILLON) {
+                $brouillons[] = $programme;
+            } else {
+                $historique[] = $programme;
+            }
+        }
         $this->render('patients/voir', [
             'titre' => $patient->getNomComplet(),
             'patient' => $patient,
+            'programmeActif' => $programmeActif,
+            'brouillons' => $brouillons,
+            'historique' => $historique,
             'referent' => $patient->getNutritionniste(),
             'estChef' => $utilisateur instanceof NutritionnisteChef,
             'nutritionnistes' => $utilisateur instanceof NutritionnisteChef ? Nutritionniste::trouverActifs() : [],

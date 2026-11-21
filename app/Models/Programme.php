@@ -1,0 +1,871 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use App\Core\Format;
+use App\Core\Model;
+use DateTimeImmutable;
+
+/**
+ * Programme alimentaire daté d'un patient (cahier des charges §3.6).
+ *
+ * Un programme couvre une période réelle (date de début → date de fin), découpée
+ * en « semaines » de 7 jours à partir de la date de début. Chaque jour contient
+ * des repas planifiés (RepasProgramme), rangés par type de repas.
+ *
+ * Règles :
+ * - RG08 : date de fin ≥ date de début ; un repas a une date comprise entre les deux ;
+ * - RG09 : un seul programme actif par patient (activer() termine l'ancien) ;
+ * - RG10 : un programme actif dont la date de fin est passée devient « terminé »
+ *   (mettreAJourStatuts(), appelée à la connexion et au tableau de bord) ;
+ * - RG11 : seul un brouillon peut être supprimé ;
+ * - RG14 : portions entre 0,5 et 5 par pas de 0,5 (RepasProgramme) ;
+ * - RG15 : l'auteur (nutritionniste_id) n'est conservé que pour la traçabilité
+ *   (« Élaboré par … ») ; l'ACCÈS se décide par Nutritionniste::peutGererPatient($programme->getPatient()) ;
+ * - RG16 : une recette au plus une fois par case ; la rajouter augmente ses portions.
+ *
+ * Un programme terminé est conservé tel quel (historique) : il n'est plus modifiable.
+ */
+class Programme extends Model
+{
+    public const STATUT_BROUILLON = 'brouillon';
+    public const STATUT_ACTIF = 'actif';
+    public const STATUT_TERMINE = 'termine';
+
+    public const STATUTS = [
+        self::STATUT_BROUILLON => 'Brouillon',
+        self::STATUT_ACTIF => 'Actif',
+        self::STATUT_TERMINE => 'Terminé',
+    ];
+
+    /** Modes de copie d'un jour ou d'une semaine. */
+    public const MODE_REMPLACER = 'remplacer';
+    public const MODE_AJOUTER = 'ajouter';
+
+    public const MODES = [
+        self::MODE_REMPLACER => 'Remplacer les repas existants',
+        self::MODE_AJOUTER => 'Ajouter aux repas existants',
+    ];
+
+    /** Objectifs journaliers : code du nutriment => colonne de la table programme. */
+    public const OBJECTIFS = [
+        'energie' => 'objectif_energie',
+        'proteines' => 'objectif_proteines',
+        'glucides' => 'objectif_glucides',
+        'lipides' => 'objectif_lipides',
+    ];
+
+    /** Niveaux de la comparaison aux objectifs (couleur des barres de progression). */
+    public const NIVEAU_VERT = 'vert';
+    public const NIVEAU_ORANGE = 'orange';
+    public const NIVEAU_ROUGE = 'rouge';
+    public const NIVEAU_NEUTRE = 'neutre';
+
+    /** Écart relatif à l'objectif : jusqu'à 10 % → vert, jusqu'à 20 % → orange, au-delà → rouge. */
+    public const SEUIL_VERT = 0.10;
+    public const SEUIL_ORANGE = 0.20;
+
+    /** Durée maximale d'un programme (en jours), pour garder une grille lisible. */
+    public const DUREE_MAX_JOURS = 365;
+
+    private const SQL_SELECTION = "SELECT pr.id, pr.patient_id, pr.nutritionniste_id, pr.titre, pr.date_debut, pr.date_fin,
+            pr.objectif_energie, pr.objectif_proteines, pr.objectif_glucides, pr.objectif_lipides,
+            pr.statut, pr.remarques, pr.date_creation,
+            CONCAT(pu.prenom, ' ', pu.nom) AS patient_nom, CONCAT(au.prenom, ' ', au.nom) AS auteur_nom
+        FROM programme pr
+        JOIN patient pa ON pa.utilisateur_id = pr.patient_id
+        JOIN utilisateur pu ON pu.id = pr.patient_id
+        JOIN utilisateur au ON au.id = pr.nutritionniste_id";
+
+    private ?int $id = null;
+    private int $patientId;
+    private string $patientNom = '';
+    private int $auteurId;
+    private string $auteurNom = '';
+    private string $titre = '';
+    private string $dateDebut = '';
+    private string $dateFin = '';
+    /** @var array<string, float|null> code du nutriment => objectif journalier (null = pas d'objectif) */
+    private array $objectifs = ['energie' => null, 'proteines' => null, 'glucides' => null, 'lipides' => null];
+    private string $statut = self::STATUT_BROUILLON;
+    private ?string $remarques = null;
+    private ?string $dateCreation = null;
+
+    /** Patient chargé à la demande (getPatient()). */
+    private ?Patient $patient = null;
+
+    // ------------------------------------------------------------------
+    // Recherche
+    // ------------------------------------------------------------------
+
+    public static function trouverParId(int $id): ?Programme
+    {
+        $ligne = self::lireUne(self::SQL_SELECTION . ' WHERE pr.id = ?', [$id]);
+        return $ligne === null ? null : self::depuisLigne($ligne);
+    }
+
+    /**
+     * Tous les programmes d'un patient, du plus récent au plus ancien.
+     * @return Programme[]
+     */
+    public static function trouverParPatient(int $patientId): array
+    {
+        $lignes = self::lireTout(self::SQL_SELECTION . ' WHERE pr.patient_id = ? ORDER BY pr.date_debut DESC, pr.id DESC', [$patientId]);
+        return array_map(fn (array $l) => self::depuisLigne($l), $lignes);
+    }
+
+    /**
+     * Programmes correspondant à une recherche, page par page (actifs d'abord).
+     * Appelée par Nutritionniste::getProgrammes(), qui impose son identifiant.
+     *
+     * @param int|null $referentId RG15 : programmes des patients dont c'est le nutritionniste ACTUEL (null = tous, chef)
+     * @return Programme[]
+     */
+    public static function rechercher(?int $referentId, string $texte, ?string $statut, ?int $patientId, int $page, int $parPage = ELEMENTS_PAR_PAGE): array
+    {
+        [$where, $parametres] = self::conditionsRecherche($referentId, $texte, $statut, $patientId);
+        $parametres['limite'] = $parPage;
+        $parametres['decalage'] = ($page - 1) * $parPage;
+        $lignes = self::lireTout(
+            self::SQL_SELECTION . " WHERE $where
+             ORDER BY FIELD(pr.statut, 'actif', 'brouillon', 'termine'), pr.date_debut DESC, pr.id DESC
+             LIMIT :limite OFFSET :decalage",
+            $parametres
+        );
+        return array_map(fn (array $l) => self::depuisLigne($l), $lignes);
+    }
+
+    public static function compterRecherche(?int $referentId, string $texte, ?string $statut, ?int $patientId): int
+    {
+        [$where, $parametres] = self::conditionsRecherche($referentId, $texte, $statut, $patientId);
+        return (int) self::lireValeur(
+            "SELECT COUNT(*) FROM programme pr
+             JOIN patient pa ON pa.utilisateur_id = pr.patient_id
+             JOIN utilisateur pu ON pu.id = pr.patient_id
+             WHERE $where",
+            $parametres
+        );
+    }
+
+    /** @return array{0: string, 1: array} */
+    private static function conditionsRecherche(?int $referentId, string $texte, ?string $statut, ?int $patientId): array
+    {
+        $conditions = ['1 = 1'];
+        $parametres = [];
+        if ($referentId !== null) {
+            $conditions[] = 'pa.nutritionniste_id = :referent';   // RG15 : nutritionniste actuel du patient
+            $parametres['referent'] = $referentId;
+        }
+        if (trim($texte) !== '') {
+            $conditions[] = "(pr.titre LIKE :t1 OR CONCAT(pu.prenom, ' ', pu.nom) LIKE :t2 OR pu.nom LIKE :t3)";
+            $motif = self::motifRecherche($texte);
+            $parametres += ['t1' => $motif, 't2' => $motif, 't3' => $motif];
+        }
+        if ($statut !== null) {
+            $conditions[] = 'pr.statut = :statut';
+            $parametres['statut'] = $statut;
+        }
+        if ($patientId !== null) {
+            $conditions[] = 'pr.patient_id = :patient';
+            $parametres['patient'] = $patientId;
+        }
+        return [implode(' AND ', $conditions), $parametres];
+    }
+
+    /**
+     * Programme actif de plusieurs patients (colonne « Programme actif » de la liste des patients).
+     * @param int[] $patientIds
+     * @return array<int, Programme> identifiant du patient => programme actif
+     */
+    public static function actifsParPatient(array $patientIds): array
+    {
+        if ($patientIds === []) {
+            return [];
+        }
+        $marqueurs = implode(', ', array_fill(0, count($patientIds), '?'));
+        $parametres = array_merge(array_map('intval', $patientIds), [self::STATUT_ACTIF]);
+        $resultat = [];
+        foreach (self::lireTout(self::SQL_SELECTION . " WHERE pr.patient_id IN ($marqueurs) AND pr.statut = ?", $parametres) as $ligne) {
+            $resultat[(int) $ligne['patient_id']] = self::depuisLigne($ligne);
+        }
+        return $resultat;
+    }
+
+    private static function depuisLigne(array $l): Programme
+    {
+        $p = new Programme();
+        $p->id = (int) $l['id'];
+        $p->patientId = (int) $l['patient_id'];
+        $p->patientNom = $l['patient_nom'];
+        $p->auteurId = (int) $l['nutritionniste_id'];
+        $p->auteurNom = $l['auteur_nom'];
+        $p->titre = $l['titre'];
+        $p->dateDebut = $l['date_debut'];
+        $p->dateFin = $l['date_fin'];
+        foreach (self::OBJECTIFS as $code => $colonne) {
+            $p->objectifs[$code] = $l[$colonne] === null ? null : (float) $l[$colonne];
+        }
+        $p->statut = $l['statut'];
+        $p->remarques = $l['remarques'];
+        $p->dateCreation = $l['date_creation'];
+        return $p;
+    }
+
+    // ------------------------------------------------------------------
+    // RG10 : fin automatique des programmes dépassés
+    // ------------------------------------------------------------------
+
+    /**
+     * RG10 : tout programme actif dont la date de fin est passée devient « terminé ».
+     * Appelée à chaque connexion et à l'affichage du tableau de bord.
+     * @return int nombre de programmes terminés
+     */
+    public static function mettreAJourStatuts(): int
+    {
+        return self::executer(
+            'UPDATE programme SET statut = ? WHERE statut = ? AND date_fin < CURDATE()',
+            [self::STATUT_TERMINE, self::STATUT_ACTIF]
+        )->rowCount();
+    }
+
+    // ------------------------------------------------------------------
+    // Création et modification des informations
+    // ------------------------------------------------------------------
+
+    /**
+     * Crée un programme (statut brouillon) pour un patient.
+     * Le contrôle d'accès est fait avant, par Nutritionniste::creerProgramme().
+     *
+     * @param array{titre: string, date_debut: string, date_fin: string, objectifs: array<string, ?float>, remarques: ?string} $donnees
+     * @throws \DomainException si les dates ne respectent pas RG08 ou si un objectif est invalide
+     */
+    public static function creer(Patient $patient, Nutritionniste $auteur, array $donnees): Programme
+    {
+        $programme = new Programme();
+        $programme->patientId = $patient->getId();
+        $programme->patientNom = $patient->getNomComplet();
+        $programme->patient = $patient;
+        $programme->auteurId = $auteur->getId();
+        $programme->auteurNom = $auteur->getNomComplet();
+        $programme->appliquerDonnees($donnees);
+
+        self::executer(
+            'INSERT INTO programme (patient_id, nutritionniste_id, titre, date_debut, date_fin,
+                objectif_energie, objectif_proteines, objectif_glucides, objectif_lipides, statut, remarques)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            array_merge(
+                [$programme->patientId, $programme->auteurId, $programme->titre, $programme->dateDebut, $programme->dateFin],
+                $programme->objectifsPourLaBase(),
+                [self::STATUT_BROUILLON, $programme->remarques]
+            )
+        );
+        $programme->id = (int) self::db()->lastInsertId();
+        return $programme;
+    }
+
+    /**
+     * Modifie les informations (titre, dates, objectifs, remarques).
+     * RG08 : si des repas déjà planifiés tomberaient hors des nouvelles dates, on refuse
+     * et on dit combien (il faut d'abord les retirer, aucun repas n'est supprimé en silence).
+     *
+     * @throws \DomainException
+     */
+    public function modifier(array $donnees): void
+    {
+        $this->verifierModifiable();
+        $copie = clone $this;
+        $copie->appliquerDonnees($donnees);   // valide sans toucher à l'objet tant que tout n'est pas correct
+
+        $nbHorsDates = (int) self::lireValeur(
+            'SELECT COUNT(*) FROM repas_programme WHERE programme_id = ? AND (date_repas < ? OR date_repas > ?)',
+            [$this->id, $copie->dateDebut, $copie->dateFin]
+        );
+        if ($nbHorsDates > 0) {
+            throw new \DomainException('Impossible de changer les dates : ' . $nbHorsDates . ' repas planifié'
+                . ($nbHorsDates > 1 ? 's seraient' : ' serait') . ' en dehors de la nouvelle période (du '
+                . Format::date($copie->dateDebut) . ' au ' . Format::date($copie->dateFin) . '). '
+                . 'Retirez d\'abord ces repas, ou choisissez des dates qui les contiennent.');
+        }
+        $this->appliquerDonnees($donnees);
+        self::executer(
+            'UPDATE programme SET titre = ?, date_debut = ?, date_fin = ?, objectif_energie = ?, objectif_proteines = ?,
+                objectif_glucides = ?, objectif_lipides = ?, remarques = ? WHERE id = ?',
+            array_merge([$this->titre, $this->dateDebut, $this->dateFin], $this->objectifsPourLaBase(), [$this->remarques, $this->id])
+        );
+    }
+
+    /**
+     * Copie et vérifie les informations du programme (RG08, durée, objectifs > 0).
+     * Le contrôleur valide déjà le formulaire ; ces contrôles protègent le modèle
+     * quand il est appelé autrement (installateur, tests).
+     */
+    private function appliquerDonnees(array $donnees): void
+    {
+        $titre = trim((string) ($donnees['titre'] ?? ''));
+        if ($titre === '') {
+            throw new \DomainException('Le titre du programme est obligatoire.');
+        }
+        $debut = DateTimeImmutable::createFromFormat('!Y-m-d', (string) ($donnees['date_debut'] ?? ''));
+        $fin = DateTimeImmutable::createFromFormat('!Y-m-d', (string) ($donnees['date_fin'] ?? ''));
+        if ($debut === false || $fin === false) {
+            throw new \DomainException('Les dates du programme ne sont pas valides.');
+        }
+        if ($fin < $debut) {
+            throw new \DomainException('La date de fin doit être égale ou postérieure à la date de début.');   // RG08
+        }
+        if ($debut->diff($fin)->days + 1 > self::DUREE_MAX_JOURS) {
+            throw new \DomainException('Un programme ne peut pas dépasser ' . self::DUREE_MAX_JOURS . ' jours.');
+        }
+        foreach (array_keys(self::OBJECTIFS) as $code) {
+            $valeur = $donnees['objectifs'][$code] ?? null;
+            if ($valeur !== null && $valeur <= 0) {
+                throw new \DomainException('Un objectif journalier doit être strictement positif.');
+            }
+            $this->objectifs[$code] = $valeur === null ? null : (float) $valeur;
+        }
+        $remarques = trim((string) ($donnees['remarques'] ?? ''));
+        $this->titre = $titre;
+        $this->dateDebut = $debut->format('Y-m-d');
+        $this->dateFin = $fin->format('Y-m-d');
+        $this->remarques = $remarques === '' ? null : $remarques;
+    }
+
+    /** Objectifs dans l'ordre des colonnes, au format attendu par la base. @return array<int, ?string> */
+    private function objectifsPourLaBase(): array
+    {
+        return array_map(fn (?float $v) => $v === null ? null : (string) $v, array_values($this->objectifs));
+    }
+
+    // ------------------------------------------------------------------
+    // Calendrier : jours et semaines du programme
+    // ------------------------------------------------------------------
+
+    /** Nombre de jours du programme (bornes incluses). */
+    public function getNbJours(): int
+    {
+        return self::jour($this->dateDebut)->diff(self::jour($this->dateFin))->days + 1;
+    }
+
+    /** Nombre de semaines (blocs de 7 jours à partir de la date de début ; la dernière peut être incomplète). */
+    public function getNbSemaines(): int
+    {
+        return (int) ceil($this->getNbJours() / 7);
+    }
+
+    /** RG08 : la date (AAAA-MM-JJ) fait-elle partie du programme ? */
+    public function contientDate(string $date): bool
+    {
+        // Les dates AAAA-MM-JJ se comparent correctement comme des textes.
+        return $date >= $this->dateDebut && $date <= $this->dateFin;
+    }
+
+    /** Premier jour de la semaine numéro $numero (1 = semaine de la date de début). */
+    public function debutSemaine(int $numero): DateTimeImmutable
+    {
+        return self::jour($this->dateDebut)->modify('+' . (7 * ($numero - 1)) . ' days');
+    }
+
+    /** Les 7 dates (AAAA-MM-JJ) de la semaine, y compris celles après la fin du programme (grisées). @return string[] */
+    public function getJoursSemaine(int $numero): array
+    {
+        $debut = $this->debutSemaine($numero);
+        $jours = [];
+        for ($i = 0; $i < 7; $i++) {
+            $jours[] = $debut->modify("+$i days")->format('Y-m-d');
+        }
+        return $jours;
+    }
+
+    /** Numéro de la semaine qui contient la date (1 si la date est avant le programme, la dernière si elle est après). */
+    public function numeroSemaineDe(string $date): int
+    {
+        if ($date <= $this->dateDebut) {
+            return 1;
+        }
+        if ($date > $this->dateFin) {
+            return $this->getNbSemaines();
+        }
+        return intdiv(self::jour($this->dateDebut)->diff(self::jour($date))->days, 7) + 1;
+    }
+
+    /** La semaine existe-t-elle dans ce programme ? */
+    public function semaineExiste(int $numero): bool
+    {
+        return $numero >= 1 && $numero <= $this->getNbSemaines();
+    }
+
+    /**
+     * Semaines du programme, pour la navigation : « Semaine 1 — du 07/12 au 13/12 ».
+     * @return array<int, array{numero: int, debut: string, fin: string, libelle: string}>
+     */
+    public function getSemaines(): array
+    {
+        $semaines = [];
+        for ($n = 1; $n <= $this->getNbSemaines(); $n++) {
+            $debut = $this->debutSemaine($n);
+            $fin = min($debut->modify('+6 days'), self::jour($this->dateFin));
+            $semaines[$n] = [
+                'numero' => $n,
+                'debut' => $debut->format('Y-m-d'),
+                'fin' => $fin->format('Y-m-d'),
+                'libelle' => 'Semaine ' . $n . ' — du ' . $debut->format('d/m') . ' au ' . $fin->format('d/m'),
+            ];
+        }
+        return $semaines;
+    }
+
+    // ------------------------------------------------------------------
+    // Repas et apports
+    // ------------------------------------------------------------------
+
+    /** @return RepasProgramme[] repas planifiés à cette date (AAAA-MM-JJ) */
+    public function getRepasDuJour(string $date): array
+    {
+        return RepasProgramme::trouverParProgramme($this->id, $date, $date);
+    }
+
+    /**
+     * Repas de la semaine numéro $numero : une requête pour les repas, puis leurs recettes d'un coup.
+     * @return RepasProgramme[]
+     */
+    public function getRepasSemaine(int $numero): array
+    {
+        $jours = $this->getJoursSemaine($numero);
+        return RepasProgramme::trouverParProgramme($this->id, $jours[0], $jours[6]);
+    }
+
+    /** Apports d'une journée : somme des apports de ses repas planifiés (cahier §5). */
+    public function calculerApportsJour(string $date): ApportsNutritionnels
+    {
+        return self::sommerApports($this->getRepasDuJour($date));
+    }
+
+    /**
+     * Somme des apports d'une liste de repas (déjà chargés : la grille d'une semaine
+     * calcule ainsi ses 7 journées sans nouvelle requête).
+     * @param RepasProgramme[] $repas
+     */
+    public static function sommerApports(array $repas): ApportsNutritionnels
+    {
+        $total = ApportsNutritionnels::vide();
+        foreach ($repas as $r) {
+            $total = $total->ajouter($r->calculerApports());
+        }
+        return $total;
+    }
+
+    /** Comparaison des apports d'une journée aux objectifs du programme (voir comparerApports()). */
+    public function comparerAuxObjectifs(string $date): array
+    {
+        $repas = $this->getRepasDuJour($date);
+        return $this->comparerApports(self::sommerApports($repas), count($repas));
+    }
+
+    /**
+     * Pour chaque objectif (énergie, protéines, glucides, lipides) : valeur du jour,
+     * cible, rapport valeur ÷ cible, écart relatif et niveau (vert / orange / rouge).
+     * Sans objectif, ou un jour sans aucun repas planifié, le niveau est « neutre ».
+     *
+     * @return array<string, array{valeur: ?float, cible: ?float, ratio: ?float, ecart: ?float, niveau: string, complet: bool}>
+     */
+    public function comparerApports(ApportsNutritionnels $apports, int $nbRepas): array
+    {
+        $resultat = [];
+        foreach ($this->objectifs as $code => $cible) {
+            $valeur = $apports->get($code);
+            $ratio = ($cible === null || $nbRepas === 0) ? null : ($valeur ?? 0.0) / $cible;
+            $resultat[$code] = [
+                'valeur' => $valeur,
+                'cible' => $cible,
+                'ratio' => $ratio,
+                'ecart' => $ratio === null ? null : abs($ratio - 1),
+                'niveau' => $nbRepas === 0 ? self::NIVEAU_NEUTRE : self::niveauEcart($valeur, $cible),
+                'complet' => $apports->estComplet($code),
+            ];
+        }
+        return $resultat;
+    }
+
+    /**
+     * Niveau d'une valeur par rapport à sa cible : écart relatif = |valeur − cible| ÷ cible.
+     * Jusqu'à 10 % (inclus) → vert ; jusqu'à 20 % (inclus) → orange ; au-delà → rouge ;
+     * pas de cible → neutre. Une valeur inconnue compte pour 0.
+     *
+     * L'écart est arrondi à 6 décimales avant la comparaison : en virgule flottante,
+     * 2 200 ÷ 2 000 − 1 donne 0,10000000000000009 et « exactement 10 % » serait sinon classé orange.
+     */
+    public static function niveauEcart(?float $valeur, ?float $cible): string
+    {
+        if ($cible === null || $cible <= 0) {
+            return self::NIVEAU_NEUTRE;
+        }
+        $ecart = round(abs(($valeur ?? 0.0) - $cible) / $cible, 6);
+        if ($ecart <= self::SEUIL_VERT) {
+            return self::NIVEAU_VERT;
+        }
+        return $ecart <= self::SEUIL_ORANGE ? self::NIVEAU_ORANGE : self::NIVEAU_ROUGE;
+    }
+
+    // ------------------------------------------------------------------
+    // Édition de la grille
+    // ------------------------------------------------------------------
+
+    /**
+     * Ajoute une recette dans une case (date + type de repas).
+     * RG16 : si la recette est déjà dans la case, ses portions sont additionnées
+     * (plafonnées à 5, RG14) au lieu de créer une seconde ligne.
+     *
+     * @return array{repas: RepasProgramme, fusion: bool, plafonne: bool}
+     *         fusion = la recette était déjà présente ; plafonne = la somme dépassait 5
+     * @throws \DomainException RG08 (date hors programme), RG14 (portions), programme terminé
+     */
+    public function ajouterRepas(string $date, string $type, Recette $recette, float $nbPortions): array
+    {
+        $this->verifierModifiable();
+        $this->verifierDateDansProgramme($date);
+        if (!isset(RepasProgramme::TYPES[$type])) {
+            throw new \DomainException('Type de repas inconnu.');
+        }
+        if (!RepasProgramme::portionsValides($nbPortions)) {
+            throw new \DomainException(RepasProgramme::messagePortions());
+        }
+        return self::enTransaction(function () use ($date, $type, $recette, $nbPortions): array {
+            $existant = $this->trouverDansCase($date, $type, $recette->getId());
+            if ($existant === null) {
+                $repas = new RepasProgramme($this->id, $date, $type, $recette, $nbPortions);
+                $repas->inserer();
+                return ['repas' => $repas, 'fusion' => false, 'plafonne' => false];
+            }
+            $somme = $existant->getNbPortions() + $nbPortions;
+            $existant->modifierPortions(min($somme, RepasProgramme::PORTIONS_MAX));
+            return ['repas' => $existant, 'fusion' => true, 'plafonne' => $somme > RepasProgramme::PORTIONS_MAX];
+        });
+    }
+
+    /**
+     * Copie les repas d'un jour vers une ou plusieurs dates du programme.
+     * Mode « remplacer » : les repas de la date cible sont d'abord retirés.
+     * Mode « ajouter » : RG16, une recette déjà présente dans la case cible est ignorée et comptée.
+     * Une date cible hors du programme (RG08) est ignorée et ses repas sont comptés.
+     *
+     * @param string[] $cibles dates AAAA-MM-JJ
+     * @return array{copies: int, doublons: int, hors_dates: int, retires: int} bilan de la copie
+     */
+    public function copierJour(string $source, array $cibles, string $mode): array
+    {
+        $this->verifierModifiable();
+        $this->verifierMode($mode);
+        $this->verifierDateDansProgramme($source);
+        return self::enTransaction(function () use ($source, $cibles, $mode): array {
+            $bilan = self::bilanVide();
+            $repasSource = $this->getRepasDuJour($source);
+            foreach (array_unique($cibles) as $cible) {
+                if ($cible === $source) {
+                    continue;
+                }
+                if (!$this->contientDate($cible)) {
+                    $bilan['hors_dates'] += count($repasSource);
+                    continue;
+                }
+                $this->copierRepasVers($repasSource, $cible, $mode, $bilan);
+            }
+            return $bilan;
+        });
+    }
+
+    /**
+     * Copie une semaine vers une autre : jour 1 → jour 1, jour 2 → jour 2…
+     * Les jours cibles situés après la fin du programme sont ignorés et leurs repas
+     * comptés dans le bilan (aucun repas n'est jamais créé hors des dates, RG08).
+     *
+     * @return array{copies: int, doublons: int, hors_dates: int, retires: int}
+     */
+    public function copierSemaine(int $numero, int $semaineCible, string $mode): array
+    {
+        $this->verifierModifiable();
+        $this->verifierMode($mode);
+        if (!$this->semaineExiste($numero) || !$this->semaineExiste($semaineCible)) {
+            throw new \DomainException('Cette semaine n\'existe pas dans le programme.');
+        }
+        if ($numero === $semaineCible) {
+            throw new \DomainException('Choisissez une autre semaine que celle que vous copiez.');
+        }
+        return self::enTransaction(function () use ($numero, $semaineCible, $mode): array {
+            $bilan = self::bilanVide();
+            $parJour = [];
+            foreach ($this->getRepasSemaine($numero) as $repas) {
+                $parJour[$repas->getDateRepas()][] = $repas;
+            }
+            $joursSource = $this->getJoursSemaine($numero);
+            $joursCible = $this->getJoursSemaine($semaineCible);
+            foreach ($joursSource as $i => $source) {
+                if (!$this->contientDate($source)) {
+                    continue;   // jour après la fin du programme : rien à copier
+                }
+                $repasSource = $parJour[$source] ?? [];
+                if (!$this->contientDate($joursCible[$i])) {
+                    $bilan['hors_dates'] += count($repasSource);
+                    continue;
+                }
+                $this->copierRepasVers($repasSource, $joursCible[$i], $mode, $bilan);
+            }
+            return $bilan;
+        });
+    }
+
+    /**
+     * Retire tous les repas d'une date.
+     * @return int nombre de repas retirés
+     */
+    public function viderJour(string $date): int
+    {
+        $this->verifierModifiable();
+        $this->verifierDateDansProgramme($date);
+        return self::executer('DELETE FROM repas_programme WHERE programme_id = ? AND date_repas = ?', [$this->id, $date])->rowCount();
+    }
+
+    /**
+     * Copie une liste de repas vers une date (partie commune à copierJour() et copierSemaine()).
+     * @param RepasProgramme[] $repasSource
+     */
+    private function copierRepasVers(array $repasSource, string $cible, string $mode, array &$bilan): void
+    {
+        if ($mode === self::MODE_REMPLACER) {
+            $bilan['retires'] += self::executer(
+                'DELETE FROM repas_programme WHERE programme_id = ? AND date_repas = ?',
+                [$this->id, $cible]
+            )->rowCount();
+        }
+        foreach ($repasSource as $repas) {
+            if ($this->trouverDansCase($cible, $repas->getTypeRepas(), $repas->getRecette()->getId()) !== null) {
+                $bilan['doublons']++;   // RG16 : déjà dans la case cible, ignorée
+                continue;
+            }
+            (new RepasProgramme($this->id, $cible, $repas->getTypeRepas(), $repas->getRecette(), $repas->getNbPortions(), $repas->getRemarque()))->inserer();
+            $bilan['copies']++;
+        }
+    }
+
+    /** Repas de cette recette dans la case (date, type), s'il existe (RG16). */
+    private function trouverDansCase(string $date, string $type, int $recetteId): ?RepasProgramme
+    {
+        $id = self::lireValeur(
+            'SELECT id FROM repas_programme WHERE programme_id = ? AND date_repas = ? AND type_repas = ? AND recette_id = ?',
+            [$this->id, $date, $type, $recetteId]
+        );
+        return $id === null ? null : RepasProgramme::trouverParId((int) $id);
+    }
+
+    /** @return array{copies: int, doublons: int, hors_dates: int, retires: int} */
+    private static function bilanVide(): array
+    {
+        return ['copies' => 0, 'doublons' => 0, 'hors_dates' => 0, 'retires' => 0];
+    }
+
+    // ------------------------------------------------------------------
+    // Cycle de vie : brouillon → actif → terminé
+    // ------------------------------------------------------------------
+
+    /**
+     * RG09 : autre programme actif du même patient, qui serait terminé par activer().
+     * Le contrôleur l'utilise pour demander une confirmation qui le nomme.
+     */
+    public function getProgrammeActifConcurrent(): ?Programme
+    {
+        $id = self::lireValeur(
+            'SELECT id FROM programme WHERE patient_id = ? AND statut = ? AND id <> ? ORDER BY id LIMIT 1',
+            [$this->patientId, self::STATUT_ACTIF, $this->id]
+        );
+        return $id === null ? null : self::trouverParId((int) $id);
+    }
+
+    /**
+     * Active le programme : il devient visible pour le patient.
+     * RG09 : l'éventuel programme actif du patient passe à « terminé », dans la même transaction.
+     *
+     * @return Programme|null le programme qui a été terminé (null s'il n'y en avait pas)
+     * @throws \DomainException si le programme n'est pas un brouillon ou si sa date de fin est passée
+     */
+    public function activer(): ?Programme
+    {
+        if ($this->statut !== self::STATUT_BROUILLON) {
+            throw new \DomainException('Seul un programme en brouillon peut être activé.');
+        }
+        if ($this->dateFin < (new DateTimeImmutable('today'))->format('Y-m-d')) {
+            throw new \DomainException('La date de fin de ce programme est dépassée : modifiez ses dates avant de l\'activer.');
+        }
+        return self::enTransaction(function (): ?Programme {
+            // FOR UPDATE : verrouille les programmes actifs du patient jusqu'à la fin de la transaction,
+            // pour que deux activations simultanées ne laissent pas deux programmes actifs.
+            $idAncien = self::lireValeur(
+                'SELECT id FROM programme WHERE patient_id = ? AND statut = ? AND id <> ? ORDER BY id LIMIT 1 FOR UPDATE',
+                [$this->patientId, self::STATUT_ACTIF, $this->id]
+            );
+            $ancien = $idAncien === null ? null : self::trouverParId((int) $idAncien);
+            if ($ancien !== null) {
+                $ancien->terminer();
+            }
+            self::executer('UPDATE programme SET statut = ? WHERE id = ?', [self::STATUT_ACTIF, $this->id]);
+            $this->statut = self::STATUT_ACTIF;
+            return $ancien;
+        });
+    }
+
+    /**
+     * Termine un programme actif avant sa date de fin. Il rejoint l'historique (non modifiable).
+     * @throws \DomainException si le programme n'est pas actif
+     */
+    public function terminer(): void
+    {
+        if ($this->statut !== self::STATUT_ACTIF) {
+            throw new \DomainException('Seul un programme actif peut être terminé.');
+        }
+        self::executer('UPDATE programme SET statut = ? WHERE id = ?', [self::STATUT_TERMINE, $this->id]);
+        $this->statut = self::STATUT_TERMINE;
+    }
+
+    /**
+     * Supprime le programme et ses repas (suppression en cascade).
+     * @throws \DomainException RG11 : seul un brouillon peut être supprimé
+     */
+    public function supprimer(): void
+    {
+        if ($this->statut !== self::STATUT_BROUILLON) {
+            throw new \DomainException('Seul un programme en brouillon peut être supprimé : un programme actif ou terminé est conservé pour l\'historique.');
+        }
+        self::executer('DELETE FROM programme WHERE id = ?', [$this->id]);
+    }
+
+    /** Un programme terminé est conservé tel quel : ni ses informations ni sa grille ne changent. */
+    public function estModifiable(): bool
+    {
+        return $this->statut !== self::STATUT_TERMINE;
+    }
+
+    /** @throws \DomainException si le programme est terminé */
+    public function verifierModifiable(): void
+    {
+        if (!$this->estModifiable()) {
+            throw new \DomainException('Ce programme est terminé : il est conservé tel quel dans l\'historique et ne peut plus être modifié.');
+        }
+    }
+
+    /** @throws \DomainException RG08 */
+    private function verifierDateDansProgramme(string $date): void
+    {
+        if (!$this->contientDate($date)) {
+            throw new \DomainException('Cette date est en dehors du programme (du ' . Format::date($this->dateDebut)
+                . ' au ' . Format::date($this->dateFin) . ').');
+        }
+    }
+
+    private function verifierMode(string $mode): void
+    {
+        if (!isset(self::MODES[$mode])) {
+            throw new \DomainException('Mode de copie inconnu.');
+        }
+    }
+
+    /** Date AAAA-MM-JJ → objet date (à minuit). */
+    private static function jour(string $date): DateTimeImmutable
+    {
+        return DateTimeImmutable::createFromFormat('!Y-m-d', $date);
+    }
+
+    // ------------------------------------------------------------------
+    // Accesseurs
+    // ------------------------------------------------------------------
+
+    public function getId(): ?int
+    {
+        return $this->id;
+    }
+
+    public function getPatientId(): int
+    {
+        return $this->patientId;
+    }
+
+    public function getPatientNom(): string
+    {
+        return $this->patientNom;
+    }
+
+    /** Patient du programme : c'est lui qui décide de l'accès (RG15, via peutGererPatient()). */
+    public function getPatient(): Patient
+    {
+        if ($this->patient === null) {
+            $patient = Utilisateur::trouverParId($this->patientId);
+            if (!$patient instanceof Patient) {
+                throw new \LogicException('Le patient du programme est introuvable.');
+            }
+            $this->patient = $patient;
+        }
+        return $this->patient;
+    }
+
+    /** Auteur du programme (« Élaboré par … »), conservé pour la traçabilité (RG15). */
+    public function getAuteur(): ?Nutritionniste
+    {
+        $auteur = Utilisateur::trouverParId($this->auteurId);
+        return $auteur instanceof Nutritionniste ? $auteur : null;
+    }
+
+    public function getAuteurId(): int
+    {
+        return $this->auteurId;
+    }
+
+    public function getAuteurNom(): string
+    {
+        return $this->auteurNom;
+    }
+
+    public function getTitre(): string
+    {
+        return $this->titre;
+    }
+
+    public function getDateDebut(): string
+    {
+        return $this->dateDebut;
+    }
+
+    public function getDateFin(): string
+    {
+        return $this->dateFin;
+    }
+
+    /** @return array<string, float|null> code => objectif journalier */
+    public function getObjectifs(): array
+    {
+        return $this->objectifs;
+    }
+
+    public function getObjectif(string $code): ?float
+    {
+        return $this->objectifs[$code] ?? null;
+    }
+
+    public function getStatut(): string
+    {
+        return $this->statut;
+    }
+
+    public function getLibelleStatut(): string
+    {
+        return self::STATUTS[$this->statut];
+    }
+
+    public function getRemarques(): ?string
+    {
+        return $this->remarques;
+    }
+
+    public function getDateCreation(): ?string
+    {
+        return $this->dateCreation;
+    }
+}

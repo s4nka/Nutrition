@@ -24,13 +24,16 @@ Vérifié le 20/11/2026 (phase 0).
 | Git | 2.54, dépôt initialisé en phase 1 (branche `main`) |
 | Bibliothèques front (locales, `assets/vendor/`) | Bootstrap 5.3.3, Bootstrap Icons 1.11.3, Chart.js 4.4.1 (téléchargées depuis le registre npm) |
 
-**Installation / réinstallation :**
+**Installation complète de la démonstration** (dans cet ordre ; chaque script a besoin du précédent) :
 ```
 C:\wamp64\bin\php\php8.3.28\php.exe database/installer.php --demo --force
+C:\wamp64\bin\php\php8.3.28\php.exe database/import_ciqual.php database/data/ciqual.csv
+C:\wamp64\bin\php\php8.3.28\php.exe database/seed_recettes_algeriennes.php
+C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 ```
 (sans `--demo`, l'installateur demande l'identité du chef ou la lit dans `--chef-nom=… --chef-prenom=… --chef-email=… --chef-mdp=…`)
 
-**Tests :** `C:\wamp64\bin\php\php8.3.28\php.exe tests/lancer_tests.php` (WAMP démarré, base installée avec `--demo`).
+**Tests :** `C:\wamp64\bin\php\php8.3.28\php.exe tests/lancer_tests.php` (WAMP démarré, installation complète ci-dessus).
 
 **Comptes de démonstration** (mot de passe pour tous : `Demo@2026`) :
 
@@ -40,7 +43,7 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/installer.php --demo --force
 | Nutritionniste | Karim Haddad | k.haddad@nutrition.dz |
 | Nutritionniste | Sarah Meziane | s.meziane@nutrition.dz |
 
-(Les patients de démonstration arrivent en phase 4.)
+Patients de démonstration (même mot de passe) : tableau de la phase 4. Leurs programmes : phase 5.
 
 ---
 
@@ -369,3 +372,50 @@ Les 4 macronutriments sont complets pour les 34 recettes. **5 recettes à faire 
 **À tester manuellement par l'étudiant :** voir la liste de contrôle de fin de phase 4.
 
 **Reste à faire / problèmes connus :** les colonnes « Programme actif » et « Dernier suivi » et les sections du dossier seront remplies en phases 5 et 6.
+
+---
+
+## Phase 5 — Programmes alimentaires : grille, objectifs, copies, activation — 21/11/2026
+
+**Fait :**
+- **Modèles** :
+  - `Programme` : statuts et libellés, `creer()`, `modifier()` (RG08 : refus avec le nombre de repas qui sortiraient des nouvelles dates), semaines de 7 jours (`getSemaines()` → « Semaine 1 — du 16/11 au 22/11 », `getJoursSemaine()`, `numeroSemaineDe()`), `getRepasDuJour()`, `getRepasSemaine()` (une requête pour les repas, puis toutes les recettes d'un coup), `calculerApportsJour()`, `comparerAuxObjectifs()` / `comparerApports()` / `niveauEcart()` (vert ≤ 10 %, orange ≤ 20 %, rouge au-delà, neutre sans objectif), `ajouterRepas()` (RG16 : portions additionnées, plafonnées à 5), `copierJour()` et `copierSemaine()` (modes remplacer / ajouter ; bilan : copiés, doublons RG16 ignorés, repas hors dates ignorés, repas remplacés), `viderJour()`, `getProgrammeActifConcurrent()` + `activer()` (RG09, transaction avec `SELECT … FOR UPDATE`), `terminer()`, `supprimer()` (RG11), `mettreAJourStatuts()` (RG10).
+  - `RepasProgramme` : `TYPES` (Petit-déjeuner, Déjeuner, Collation, Dîner), `portionsValides()` (RG14), `choixPortions()`, `calculerApports()` = apports d'une portion × portions prévues, `modifierPortions()`, `modifierRemarque()`, `retirer()`.
+  - `Nutritionniste::creerProgramme()`, `getProgrammes()` / `compterProgrammes()` (redéfinies dans `NutritionnisteChef`) ; `Patient::getProgrammes()`, `getProgrammeActif()`, `getHistorique()` ; `Recette::trouverParIds()` et `Recette::rechercherParApports()` (requête agrégée : énergie max. et protéines min. par portion).
+  - L'ajout (RG16), les copies et l'activation sont faits dans des transactions.
+- **RG15 partout** : chaque action de `ProgrammeController` (pages, activation, 8 points d'accès JSON) passe par `trouverProgramme()` ou `trouverRepas()`, qui appellent `peutGererPatient($programme->getPatient())`, jamais `programme.nutritionniste_id`. Les listes filtrent sur le nutritionniste ACTUEL du patient. « Élaboré par … » sur l'éditeur, la liste des programmes et le dossier.
+- **RG10 branchée** à la connexion (`AuthController`, comme dans le diagramme de séquence) et à l'affichage du tableau de bord.
+- **Éditeur** (`programmes/voir` + `assets/js/programme-editeur.js`) : en-tête (patient, période, statut, objectifs, remarques, allergies, boutons selon le statut), navigation par semaine (boutons + liste ; l'adresse garde la semaine), grille 7 jours × 4 types de repas sur grand écran (≥ 1 200 px) et une carte par jour sur écran étroit, jours après la fin hachurés, « Aujourd'hui » mis en évidence. Dans chaque case : recettes (nom → fiche, portions, kcal, remarque) avec un menu Modifier les portions / Ajouter une remarque / Retirer ; bouton « + » → fenêtre de recherche (nom, catégorie, énergie max. et protéines min. par portion, nombre de portions). Totaux du jour avec barres colorées et info-bulle (valeur, objectif, %). Menu du jour : Copier vers… (une ou plusieurs dates, mode), Vider. « Copier cette semaine vers… ». Messages en toasts, sans rechargement. Le serveur renvoie la semaine déjà mise en forme : le JavaScript ne fait aucun calcul et insère les textes avec `textContent`.
+- **Pages** : liste « Programmes » (recherche patient ou titre, filtre statut, filtre patient depuis un lien, pagination, état vide), formulaire des informations (création depuis le dossier patient, modification), activation avec une fenêtre qui nomme le programme qui sera terminé, dossier patient (programme actif, brouillons, historique avec « Consulter »), colonne « Programme actif » de la liste des patients, entrée de menu « Programmes ».
+- **Données de démonstration** (`database/seed_programmes_demo.php`) : 3 programmes actifs (Yasmine 4 semaines, la 4e laissée vide pour montrer la copie de semaine ; Rachid 3 semaines ; M. Cherif 4 semaines), 1 brouillon pour Rachid (pour montrer RG09), 2 programmes terminés (Lina, Mme Mansouri) : 793 repas, menus algériens variés avec petits-déjeuners et collations, aucune recette avec arachides ou fruits à coque pour Lina.
+- Diagramme de classes mis à jour (méthodes réellement écrites) et rendu de nouveau.
+
+**Fichiers principaux :** `app/Models/{Programme,RepasProgramme}.php`, `app/Controllers/ProgrammeController.php`, `app/Views/programmes/{liste,formulaire,voir}.php`, `assets/js/programme-editeur.js`, `assets/css/app.css` (section 11), `database/seed_programmes_demo.php`, `tests/{test_programme,test_http_programmes}.php`. Modifiés : `Recette`, `Nutritionniste`, `NutritionnisteChef`, `Patient`, `PatientController`, `AuthController`, `TableauDeBordController`, `Router`, `fonctions.php`, `app.js`, vues du dossier et de la liste des patients, gabarit de l'équipe, `docs/uml/classes.puml`.
+
+**Décisions prises / écarts par rapport au cahier :**
+1. **Programmes de démonstration dans un script séparé** (`seed_programmes_demo.php`) et non dans `installer.php --demo` comme demandé : l'installateur s'exécute avant l'import Ciqual et les recettes, il ne peut donc pas planifier de repas. Ordre d'installation mis à jour (en haut de ce fichier et cahier §8.3). Le passage d'un programme passé à « terminé » y est écrit en SQL, car `activer()` refuse un programme dont la date de fin est dépassée.
+2. Couleurs : écart relatif arrondi à 6 décimales avant la comparaison (sinon 2 200 / 2 000 donne 10,000000000000009 % → orange). Un jour sans aucun repas est « neutre » (les jours pas encore préparés ne sont pas tout rouges). Reporté au cahier §3.6.
+3. Un programme **terminé** est en lecture seule (informations et grille). Seul un brouillon peut être activé, et pas si sa date de fin est passée.
+4. Activation : le formulaire renvoie l'identifiant du programme annoncé dans la fenêtre de confirmation ; si la situation a changé entre-temps, l'activation est refusée et redemandée.
+5. Durée maximale d'un programme : 365 jours. Semaines de 7 jours à partir de la date de début (non alignées sur le lundi), comme demandé.
+6. Mode de copie par défaut : « ajouter » (rien n'est effacé sans le choisir). Une date cible égale à la date source est ignorée.
+7. Totaux du jour : la valeur est affichée ; l'objectif et le pourcentage sont dans l'info-bulle (les objectifs sont rappelés dans l'en-tête), pour rester lisible dans une colonne étroite.
+8. Diagramme de classes adapté au code : dates passées en texte `AAAA-MM-JJ` (le format de `<input type="date">`), `ajouterRepas()` renvoie le repas et l'indication de fusion RG16, `copierJour()` / `copierSemaine()` renvoient le bilan.
+9. `asset()` ajoute `?v=date de modification` : sans cela, le navigateur gardait l'ancienne feuille de style après une mise à jour (constaté pendant le contrôle visuel).
+10. `app.js` : une confirmation annulée ne peut plus être envoyée par une confirmation suivante (la fenêtre est partagée avec l'éditeur).
+
+**Tests effectués :**
+- Chaîne complète sur une base vidée : `installer.php --demo --force` → `import_ciqual.php` (3 484 aliments, 0 avertissement) → `seed_recettes_algeriennes.php` (34 recettes) → `seed_programmes_demo.php` (6 programmes) ; ce dernier relancé : même résultat, aucun doublon.
+- `php -l` sur les 92 fichiers PHP : aucune erreur.
+- `tests/lancer_tests.php` : **818 OK, 0 ÉCHEC** (14 scripts), dont :
+  - `test_programme.php` (121) : RG08 (création, repas hors dates, modification des dates refusée avec le nombre de repas et dates inchangées), RG14 (0, 0,25, 1,3, 5,5 et −1 refusés), RG16 (1 + 1,5 = 2,5, plafond à 5, une seule ligne, clé unique en base), apports d'une journée calculés à la main (650 kcal, 62,5 g, 67,5 g, 15,25 g), seuils exactement 10 %, 15 %, 20 % et 25 % (au-dessus et en dessous) et 2 200 / 2 000, copie d'un jour (ajouter, remplacer, date hors programme), copie de semaine vers la dernière semaine incomplète (5 repas hors dates ignorés, aucun repas après la fin), vider un jour, RG09, RG10, RG11, programme terminé non modifiable, RG05, RG15 après réaffectation, recherche par apports par portion.
+  - `test_http_programmes.php` (61) : RG10 à la connexion ; formulaire (RG08, nombre avec virgule) ; éditeur ; points d'accès JSON (sans en-tête CSRF → 403, faux jeton → 403, RG16 « Portions mises à jour : 2,5 portions », RG14 et RG08 → 422, copies, vider, retirer, GET sur une action → 405) ; **une autre nutritionniste sur les 8 points d'accès JSON, l'éditeur et l'activation → 403, programme inchangé** ; chef → 200 ; sans session → 401 ; compte patient → 403 ; activation avec une confirmation obsolète refusée puis confirmée (RG09) ; RG11 ; dossier, listes et filtres ; lecture seule d'un programme terminé.
+  - `test_http_patients.php` : la vérification « sections vides » de la phase 4 est remplacée par la présence des vraies sections.
+- Contrôle visuel (navigateur intégré) : liste, éditeur à 1 440 px et à 375 px, ajout d'une recette déjà présente (toast RG16, totaux mis à jour), copie de la semaine 3 vers la semaine 4 (39 repas). Aucune erreur dans la console.
+- Relecture : toutes les sorties passent par `e()` (ou `textContent` en JavaScript), 4 formulaires POST avec jeton, 11 actions avec `requirePost()`, contrôle RG15 sur chaque action, SQL uniquement avec des marqueurs (les clauses sont construites à partir de textes fixes), aucun texte anglais dans l'interface.
+
+**À tester manuellement par l'étudiant :** voir la liste de contrôle de fin de phase 5.
+
+**Reste à faire / problèmes connus :**
+- Retirer, vider ou remplacer un repas supprime aussi son suivi (ON DELETE CASCADE). Sans effet en phase 5 (aucun suivi n'existe encore) ; à trancher en phase 6 : interdire ces actions sur un repas déjà suivi, ou avertir.
+- Phase 6 : espace patient, suivi des repas, taux d'adhésion, colonne « Dernier suivi ». Phase 7 : recherche par tous les critères du §3.4 (la fenêtre d'ajout n'a que l'énergie et les protéines), tableaux de bord.

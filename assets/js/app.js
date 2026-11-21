@@ -108,6 +108,11 @@ function initialiserConfirmations() {
 
     fenetre.addEventListener('hidden.bs.modal', function () {
         boutonValider.disabled = false;
+        // Fenêtre fermée sans confirmer : ce formulaire ne doit plus être envoyé par une
+        // confirmation ultérieure (la même fenêtre sert aussi à l'éditeur de programme).
+        if (formulaireEnAttente && formulaireEnAttente.dataset.confirme !== 'oui') {
+            formulaireEnAttente = null;
+        }
     });
 }
 

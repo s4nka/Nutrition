@@ -70,6 +70,70 @@ class Recette extends Model
         return $recette;
     }
 
+    /**
+     * Plusieurs recettes avec leurs ingrédients, en un nombre fixe de requêtes
+     * (utilisé par les programmes : une semaine entière = 4 requêtes pour toutes ses recettes).
+     *
+     * @param int[] $ids
+     * @return array<int, Recette> identifiant => recette
+     */
+    public static function trouverParIds(array $ids): array
+    {
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        if ($ids === []) {
+            return [];
+        }
+        $marqueurs = implode(', ', array_fill(0, count($ids), '?'));
+        $recettes = [];
+        foreach (self::lireTout(self::SQL_SELECTION . " WHERE r.id IN ($marqueurs)", $ids) as $ligne) {
+            $recette = self::depuisLigne($ligne);
+            $recettes[$recette->id] = $recette;
+        }
+        self::chargerIngredients(array_values($recettes));
+        return $recettes;
+    }
+
+    /**
+     * Recherche de recettes avec des filtres sur les apports PAR PORTION
+     * (fenêtre « Ajouter une recette » de l'éditeur de programme).
+     *
+     * Les apports par portion ne sont pas stockés (cahier §5) : ils sont calculés
+     * ici par une requête agrégée, avec la même formule que ApportsNutritionnels :
+     *   Σ (valeur pour 100 × quantité / 100) ÷ nombre de portions.
+     * SUM() ignore les valeurs NULL : une valeur inconnue compte pour 0, comme dans la classe.
+     *
+     * @return Recette[] au plus $limite recettes, triées par nom, avec leurs ingrédients
+     */
+    public static function rechercherParApports(string $texte, ?int $categorieId, ?float $energieMax, ?float $proteinesMin, int $limite = 30): array
+    {
+        [$where, $parametres] = self::conditionsRecherche($texte, $categorieId, null, null);
+        $conditionsApports = [];
+        if ($energieMax !== null) {
+            $conditionsApports[] = "COALESCE(SUM(CASE WHEN n.code = 'energie' THEN an.valeur_pour_100 * i.quantite / 100 END), 0) / r.nb_portions <= :energie_max";
+            $parametres['energie_max'] = (string) $energieMax;
+        }
+        if ($proteinesMin !== null) {
+            $conditionsApports[] = "COALESCE(SUM(CASE WHEN n.code = 'proteines' THEN an.valeur_pour_100 * i.quantite / 100 END), 0) / r.nb_portions >= :proteines_min";
+            $parametres['proteines_min'] = (string) $proteinesMin;
+        }
+        $having = $conditionsApports === [] ? '' : ' HAVING ' . implode(' AND ', $conditionsApports);
+        $parametres['limite'] = $limite;
+
+        $ids = array_column(self::lireTout(
+            "SELECT r.id FROM recette r
+             LEFT JOIN ingredient i ON i.recette_id = r.id
+             LEFT JOIN aliment_nutriment an ON an.aliment_id = i.aliment_id
+             LEFT JOIN nutriment n ON n.id = an.nutriment_id
+             WHERE $where
+             GROUP BY r.id, r.nom, r.nb_portions$having
+             ORDER BY r.nom LIMIT :limite",
+            $parametres
+        ), 'id');
+        $recettes = self::trouverParIds($ids);
+        // trouverParIds() ne garantit pas l'ordre : on reprend celui de la requête (par nom).
+        return array_values(array_filter(array_map(fn ($id) => $recettes[(int) $id] ?? null, $ids)));
+    }
+
     /** Recette par son nom exact (utilisé par le script des recettes algériennes). */
     public static function trouverParNom(string $nom): ?Recette
     {

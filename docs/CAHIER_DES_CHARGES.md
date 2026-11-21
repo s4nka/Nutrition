@@ -93,7 +93,9 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 - **Éditeur de programme :** une grille *jours réels × types de repas* (petit-déjeuner, déjeuner, collation, dîner), affichée semaine par semaine.
   - Chaque case accepte une ou plusieurs recettes différentes, avec un **nombre de portions** pour le patient (1 par défaut, par pas de 0,5). Ajouter une recette déjà présente dans la case augmente ses portions au lieu de créer une seconde ligne (RG16) ; un message l'indique (« Portions mises à jour : 2 portions »).
   - La page d'un programme indique son auteur : « Élaboré par … » (RG15).
-  - Les **totaux du jour** sont comparés aux objectifs, avec des barres de progression colorées (vert : dans la cible, orange : écart modéré, rouge : écart important).
+  - Les **totaux du jour** sont comparés aux objectifs, avec des barres de progression colorées. Écart relatif = |total − objectif| ÷ objectif : vert jusqu'à 10 % inclus, orange jusqu'à 20 % inclus, rouge au-delà ; sans objectif, ou un jour sans aucun repas, la barre est neutre (décision de la phase 5).
+  - Les semaines de la grille sont des blocs de 7 jours à partir de la date de début ; les jours de la dernière semaine situés après la date de fin sont grisés. Un programme dure au plus 365 jours.
+  - Un programme **terminé** est conservé tel quel : il s'affiche en lecture seule (ni ses informations ni sa grille ne peuvent changer).
 - **Outils de remplissage rapide.** Ils sont indispensables, parce que les programmes utilisent des dates réelles :
   - copier un jour vers un autre ;
   - copier une semaine vers la semaine suivante ;
@@ -234,7 +236,8 @@ nutrition/
 │   ├── installer.php          # Installation en ligne de commande : schéma, données de base, compte chef (option --demo : données de démonstration)
 │   ├── nutrition_demo.sql     # Sauvegarde complète pour la soutenance (phase 9)
 │   ├── import_ciqual.php      # Script d'import de la table Ciqual
-│   └── seed_recettes_algeriennes.php
+│   ├── seed_recettes_algeriennes.php
+│   └── seed_programmes_demo.php   # Programmes de démonstration (après les recettes)
 ├── tests/                     # Scripts de test en ligne de commande
 └── docs/
     ├── CAHIER_DES_CHARGES.md
@@ -318,7 +321,7 @@ Les recettes sont saisies avec des quantités standard estimées, **à faire val
 
 ### 8.3 Données de démonstration
 - 1 nutritionniste chef, 2 nutritionnistes, 4 à 5 patients.
-- Des programmes actifs et terminés, avec un historique de suivi réaliste.
+- Des programmes actifs et terminés, avec un historique de suivi réaliste. Ils sont créés par `database/seed_programmes_demo.php`, lancé en dernier (il a besoin des recettes) : `installer.php --demo` → `import_ciqual.php` → `seed_recettes_algeriennes.php` → `seed_programmes_demo.php`. Les dates sont calculées à partir du jour où le script est lancé.
 - Les identifiants de démonstration sont listés dans le README.
 
 ---

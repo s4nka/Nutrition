@@ -57,6 +57,20 @@ class NutritionnisteChef extends Nutritionniste
         return Patient::compterRecherche($recherche, $actif, $filtreNutritionniste);
     }
 
+    /**
+     * Le chef voit les programmes de toute la clinique.
+     * @return Programme[]
+     */
+    public function getProgrammes(string $recherche, ?string $statut, ?int $patientId, int $page): array
+    {
+        return Programme::rechercher(null, $recherche, $statut, $patientId, $page);
+    }
+
+    public function compterProgrammes(string $recherche, ?string $statut, ?int $patientId): int
+    {
+        return Programme::compterRecherche(null, $recherche, $statut, $patientId);
+    }
+
     /** Le chef peut créer un patient pour lui-même ou le rattacher directement à un autre nutritionniste. */
     public function creerPatient(array $donnees, string $motDePasseProvisoire, ?Nutritionniste $referent = null): Patient
     {

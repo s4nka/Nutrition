@@ -67,7 +67,9 @@ try {
     verifier('dossier sans erreur PHP', sansErreurPhp($r['corps']));
     // IMC de Yasmine : 78 ÷ 1,65² = 28,65 → « 28,7 », surpoids
     verifier('IMC affiché « 28,7 » avec la catégorie OMS', str_contains($r['corps'], '28,7') && str_contains($r['corps'], 'Surpoids'));
-    verifier('sections « Programme actif » et « Historique » (états vides)', str_contains($r['corps'], 'Aucun programme actif') && str_contains($r['corps'], 'Historique des programmes'));
+    // Phase 5 : les sections affichent les vrais programmes (programme actif de démonstration de Yasmine).
+    verifier('sections « Programme actif » et « Historique des programmes »', str_contains($r['corps'], 'Programme actif')
+        && str_contains($r['corps'], 'Historique des programmes') && str_contains($r['corps'], 'route=programmes/creer&amp;patient=' . $yasmine));
     verifier('pas de bouton « Réaffecter » pour un nutritionniste', !str_contains($r['corps'], 'modalReaffecter'));
     verifierEgal('patient d\'une collègue (URL modifiée) → 403', 403, $karim->get('patients/voir&id=' . $cherif)['code']);
     verifierEgal('… modifier → 403', 403, $karim->get('patients/modifier&id=' . $cherif)['code']);

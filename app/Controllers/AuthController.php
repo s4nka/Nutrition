@@ -8,6 +8,7 @@ use App\Core\Auth;
 use App\Core\Controller;
 use App\Core\Flash;
 use App\Core\Validator;
+use App\Models\Programme;
 use App\Models\Utilisateur;
 
 /**
@@ -45,6 +46,9 @@ final class AuthController extends Controller
 
             if ($utilisateur !== null) {
                 Auth::connecter($utilisateur);
+                // RG10 : les programmes dont la date de fin est passée deviennent « terminés »
+                // (diagramme de séquence « Authentification »).
+                Programme::mettreAJourStatuts();
                 Flash::succes('Bienvenue, ' . $utilisateur->getPrenom() . ' !');
                 $this->redirect(Auth::routeAccueil());
             }

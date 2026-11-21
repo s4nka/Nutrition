@@ -57,6 +57,8 @@ class Nutritionniste {
   + compterPatients(recherche : string, actif : ?bool) : int
   + creerPatient(donnees : array, motDePasse : string) : Patient
   + creerProgramme(patient : Patient, donnees : array) : Programme
+  + getProgrammes(recherche : string, statut : ?string, patientId : ?int, page : int) : Programme[]
+  + compterProgrammes(recherche : string, statut : ?string, patientId : ?int) : int
   + peutGererPatient(patient : Patient) : bool
   + peutModifierContenuDe(auteurId : int) : bool
 }
@@ -98,6 +100,7 @@ class Patient {
   + reinitialiserMotDePasse() : string
   + reaffecter(n : Nutritionniste) : void
   + getNutritionniste() : Nutritionniste
+  + getProgrammes() : Programme[]
   + getProgrammeActif() : ?Programme
   + getHistorique() : Programme[]
 }
@@ -176,6 +179,8 @@ class Recette {
   - dateModification : ?DateTime
   --
   + {static} trouverParId(id : int) : ?Recette
+  + {static} trouverParIds(ids : int[]) : Recette[]
+  + {static} rechercherParApports(texte : string, categorieId : ?int, energieMax : ?float, proteinesMin : ?float) : Recette[]
   + {static} rechercherParCriteres(criteres : array, tri : string, page : int) : Recette[]
   + getIngredients() : Ingredient[]
   + calculerApports() : ApportsNutritionnels
@@ -218,8 +223,8 @@ class Programme {
   + {static} STATUT_TERMINE = 'termine'
   - id : int
   - titre : string
-  - dateDebut : DateTime
-  - dateFin : DateTime
+  - dateDebut : string
+  - dateFin : string
   - objectifEnergie : ?float
   - objectifProteines : ?float
   - objectifGlucides : ?float
@@ -229,22 +234,29 @@ class Programme {
   - dateCreation : DateTime
   --
   + {static} trouverParId(id : int) : ?Programme
+  + {static} rechercher(referentId : ?int, texte : string, statut : ?string, patientId : ?int, page : int) : Programme[]
   + {static} creer(patient : Patient, auteur : Nutritionniste, donnees : array) : Programme
+  + {static} mettreAJourStatuts() : int
+  + {static} niveauEcart(valeur : ?float, cible : ?float) : string
+  + modifier(donnees : array) : void
   + getPatient() : Patient
   + getAuteur() : Nutritionniste
-  + {static} mettreAJourStatuts() : int
   + getSemaines() : array
-  + getRepasDuJour(date : DateTime) : RepasProgramme[]
+  + getJoursSemaine(numero : int) : string[]
+  + contientDate(date : string) : bool
+  + getRepasDuJour(date : string) : RepasProgramme[]
   + getRepasSemaine(numero : int) : RepasProgramme[]
-  + ajouterRepas(date : DateTime, type : string, r : Recette, nbPortions : float) : RepasProgramme
-  + calculerApportsJour(date : DateTime) : ApportsNutritionnels
-  + comparerAuxObjectifs(date : DateTime) : array
-  + copierJour(source : DateTime, cibles : array, mode : string) : int
-  + copierSemaine(numero : int, cible : int, mode : string) : int
-  + viderJour(date : DateTime) : int
+  + ajouterRepas(date : string, type : string, r : Recette, nbPortions : float) : array
+  + calculerApportsJour(date : string) : ApportsNutritionnels
+  + comparerAuxObjectifs(date : string) : array
+  + copierJour(source : string, cibles : string[], mode : string) : array
+  + copierSemaine(numero : int, cible : int, mode : string) : array
+  + viderJour(date : string) : int
+  + getProgrammeActifConcurrent() : ?Programme
   + activer() : ?Programme
   + terminer() : void
   + supprimer() : void
+  + estModifiable() : bool
   + calculerTauxAdhesion() : float
   + calculerTauxAdhesionSemaine(numero : int) : float
   + getRepasNonRealises() : RepasProgramme[]
@@ -254,17 +266,20 @@ class Programme {
 class RepasProgramme {
   + {static} TYPES : array
   - id : int
-  - dateRepas : DateTime
+  - dateRepas : string
   - typeRepas : string
   - nbPortions : float
   - remarque : ?string
   --
   + {static} trouverParId(id : int) : ?RepasProgramme
+  + {static} trouverParProgramme(programmeId : int, debut : string, fin : string) : RepasProgramme[]
+  + {static} portionsValides(nbPortions : float) : bool
   + calculerApports() : ApportsNutritionnels
   + getIngredientsAjustes() : array
   + getSuivi() : ?SuiviRepas
   + estSaisissable() : bool
   + modifierPortions(nbPortions : float) : void
+  + modifierRemarque(remarque : ?string) : void
   + retirer() : void
 }
 

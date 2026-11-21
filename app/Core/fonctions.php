@@ -60,8 +60,13 @@ function decritErreur(array $erreurs, string $champ): string
 
 /**
  * URL d'un fichier statique du dossier assets/ (CSS, JS, images, bibliothèques).
+ * On ajoute « ?v=date de modification » : quand le fichier change, l'adresse change,
+ * et le navigateur recharge la nouvelle version au lieu de garder l'ancienne en cache.
  */
 function asset(string $chemin): string
 {
-    return BASE_URL . 'assets/' . ltrim($chemin, '/');
+    $chemin = ltrim($chemin, '/');
+    $fichier = RACINE . '/assets/' . $chemin;
+    $version = is_file($fichier) ? '?v=' . filemtime($fichier) : '';
+    return BASE_URL . 'assets/' . $chemin . $version;
 }

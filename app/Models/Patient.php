@@ -300,6 +300,32 @@ class Patient extends Utilisateur
         return null;
     }
 
+    /** Tous les programmes du patient, du plus récent au plus ancien. @return Programme[] */
+    public function getProgrammes(): array
+    {
+        return Programme::trouverParPatient($this->id);
+    }
+
+    /** Programme actif (au plus un, RG09), ou null. */
+    public function getProgrammeActif(): ?Programme
+    {
+        foreach ($this->getProgrammes() as $programme) {
+            if ($programme->getStatut() === Programme::STATUT_ACTIF) {
+                return $programme;
+            }
+        }
+        return null;
+    }
+
+    /** Historique : programmes terminés, du plus récent au plus ancien. @return Programme[] */
+    public function getHistorique(): array
+    {
+        return array_values(array_filter(
+            $this->getProgrammes(),
+            fn (Programme $p) => $p->getStatut() === Programme::STATUT_TERMINE
+        ));
+    }
+
     /** Nutritionniste qui suit ce patient. */
     public function getNutritionniste(): ?Nutritionniste
     {

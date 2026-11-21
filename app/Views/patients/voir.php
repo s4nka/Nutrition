@@ -1,8 +1,9 @@
 <?php
 /**
  * Dossier patient : identité (âge calculé, IMC), informations nutritionnelles,
- * allergies mises en évidence, notes, programmes (état vide en phase 4).
- * Variables : $patient, $referent (?Nutritionniste), $estChef, $nutritionnistes (chef : pour la réaffectation).
+ * allergies mises en évidence, notes, programme actif, brouillons et historique des programmes.
+ * Variables : $patient, $referent (?Nutritionniste), $estChef, $nutritionnistes (chef : pour la réaffectation),
+ *             $programmeActif (?Programme), $brouillons (Programme[]), $historique (Programme[]).
  */
 use App\Core\Csrf;
 use App\Core\Format;
@@ -132,20 +133,69 @@ $imc = $p->calculerImc();
 
     <div class="col-lg-6">
         <section class="carte h-100">
-            <h2 class="h5 mb-3"><i class="bi bi-calendar-week text-primary me-1" aria-hidden="true"></i> Programme actif</h2>
-            <div class="etat-vide py-3">
-                <i class="bi bi-calendar2-x etat-vide-icone" aria-hidden="true"></i>
-                <p class="text-body-secondary mb-0">Aucun programme actif pour ce patient.</p>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                <h2 class="h5 mb-0"><i class="bi bi-calendar-week text-primary me-1" aria-hidden="true"></i> Programme actif</h2>
+                <a href="<?= e(url('programmes/creer', ['patient' => $p->getId()])) ?>" class="btn btn-primary btn-sm">
+                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Nouveau programme
+                </a>
             </div>
+            <?php if ($programmeActif !== null): ?>
+                <div class="programme-actif mb-3">
+                    <p class="fw-semibold mb-1">
+                        <a href="<?= e(url('programmes/voir', ['id' => $programmeActif->getId()])) ?>" class="text-decoration-none"><?= e($programmeActif->getTitre()) ?></a>
+                        <span class="badge badge-etat badge-programme-actif ms-1">Actif</span>
+                    </p>
+                    <p class="small mb-1">Du <?= e(Format::date($programmeActif->getDateDebut())) ?> au <?= e(Format::date($programmeActif->getDateFin())) ?>
+                        · Élaboré par <?= e($programmeActif->getAuteurNom()) ?></p>
+                    <a href="<?= e(url('programmes/voir', ['id' => $programmeActif->getId()])) ?>" class="btn btn-outline-primary btn-sm mt-1">
+                        <i class="bi bi-grid-3x3-gap me-1" aria-hidden="true"></i> Ouvrir l'éditeur
+                    </a>
+                </div>
+            <?php else: ?>
+                <div class="etat-vide py-3">
+                    <i class="bi bi-calendar2-x etat-vide-icone" aria-hidden="true"></i>
+                    <p class="text-body-secondary mb-0">Aucun programme actif pour ce patient.</p>
+                </div>
+            <?php endif; ?>
+            <?php if ($brouillons !== []): ?>
+                <h3 class="h6 mt-3 mb-2">En préparation (brouillons)</h3>
+                <ul class="liste-programmes">
+                    <?php foreach ($brouillons as $b): ?>
+                        <li>
+                            <span>
+                                <a href="<?= e(url('programmes/voir', ['id' => $b->getId()])) ?>" class="fw-semibold text-decoration-none"><?= e($b->getTitre()) ?></a>
+                                <span class="d-block small text-body-secondary">Du <?= e(Format::date($b->getDateDebut())) ?> au <?= e(Format::date($b->getDateFin())) ?></span>
+                            </span>
+                            <span class="badge badge-etat badge-programme-brouillon">Brouillon</span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
         </section>
     </div>
     <div class="col-lg-6">
         <section class="carte h-100">
             <h2 class="h5 mb-3"><i class="bi bi-clock-history text-primary me-1" aria-hidden="true"></i> Historique des programmes</h2>
-            <div class="etat-vide py-3">
-                <i class="bi bi-archive etat-vide-icone" aria-hidden="true"></i>
-                <p class="text-body-secondary mb-0">Aucun programme terminé pour l'instant.</p>
-            </div>
+            <?php if ($historique === []): ?>
+                <div class="etat-vide py-3">
+                    <i class="bi bi-archive etat-vide-icone" aria-hidden="true"></i>
+                    <p class="text-body-secondary mb-0">Aucun programme terminé pour l'instant.</p>
+                </div>
+            <?php else: ?>
+                <ul class="liste-programmes">
+                    <?php foreach ($historique as $h): ?>
+                        <li>
+                            <span>
+                                <a href="<?= e(url('programmes/voir', ['id' => $h->getId()])) ?>" class="fw-semibold text-decoration-none"><?= e($h->getTitre()) ?></a>
+                                <span class="d-block small text-body-secondary">Du <?= e(Format::date($h->getDateDebut())) ?> au <?= e(Format::date($h->getDateFin())) ?> · Élaboré par <?= e($h->getAuteurNom()) ?></span>
+                            </span>
+                            <a href="<?= e(url('programmes/voir', ['id' => $h->getId()])) ?>" class="btn btn-outline-secondary btn-sm">
+                                <i class="bi bi-eye me-1" aria-hidden="true"></i> Consulter
+                            </a>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
         </section>
     </div>
 </div>

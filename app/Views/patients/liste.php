@@ -97,7 +97,15 @@ $filtreActif = $recherche !== '' || $etat !== 'actif' || $filtreNutritionniste !
                         <td class="text-end text-nowrap"><?= e($p->getAge() === null ? Format::INCONNU : $p->getAge() . ' ans') ?></td>
                         <td class="d-none d-md-table-cell"><?= e($p->getObjectif() === null ? Format::INCONNU : Patient::OBJECTIFS[$p->getObjectif()]) ?></td>
                         <?php if ($estChef): ?><td class="d-none d-lg-table-cell small"><?= e($p->getNutritionnisteNom()) ?></td><?php endif; ?>
-                        <td class="d-none d-lg-table-cell text-body-secondary"><?= e(Format::INCONNU) ?></td>
+                        <td class="d-none d-lg-table-cell small">
+                            <?php if (isset($programmesActifs[$p->getId()])): ?>
+                                <?php $actif = $programmesActifs[$p->getId()]; ?>
+                                <a href="<?= e(url('programmes/voir', ['id' => $actif->getId()])) ?>" class="text-decoration-none"><?= e($actif->getTitre()) ?></a>
+                                <span class="d-block text-body-secondary">jusqu'au <?= e(Format::date($actif->getDateFin())) ?></span>
+                            <?php else: ?>
+                                <span class="text-body-secondary"><?= e(Format::INCONNU) ?></span>
+                            <?php endif; ?>
+                        </td>
                         <td class="d-none d-xl-table-cell text-body-secondary"><?= e(Format::INCONNU) ?></td>
                         <td>
                             <?php if ($p->estActif()): ?>
