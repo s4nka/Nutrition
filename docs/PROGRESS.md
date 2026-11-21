@@ -475,5 +475,5 @@ Les 4 macronutriments sont complets pour les 34 recettes. **5 recettes à faire 
 **À tester manuellement par l'étudiant :** voir la liste de contrôle de fin de phase 6.
 
 **Reste à faire / problèmes connus :**
-- Question : faut-il exclure les repas du jour **sans suivi** du taux d'adhésion (et de « Repas non réalisés ») jusqu'au lendemain ? Aujourd'hui RG13 les compte (« jusqu'à aujourd'hui inclus »), ce qui fait baisser le taux en début de journée (Yasmine : 71 % dans les données de démonstration).
+- ~~Question sur les repas du jour sans suivi~~ → **décision de l'étudiant : RG13 est gardée telle quelle** (les repas du jour sans suivi comptent comme non réalisés, « jusqu'à aujourd'hui inclus » ; le taux peut donc baisser en début de journée). Rien à changer dans le code.
 - Phase 7 : recherche par tous les critères, tableaux de bord (derniers commentaires, adhésion moyenne), finitions.
