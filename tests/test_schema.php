@@ -51,7 +51,7 @@ try {
     executerSchema($serveur);
     verifier('deuxième exécution sans erreur', executerSchema($serveur) > 0);
     $tables = $serveur->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '" . BASE_TEST . "'")->fetchColumn();
-    verifierEgal('13 tables', 13, (int) $tables);
+    verifierEgal('15 tables (dont demande et affectation, phase 8A)', 15, (int) $tables);
     $nonInnodb = $serveur->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '" . BASE_TEST
         . "' AND (engine <> 'InnoDB' OR table_collation <> 'utf8mb4_unicode_ci')")->fetchColumn();
     verifierEgal('toutes en InnoDB / utf8mb4_unicode_ci', 0, (int) $nonInnodb);

@@ -7,6 +7,8 @@ namespace App\Controllers;
 use App\Core\Controller;
 use App\Core\Flash;
 use App\Core\Validator;
+use App\Models\Affectation;
+use App\Models\Demande;
 use App\Models\Nutritionniste;
 use App\Models\NutritionnisteChef;
 use App\Models\Patient;
@@ -102,6 +104,13 @@ final class PatientController extends Controller
             'referent' => $patient->getNutritionniste(),
             'estChef' => $utilisateur instanceof NutritionnisteChef,
             'nutritionnistes' => $utilisateur instanceof NutritionnisteChef ? Nutritionniste::trouverActifs() : [],
+            // Historique des nutritionnistes : visible par le chef et le nutritionniste actuel.
+            // La vue n'affiche la note interne et le lien vers la demande qu'au chef (RG18).
+            'affectations' => $patient->getHistoriqueAffectations(),
+            // RG18 : les demandes du patient ne sont JAMAIS chargées pour un nutritionniste.
+            'demandesPatient' => $utilisateur instanceof NutritionnisteChef ? $patient->getDemandes() : [],
+            'changementEnAttente' => $utilisateur instanceof NutritionnisteChef
+                ? Demande::trouverChangementEnAttente($patient->getId()) : null,
         ]);
     }
 
@@ -239,8 +248,14 @@ final class PatientController extends Controller
             Flash::erreur('Choisissez un nutritionniste actif.');
             $this->redirect('patients/voir', ['id' => $patient->getId()]);
         }
+        // Note interne facultative (visible par le chef seulement, RG18).
+        $note = trim((string) ($_POST['note'] ?? ''));
+        if (mb_strlen($note) > Affectation::NOTE_LONGUEUR_MAX) {
+            Flash::erreur('La note interne ne doit pas dépasser ' . Affectation::NOTE_LONGUEUR_MAX . ' caractères.');
+            $this->redirect('patients/voir', ['id' => $patient->getId()]);
+        }
         try {
-            $chef->reaffecterPatient($patient, $nouveau);
+            $chef->reaffecterPatient($patient, $nouveau, $note);
             Flash::succes($patient->getNomComplet() . ' est maintenant suivi(e) par ' . $nouveau->getNomComplet() . '.');
         } catch (\DomainException $e) {
             Flash::erreur($e->getMessage());

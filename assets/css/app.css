@@ -1811,3 +1811,151 @@ a.carte-historique:focus {
 .table-responsive {
     position: relative;
 }
+
+/* ---------- 15. Demandes des patients et historique des nutritionnistes (phase 8A) ---------- */
+.badge-menu {
+    background: var(--ambre);
+    color: var(--texte);
+    font-weight: 700;
+}
+
+.badge-demande-attente {
+    background: var(--ambre-clair);
+    color: var(--ambre-fonce);
+}
+
+.badge-demande-acceptee {
+    background: var(--vert-clair);
+    color: var(--vert-fonce);
+}
+
+.badge-demande-refusee {
+    background: #FBEAE8;
+    color: #A23A2F;
+}
+
+/* Historique des nutritionnistes : petite frise verticale. */
+.historique-affectations {
+    list-style: none;
+    margin: 0;
+    padding: 0 0 0 1.1rem;
+    border-left: 2px solid var(--vert-moyen);
+}
+
+.historique-affectations li {
+    position: relative;
+    padding-bottom: .9rem;
+}
+
+.historique-affectations li:last-child {
+    padding-bottom: 0;
+}
+
+.historique-affectations li::before {
+    content: "";
+    position: absolute;
+    left: calc(-1.1rem - 6px);
+    top: .35rem;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--vert);
+    box-shadow: 0 0 0 3px #fff;
+}
+
+.note-interne {
+    margin-top: .25rem;
+    padding: .35rem .6rem;
+    border-radius: 8px;
+    background: #F3F5F4;
+    color: var(--texte-doux);
+}
+
+/* Message du patient et réponse du chef. */
+.bloc-message {
+    padding: .75rem 1rem;
+    border-radius: 10px;
+    background: #F3F5F4;
+    border-left: 4px solid var(--vert-moyen);
+}
+
+.bloc-reponse {
+    padding: .75rem 1rem;
+    border-radius: 10px;
+    background: var(--vert-clair);
+    border-left: 4px solid var(--vert);
+}
+
+.bloc-reponse-refus {
+    background: #FBEAE8;
+    border-left-color: #C8473B;
+}
+
+/* Formulaire du patient : types de demande en grandes cartes cliquables. */
+.choix-type {
+    display: grid;
+    gap: .6rem;
+}
+
+.choix-type label {
+    display: flex;
+    gap: .75rem;
+    align-items: flex-start;
+    padding: .85rem 1rem;
+    min-height: 64px;
+    border: 2px solid var(--bordure);
+    border-radius: 12px;
+    background: #fff;
+    cursor: pointer;
+}
+
+.choix-type label .bi {
+    font-size: 1.4rem;
+    color: var(--vert);
+}
+
+.btn-check:checked + label {
+    border-color: var(--vert);
+    background: var(--vert-clair);
+}
+
+/* Type indisponible (RG19 : demande de changement déjà en attente). */
+.btn-check:disabled + label {
+    background: #F3F5F4;
+    border-style: dashed;
+    color: var(--texte-doux);
+    cursor: not-allowed;
+}
+
+.btn-check:disabled + label .bi {
+    color: var(--texte-doux);
+}
+
+.btn-check:focus-visible + label {
+    outline: 3px solid rgba(46, 125, 91, .35);
+    outline-offset: 2px;
+}
+
+.choix-type.is-invalid label {
+    border-color: var(--bs-form-invalid-border-color);
+}
+
+.carte-demande .entete-demande {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+}
+
+/* Navigation du bas à 5 entrées : plus compacte sur les petits écrans (375 px et moins). */
+@media (max-width: 400px) {
+    .navigation-patient a {
+        padding: .55rem .15rem;
+        font-size: .72rem;
+    }
+
+    .navigation-patient a .bi {
+        font-size: 1.3rem;
+    }
+}

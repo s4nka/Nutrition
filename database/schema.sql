@@ -26,6 +26,8 @@ SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 -- Suppression des tables (ordre inverse des dépendances)
 -- ------------------------------------------------------------
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS affectation;
+DROP TABLE IF EXISTS demande;
 DROP TABLE IF EXISTS suivi_repas;
 DROP TABLE IF EXISTS repas_programme;
 DROP TABLE IF EXISTS programme;
@@ -319,4 +321,85 @@ CREATE TABLE suivi_repas (
     CONSTRAINT fk_suivi_repas_repas_programme
         FOREIGN KEY (repas_programme_id) REFERENCES repas_programme (id)
         ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 5. DEMANDES DES PATIENTS ET HISTORIQUE DES AFFECTATIONS (phase 8A)
+-- ============================================================
+
+-- Demande écrite par un patient au nutritionniste chef.
+-- RG18 : confidentielle (seuls le patient et le chef la voient) : contrôlé en PHP.
+-- RG19 (une seule demande de changement en attente, motif d'au moins 20 caractères)
+-- est vérifiée en PHP : la longueur minimale dépendra du type (phase 8B : inscription).
+-- RG20 : un refus porte toujours une réponse (contrainte CHECK ci-dessous).
+-- Le type « inscription » sera ajouté à l'ENUM en phase 8B (le patient existe alors déjà).
+CREATE TABLE demande (
+    id                          INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    patient_id                  INT UNSIGNED  NOT NULL,
+    type                        ENUM('changement_nutritionniste', 'signalement', 'autre') NOT NULL,
+    motif                       TEXT          NOT NULL,
+    nutritionniste_souhaite_id  INT UNSIGNED  NULL COMMENT 'Changement : nutritionniste souhaité (facultatif)',
+    statut                      ENUM('en_attente', 'acceptee', 'refusee') NOT NULL DEFAULT 'en_attente',
+    reponse                     TEXT          NULL COMMENT 'Réponse du chef au patient',
+    traitee_par                 INT UNSIGNED  NULL,
+    date_creation               DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_traitement             DATETIME      NULL,
+    PRIMARY KEY (id),
+    KEY idx_demande_patient (patient_id),
+    KEY idx_demande_statut_date (statut, date_creation),
+    KEY idx_demande_souhaite (nutritionniste_souhaite_id),
+    KEY idx_demande_traitee_par (traitee_par),
+    CONSTRAINT fk_demande_patient
+        FOREIGN KEY (patient_id) REFERENCES patient (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_demande_souhaite
+        FOREIGN KEY (nutritionniste_souhaite_id) REFERENCES nutritionniste (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_demande_traitee_par
+        FOREIGN KEY (traitee_par) REFERENCES nutritionniste (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    -- Une demande en attente n'a pas de date de traitement ; une demande traitée en a une.
+    -- (MySQL interdit d'utiliser dans un CHECK une colonne de clé étrangère « ON UPDATE CASCADE » :
+    -- traitee_par est donc renseigné par le PHP, Demande::enregistrerTraitement().)
+    CONSTRAINT chk_demande_traitement CHECK ((statut = 'en_attente') = (date_traitement IS NULL)),
+    CONSTRAINT chk_demande_refus_reponse CHECK (statut <> 'refusee' OR reponse IS NOT NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Historique de « qui suit ce patient » : une ligne à la création du patient
+-- (ancien_nutritionniste_id NULL), puis une ligne à CHAQUE réaffectation, écrite dans
+-- la même transaction que la modification de patient.nutritionniste_id.
+-- demande_id : la demande du patient à l'origine du changement (NULL = décision directe du chef).
+-- note : note interne du chef, visible par le chef seulement (RG18).
+CREATE TABLE affectation (
+    id                          INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    patient_id                  INT UNSIGNED  NOT NULL,
+    ancien_nutritionniste_id    INT UNSIGNED  NULL,
+    nouveau_nutritionniste_id   INT UNSIGNED  NOT NULL,
+    date_affectation            DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    effectuee_par               INT UNSIGNED  NOT NULL,
+    demande_id                  INT UNSIGNED  NULL,
+    note                        TEXT          NULL,
+    PRIMARY KEY (id),
+    KEY idx_affectation_patient_date (patient_id, date_affectation),
+    KEY idx_affectation_ancien (ancien_nutritionniste_id),
+    KEY idx_affectation_nouveau (nouveau_nutritionniste_id),
+    KEY idx_affectation_effectuee_par (effectuee_par),
+    UNIQUE KEY uq_affectation_demande (demande_id),
+    CONSTRAINT fk_affectation_patient
+        FOREIGN KEY (patient_id) REFERENCES patient (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_affectation_ancien
+        FOREIGN KEY (ancien_nutritionniste_id) REFERENCES nutritionniste (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_affectation_nouveau
+        FOREIGN KEY (nouveau_nutritionniste_id) REFERENCES nutritionniste (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_affectation_effectuee_par
+        FOREIGN KEY (effectuee_par) REFERENCES nutritionniste (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_affectation_demande
+        FOREIGN KEY (demande_id) REFERENCES demande (id)
+        ON DELETE RESTRICT ON UPDATE CASCADE
+    -- « ancien ≠ nouveau » est vérifié en PHP (NutritionnisteChef::verifierReaffectation()) :
+    -- MySQL n'accepte pas de CHECK sur des colonnes de clé étrangère « ON UPDATE CASCADE ».
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

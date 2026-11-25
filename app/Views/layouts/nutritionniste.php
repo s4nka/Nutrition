@@ -5,7 +5,8 @@
  *
  * Variables : $titre, $contenu, $utilisateurConnecte, $filAriane (facultatif :
  * liste de [libellé, route|null, paramètres]), définie par la vue ; $scripts (facultatif : fichiers JS
- * propres à la page, chargés en fin de page, ex. ['js/aliment-form.js']).
+ * propres à la page, chargés en fin de page, ex. ['js/aliment-form.js']) ; $nbDemandesEnAttente (chef :
+ * badge du menu « Demandes », calculé par Controller::render()).
  */
 
 use App\Core\Csrf;
@@ -19,6 +20,7 @@ $moduleActuel = explode('/', (string) ($_GET['route'] ?? ''))[0];
 $menu = [
     ['tableau-de-bord/index', 'tableau-de-bord', 'speedometer2', 'Tableau de bord', false],
     ['patients/liste', 'patients', 'person-vcard', $estChef ? 'Tous les patients' : 'Mes patients', false],
+    ['demandes/liste', 'demandes', 'envelope', 'Demandes', true],
     ['programmes/liste', 'programmes', 'calendar-week', 'Programmes', false],
     ['recherche/repas', 'recherche', 'search', 'Rechercher un repas', false],
     ['recettes/liste', 'recettes', 'journal-text', 'Recettes', false],
@@ -68,6 +70,9 @@ $menu = [
                            <?= $module === $moduleActuel ? 'aria-current="page"' : '' ?>>
                             <i class="bi bi-<?= e($icone) ?>" aria-hidden="true"></i>
                             <span><?= e($libelle) ?></span>
+                            <?php if ($route === 'demandes/liste' && $nbDemandesEnAttente > 0): ?>
+                                <span class="badge rounded-pill badge-menu ms-auto"><?= e((string) $nbDemandesEnAttente) ?><span class="visually-hidden"> en attente</span></span>
+                            <?php endif; ?>
                         </a>
                     </li>
                 <?php endforeach; ?>

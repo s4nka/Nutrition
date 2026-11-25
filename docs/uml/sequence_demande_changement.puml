@@ -1,0 +1,129 @@
+@startuml sequence_demande_changement
+' ============================================================
+' Séquence — Demande de changement de nutritionniste (phase 8A)
+'             le patient écrit au chef, le chef accepte et réaffecte
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 11
+skinparam ActorBorderColor #2E7D5B
+skinparam ActorBackgroundColor #EAF4EF
+skinparam ParticipantBackgroundColor #EAF4EF
+skinparam ParticipantBorderColor #2E7D5B
+skinparam DatabaseBackgroundColor #EAF4EF
+skinparam DatabaseBorderColor #2E7D5B
+skinparam SequenceLifeLineBorderColor #8FB9A6
+skinparam SequenceGroupBorderColor #8FB9A6
+skinparam SequenceGroupHeaderFontColor #2E7D5B
+skinparam SequenceBoxBorderColor #8FB9A6
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+autonumber "<b>0."
+hide footbox
+
+title Nutrition — Séquence : demande de changement de nutritionniste
+
+actor "Patient" as PT
+participant "Vue patient/\nnouvelle_demande" as V <<View>>
+participant "DemandeController" as C <<Controller>>
+participant "NutritionnisteChef\n(utilisateur connecté)" as CH <<Model>>
+participant "Demande" as D <<Model>>
+participant "Patient" as P <<Model>>
+participant "Affectation" as A <<Model>>
+database "MySQL" as DB <<Database>>
+participant "Vue demandes/voir" as V2 <<View>>
+actor "Nutritionniste chef" as CHEF
+
+== 1. Le patient envoie sa demande ==
+PT -> V : choisit « Changer de nutritionniste »,\nécrit son motif, choisit Mme Meziane (facultatif)
+V -> C : POST ?route=patient/envoyer-demande\n(type, motif, nutritionniste_souhaite_id, csrf_jeton)
+activate C
+C -> C : routeur : rôle « patient » ; requirePost() (POST + jeton CSRF)
+C -> D : Demande::valider(patient, type, motif, souhaiteId)
+activate D
+D -> DB : SELECT … FROM demande WHERE patient_id = ?\nAND type = 'changement_nutritionniste' AND statut = 'en_attente'
+note right of D
+  <b>RG19</b> : aucune demande de changement
+  déjà en attente ; motif ≥ 20 caractères ;
+  nutritionniste souhaité actif et différent
+  de l'actuel.
+end note
+alt erreurs de saisie
+  D --> C : erreurs (champ => message)
+  C --> V : formulaire réaffiché (422),\nmessages sous les champs, saisie conservée
+else demande valide
+  D --> C : aucune erreur
+  C -> D : Demande::creer(patient, type, motif, souhaiteId)
+  D -> DB : INSERT INTO demande (patient_id, type, motif,\nnutritionniste_souhaite_id) — statut 'en_attente'
+  D --> C : demande
+  deactivate D
+  C --> PT : redirection « Mes demandes » :\n« Votre demande a bien été envoyée… »
+end
+deactivate C
+
+note over PT, CHEF
+  <b>RG18</b> : la demande est confidentielle. Les routes « demandes/… » sont réservées
+  au chef par le routeur : un nutritionniste reçoit 403, même pour ses propres patients.
+end note
+
+== 2. Le chef accepte et réaffecte ==
+CHEF -> V2 : menu « Demandes » (badge) → ouvre la demande
+V2 -> CHEF : motif, nutritionniste actuel, historique ;\nnouveau nutritionniste présélectionné = souhait du patient
+CHEF -> V2 : « Accepter et réaffecter » → confirme dans la fenêtre
+V2 -> C : POST ?route=demandes/accepter&id=…\n(nutritionniste_id, reponse, csrf_jeton)
+activate C
+C -> C : routeur : rôle « chef » ; requirePost()
+C -> CH : accepterDemande(demande, nouveau, reponse)
+activate CH
+CH -> CH : demande en attente ? nouveau actif\net ≠ nutritionniste actuel ? (RG07)
+
+group Transaction (BEGIN … COMMIT) — RG20
+  CH -> DB : BEGIN
+  CH -> P : reaffecter(nouveau, chef, demandeId)
+  activate P
+  P -> DB : UPDATE patient SET nutritionniste_id = :nouveau\nWHERE utilisateur_id = :patient
+  P -> A : Affectation::enregistrer(patient, ancien,\nnouveau, chef, demandeId)
+  activate A
+  A -> DB : INSERT INTO affectation (patient_id, ancien_…,\nnouveau_…, effectuee_par, demande_id)
+  A --> P : affectation
+  deactivate A
+  P --> CH : affectation
+  deactivate P
+  CH -> D : enregistrerTraitement('acceptee', reponse, chef)
+  activate D
+  D -> DB : UPDATE demande SET statut = 'acceptee', reponse = …,\ntraitee_par = …, date_traitement = NOW()\nWHERE id = :id AND statut = 'en_attente'
+  alt aucune ligne modifiée (demande traitée entre-temps, autre onglet)
+    D --> CH : DomainException « Cette demande a déjà été traitée. »
+    CH -> DB : ROLLBACK
+    note right of DB
+      Les étapes précédentes sont annulées :
+      le patient garde son nutritionniste et
+      aucune ligne d'historique n'est écrite.
+    end note
+    CH --> C : exception
+    C --> CHEF : retour à la demande, message d'erreur
+  else 1 ligne modifiée
+    D --> CH : ok
+    deactivate D
+    CH -> DB : COMMIT
+    CH --> C : ok
+    deactivate CH
+    C --> CHEF : « Demande acceptée : Rachid Belkacem\nest maintenant suivi(e) par Sarah Meziane. »
+  end
+end
+deactivate C
+
+note over PT, CHEF
+  <b>RG15</b> : le nouveau nutritionniste accède à tout le dossier ; l'ancien reçoit 403.
+  Le patient voit « Acceptée » et la réponse dans « Mes demandes ». Le dossier montre
+  l'historique des nutritionnistes (dates, ancien → nouveau, par qui), sans le motif (RG18).
+end note
+
+@enduml

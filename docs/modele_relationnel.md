@@ -39,6 +39,14 @@ REPAS_PROGRAMME (#id, programme_id* [programme], date_repas, type_repas, recette
                  UNIQUE (programme_id, date_repas, type_repas, recette_id)
 
 SUIVI_REPAS (#id, repas_programme_id* [repas_programme], statut, commentaire?, date_saisie)
+
+DEMANDE (#id, patient_id* [patient], type, motif, nutritionniste_souhaite_id?* [nutritionniste], statut,
+         reponse?, traitee_par?* [nutritionniste], date_creation, date_traitement?)
+
+AFFECTATION (#id, patient_id* [patient], ancien_nutritionniste_id?* [nutritionniste],
+             nouveau_nutritionniste_id* [nutritionniste], date_affectation, effectuee_par* [nutritionniste],
+             demande_id?* [demande], note?)
+             UNIQUE (demande_id)
 ```
 
 ## 2. Explication des tables
@@ -58,6 +66,8 @@ SUIVI_REPAS (#id, repas_programme_id* [repas_programme], statut, commentaire?, d
 | `programme` | Programme alimentaire daté d'un patient. | `statut` ∈ {brouillon, actif, termine}. CHECK `date_fin >= date_debut` (RG08). `nutritionniste_id` = auteur du programme (« Élaboré par … »), conservé même si le patient est réaffecté ; il ne sert jamais à décider de l'accès (RG15 : c'est `patient.nutritionniste_id` qui compte). |
 | `repas_programme` | Une recette planifiée un jour donné, pour un type de repas, avec un nombre de portions. | Clé unique (`programme_id`, `date_repas`, `type_repas`, `recette_id`) : une recette au plus une fois par case (RG16) ; elle commence par (`programme_id`, `date_repas`) et sert donc aussi d'index pour charger un jour ou une semaine. CHECK portions entre 0,5 et 5 par pas de 0,5 (RG14). Recette en RESTRICT (RG05). Supprimé avec le programme (CASCADE). |
 | `suivi_repas` | Statut indiqué par le patient pour un repas planifié. | `repas_programme_id` unique : au plus un suivi par repas (modifiable). `date_saisie` mise à jour à chaque modification. La présence d'une ligne verrouille le repas dans l'éditeur (RG17). La clé étrangère reste en CASCADE : seul un brouillon peut être supprimé (RG11), et un brouillon n'a jamais de suivi (le patient ne voit pas les brouillons). |
+| `demande` (8A) | Demande écrite par un patient au chef : changement de nutritionniste, signalement, autre. | **Confidentielle (RG18)** : lue seulement par le patient et le chef. `type` ENUM (le type `inscription` sera ajouté en phase 8B ; le patient existe alors déjà, donc `patient_id` reste NOT NULL). CHECK : un refus a une réponse (RG20) ; une demande en attente n'a pas de date de traitement, une demande traitée en a une. Index (`statut`, `date_creation`) pour la liste du chef. Toutes les FK en RESTRICT (les comptes ne sont jamais supprimés). |
+| `affectation` (8A) | Historique « qui suit ce patient ? » : une ligne à la création du patient (`ancien_nutritionniste_id` NULL), puis une à chaque réaffectation. | Écrite dans la **même transaction** que `UPDATE patient SET nutritionniste_id` (`Patient::reaffecter()`). `demande_id` unique : une demande acceptée produit au plus une réaffectation. `note` = note interne du chef (RG18 : jamais montrée aux nutritionnistes). « ancien ≠ nouveau » est vérifié en PHP : MySQL interdit un CHECK sur une colonne de clé étrangère « ON UPDATE CASCADE ». |
 
 Les apports nutritionnels (par ingrédient, recette, portion, repas, jour) **ne sont pas stockés** : ils sont calculés à la volée (cahier §5).
 
@@ -73,7 +83,7 @@ Les apports nutritionnels (par ingrédient, recette, portion, repas, jour) **ne 
 | RG04 | Aliment utilisé dans une recette : non supprimable. | `fk_ingredient_aliment` ON DELETE RESTRICT | `Aliment::estUtilise()`, `Aliment::supprimer()` (message listant les recettes). |
 | RG05 | Recette utilisée dans un programme : non supprimable. | `fk_repas_programme_recette` ON DELETE RESTRICT | `Recette::estUtilisee()`, `Recette::supprimer()`. |
 | RG06 | Comptes jamais supprimés, seulement désactivés ; compte désactivé = pas de connexion. | `utilisateur.actif` ; toutes les FK vers les utilisateurs en RESTRICT | `NutritionnisteChef::desactiverCompte()`, `Utilisateur::seConnecter()` (refuse si `actif = 0`). Aucune méthode de suppression d'utilisateur. |
-| RG07 | Un patient = un seul nutritionniste à la fois. | `patient.nutritionniste_id` NOT NULL, FK vers `nutritionniste` | `NutritionnisteChef::reaffecterPatient()` (remplace la valeur). |
+| RG07 | Un patient = un seul nutritionniste à la fois. | `patient.nutritionniste_id` NOT NULL, FK vers `nutritionniste` | `NutritionnisteChef::reaffecterPatient()` et `accepterDemande()` → `Patient::reaffecter()` (remplace la valeur et écrit l'historique `affectation`, même transaction). |
 | RG08 | `date_fin ≥ date_debut` ; repas planifié entre ces deux dates. | `chk_programme_dates` | `Programme::ajouterRepas()`, `copierJour()`, `copierSemaine()` (repas hors dates refusés ou ignorés), modification des dates du programme. |
 | RG09 | Au plus un programme actif par patient ; activer termine l'ancien après confirmation. | — (index `idx_programme_patient_statut` pour la recherche) | `Programme::activer()` dans une transaction ; la confirmation est demandée par le contrôleur via `Patient::getProgrammeActif()`. |
 | RG10 | Programme dont la date de fin est dépassée → `termine`. | — | `Programme::mettreAJourStatuts()`, appelée à la connexion et à l'ouverture des tableaux de bord. |
@@ -84,6 +94,9 @@ Les apports nutritionnels (par ingrédient, recette, portion, repas, jour) **ne 
 | RG15 | L'accès aux données d'un patient (dossier, programmes actifs et passés, suivi) dépend de son nutritionniste **actuel**, jamais de l'auteur du programme ; après réaffectation, l'ancien nutritionniste reçoit 403 ; le chef accède à tout. | `patient.nutritionniste_id` NOT NULL (un seul référent) | `Nutritionniste::peutGererPatient()` (compare avec `Patient::getNutritionnisteId()`), redéfinie dans `NutritionnisteChef` (toujours vrai). Pour un programme, les contrôleurs appellent `peutGererPatient($programme->getPatient())`. |
 | RG16 | Une recette au plus une fois par case ; l'ajouter de nouveau augmente ses portions (somme plafonnée à 5) ; en copie « ajouter », elle est ignorée et comptée dans le bilan. | `uq_repas_programme_case_recette` | `Programme::ajouterRepas()` (met à jour les portions si la recette est déjà dans la case), `Programme::copierJour()` / `copierSemaine()` (ignorent et comptent). |
 | RG17 | Un repas déjà suivi par le patient est verrouillé : ni retiré, ni modifié (portions, remarque), ni effacé par « Vider ce jour », ni remplacé par une copie « remplacer » ; il est conservé et compté dans le bilan. | — (`suivi_repas` en CASCADE ; c'est le PHP qui empêche la suppression) | `RepasProgramme::estVerrouille()` / `verifierNonVerrouille()` (appelées par `modifierPortions()`, `modifierRemarque()`, `retirer()`), `Programme::ajouterRepas()` (fusion RG16 refusée), `Programme::viderJour()` et `copierJour()` / `copierSemaine()` via `retirerRepasNonSuivis()`. Points d'accès JSON : 422. |
+| RG18 | Une demande n'est visible que par le patient qui l'a écrite et par le chef ; l'historique des nutritionnistes montré à un nutritionniste ne contient ni motif, ni réponse, ni note, ni origine. | — | `Router` (routes `demandes/…` réservées au chef, `patient/…demande…` au patient), `Demande::pourPatient()` (le patient ne reçoit que les siennes), vues `patients/voir` (note et lien vers la demande affichés seulement au chef). |
+| RG19 | Au plus une demande de changement en attente ; motif de 20 à 2 000 caractères ; nutritionniste souhaité actif et différent de l'actuel. | `demande.motif` NOT NULL | `Demande::valider()`, appelée par `Demande::creer()` dans une transaction. |
+| RG20 | Refus = réponse obligatoire ; accepter un changement réaffecte le patient dans la même transaction (historique compris). | `chk_demande_refus_reponse`, `uq_affectation_demande` | `NutritionnisteChef::refuserDemande()`, `accepterDemande()` (transaction : `Patient::reaffecter()` + `Affectation::enregistrer()` + `Demande::enregistrerTraitement()` ; ce dernier ne modifie qu'une demande encore « en attente », sinon tout est annulé). |
 
 ## 4. Remarques techniques
 

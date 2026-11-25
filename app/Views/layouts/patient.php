@@ -14,12 +14,15 @@ if ($moduleActuel === 'patient/repas') {
     $moduleActuel = 'patient/programme';
 } elseif ($moduleActuel === 'patient/programme' && isset($_GET['id'])) {
     $moduleActuel = 'patient/historique';
+} elseif (in_array($moduleActuel, ['patient/nouvelle-demande', 'patient/envoyer-demande'], true)) {
+    $moduleActuel = 'patient/demandes';
 }
 
 $navigation = [
     ['patient/aujourdhui', 'sun', "Aujourd'hui"],
     ['patient/programme', 'calendar-week', 'Mon programme'],
     ['patient/historique', 'clock-history', 'Historique'],
+    ['patient/demandes', 'envelope', 'Demandes'],
     ['compte/index', 'person-circle', 'Mon compte'],
 ];
 ?>

@@ -8,6 +8,7 @@ use App\Controllers\AlimentController;
 use App\Controllers\AuthController;
 use App\Controllers\CategorieAlimentController;
 use App\Controllers\CompteController;
+use App\Controllers\DemandeController;
 use App\Controllers\NutrimentController;
 use App\Controllers\PatientController;
 use App\Controllers\ProgrammeController;
@@ -136,6 +137,17 @@ final class Router
         'patient/repas' => [EspacePatientController::class, 'repas', [self::PATIENT]],
         'patient/historique' => [EspacePatientController::class, 'historique', [self::PATIENT]],
         'suivi/enregistrer-json' => [SuiviController::class, 'enregistrerJson', [self::PATIENT]],
+
+        // Demandes des patients au nutritionniste chef — RG18 : confidentielles.
+        // Le patient ne voit que les siennes ; seul le chef les traite ; un nutritionniste
+        // n'a accès à AUCUNE de ces routes (403 par le routeur).
+        'patient/demandes' => [DemandeController::class, 'mesDemandes', [self::PATIENT]],
+        'patient/nouvelle-demande' => [DemandeController::class, 'nouvelle', [self::PATIENT]],
+        'patient/envoyer-demande' => [DemandeController::class, 'envoyer', [self::PATIENT]],
+        'demandes/liste' => [DemandeController::class, 'liste', [self::CHEF]],
+        'demandes/voir' => [DemandeController::class, 'voir', [self::CHEF]],
+        'demandes/accepter' => [DemandeController::class, 'accepter', [self::CHEF]],
+        'demandes/refuser' => [DemandeController::class, 'refuser', [self::CHEF]],
     ];
 
     /**

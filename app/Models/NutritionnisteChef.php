@@ -89,15 +89,82 @@ class NutritionnisteChef extends Nutritionniste
         $patient = new Patient();
         $patient->modifierInformations($donnees);
         $patient->setNutritionnisteId(($referent ?? $this)->getId());
-        $patient->creer($motDePasseProvisoire);
+        $patient->creer($motDePasseProvisoire, $this->id);
         return $patient;
     }
 
     /**
-     * Réaffecte un patient à un autre nutritionniste (RG07 ; RG15 : l'ancien perd l'accès).
+     * Réaffectation DIRECTE d'un patient par le chef (RG07 ; RG15 : l'ancien perd l'accès).
+     * La ligne d'historique (affectation) est écrite dans la même transaction.
+     *
+     * @param string|null $note note interne facultative (visible par le chef seulement, RG18)
      * @throws \DomainException si le nouveau nutritionniste est désactivé ou est déjà le référent
      */
-    public function reaffecterPatient(Patient $patient, Nutritionniste $nouveau): void
+    public function reaffecterPatient(Patient $patient, Nutritionniste $nouveau, ?string $note = null): Affectation
+    {
+        $this->verifierReaffectation($patient, $nouveau);
+        return $patient->reaffecter($nouveau, $this, null, $note);
+    }
+
+    /**
+     * Accepte la demande d'un patient (RG20).
+     *
+     * Pour une demande de changement de nutritionniste, le patient est réaffecté au
+     * nutritionniste choisi par le chef, et la demande est marquée « acceptée », dans
+     * UNE transaction : si une écriture échoue (par exemple la demande a été traitée
+     * entre-temps dans un autre onglet), rien n'est enregistré, le patient garde son
+     * nutritionniste et aucune ligne d'historique n'est écrite.
+     * Pour un signalement ou une autre demande, seule la demande est mise à jour
+     * (« Prise en compte » / « Acceptée »), avec une réponse facultative.
+     *
+     * @param Nutritionniste|null $nouveau obligatoire pour un changement, ignoré sinon
+     * @throws \DomainException demande déjà traitée, nutritionniste manquant, désactivé ou identique
+     */
+    public function accepterDemande(Demande $demande, ?Nutritionniste $nouveau, ?string $reponse = null): void
+    {
+        if (!$demande->estEnAttente()) {
+            throw new \DomainException('Cette demande a déjà été traitée.');
+        }
+        $patient = Utilisateur::trouverParId($demande->getPatientId());
+        if (!$patient instanceof Patient) {
+            throw new \DomainException('Patient introuvable.');
+        }
+        if ($demande->estChangement()) {
+            if ($nouveau === null) {
+                throw new \DomainException('Choisissez le nouveau nutritionniste du patient.');
+            }
+            $this->verifierReaffectation($patient, $nouveau);
+        }
+        self::enTransaction(function () use ($demande, $patient, $nouveau, $reponse): void {
+            if ($demande->estChangement()) {
+                // 1. patient.nutritionniste_id + 2. ligne d'historique liée à la demande…
+                $patient->reaffecter($nouveau, $this, $demande->getId());
+            }
+            // 3. … et la décision sur la demande. Une erreur ici annule aussi 1 et 2.
+            $demande->enregistrerTraitement(Demande::STATUT_ACCEPTEE, $reponse, $this);
+        });
+    }
+
+    /**
+     * Refuse la demande d'un patient (RG20 : une réponse au patient est obligatoire).
+     * @throws \DomainException réponse vide ou demande déjà traitée
+     */
+    public function refuserDemande(Demande $demande, string $reponse): void
+    {
+        if (trim($reponse) === '') {
+            throw new \DomainException('Pour refuser une demande, écrivez une réponse au patient qui explique la décision.');
+        }
+        if (!$demande->estEnAttente()) {
+            throw new \DomainException('Cette demande a déjà été traitée.');
+        }
+        $demande->enregistrerTraitement(Demande::STATUT_REFUSEE, $reponse, $this);
+    }
+
+    /**
+     * Contrôles communs aux deux chemins de réaffectation (RG07, RG15).
+     * @throws \DomainException
+     */
+    private function verifierReaffectation(Patient $patient, Nutritionniste $nouveau): void
     {
         if (!$nouveau->estActif()) {
             throw new \DomainException('Impossible de réaffecter le patient à un compte désactivé.');
@@ -105,7 +172,6 @@ class NutritionnisteChef extends Nutritionniste
         if ($nouveau->getId() === $patient->getNutritionnisteId()) {
             throw new \DomainException($nouveau->getNomComplet() . ' suit déjà ce patient.');
         }
-        $patient->reaffecter($nouveau);
     }
 
     /**

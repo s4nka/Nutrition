@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core;
 
+use App\Models\Demande;
 use App\Models\Utilisateur;
 
 /**
@@ -29,6 +30,9 @@ abstract class Controller
         // Les clés du tableau deviennent des variables de la vue ($titre, $nutritionnistes…).
         extract($donnees, EXTR_SKIP);
         $utilisateurConnecte = Auth::utilisateur();
+        // Chef : nombre de demandes de patients en attente (badge du menu « Demandes »,
+        // indicateur du tableau de bord). Les autres rôles ne le voient jamais (RG18).
+        $nbDemandesEnAttente = Auth::role() === Utilisateur::ROLE_CHEF ? Demande::compterEnAttente() : 0;
 
         // La vue est produite d'abord, puis insérée dans le gabarit ($contenu).
         ob_start();

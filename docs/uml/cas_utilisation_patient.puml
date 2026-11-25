@@ -49,6 +49,13 @@ rectangle "Espace patient" {
   package "Mon compte" {
     usecase "Consulter ses informations" as CO1
   }
+
+  package "Demandes au responsable" {
+    usecase "Faire une demande\nau responsable" as DE1
+    usecase "Demander à changer\nde nutritionniste" as DE1a
+    usecase "Signaler un problème" as DE1b
+    usecase "Consulter ses demandes\net les réponses" as DE2
+  }
 }
 
 P -- PA1
@@ -56,17 +63,29 @@ P -- PA2
 P -- SU1
 P -- HI1
 P -- CO1
+P -- DE1
+P -- DE2
 
 
 PA1 <.. PA3 : <<extend>>
 PA3 ..> PA4 : <<include>>
 SU1 <.. SU2 : <<extend>>
+DE1 <.. DE1a : <<extend>>
+DE1 <.. DE1b : <<extend>>
 
 note as NOTE_RG12
   <b>Indiquer le statut d'un repas</b>
   RG12 : seulement pour les repas
   d'aujourd'hui ou passés, et tant
   que le programme est actif.
+end note
+
+note as NOTE_RG18
+  <b>Demandes au responsable</b>
+  RG18 : confidentielles (seuls le patient
+  et le chef les lisent).
+  RG19 : une seule demande de changement
+  en attente ; motif d'au moins 20 caractères.
 end note
 
 note as NOTE_PRECONDITION

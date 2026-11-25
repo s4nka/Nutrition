@@ -29,7 +29,7 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 |---|---|---|
 | **Nutritionniste chef** (administrateur) | Responsable de la clinique ou du cabinet. C'est un nutritionniste, avec des droits supplémentaires. | Tout ce que fait un nutritionniste, et en plus : créer, modifier et désactiver les comptes des nutritionnistes ; gérer les catégories et les nutriments suivis ; voir l'ensemble des patients et les réaffecter à un autre nutritionniste ; modifier ou supprimer n'importe quel aliment ou recette ; tableau de bord global de la clinique. |
 | **Nutritionniste** | Membre de l'équipe, travaille sous la supervision du chef. | Ajouter des aliments ; créer et gérer ses recettes ; consulter toutes les recettes de la clinique ; gérer **ses** patients ; créer et attribuer des programmes à **ses** patients ; consulter leur suivi. |
-| **Patient** | Personne suivie par un nutritionniste. Son compte est créé par le nutritionniste. | Se connecter ; consulter son programme actif, ses repas recommandés, leurs ingrédients, quantités et apports ; indiquer les repas réalisés (avec un commentaire facultatif) ; consulter l'historique de ses programmes ; modifier son mot de passe. |
+| **Patient** | Personne suivie par un nutritionniste. Son compte est créé par le nutritionniste. | Se connecter ; consulter son programme actif, ses repas recommandés, leurs ingrédients, quantités et apports ; indiquer les repas réalisés (avec un commentaire facultatif) ; consulter l'historique de ses programmes ; modifier son mot de passe ; écrire une demande confidentielle au nutritionniste chef (§3.10). |
 
 **Règles d'accès :**
 - Un nutritionniste ne voit **que ses propres patients**. Le chef voit tous les patients.
@@ -87,6 +87,7 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 - Dossier : nom, prénom, sexe, date de naissance (l'âge est calculé), téléphone, e-mail, taille, poids, niveau d'activité, objectif (perte de poids, prise de masse, maintien, rééquilibrage, autre), allergies ou aliments à éviter (texte libre), notes du nutritionniste.
 - Vue dossier : informations, programme actif, historique des programmes, taux de suivi.
 - Le chef peut réaffecter un patient à un autre nutritionniste. Le nouveau nutritionniste accède alors à tout le dossier, y compris les programmes passés ; l'ancien n'y a plus accès (RG15).
+- Phase 8A : la réaffectation directe demande une **note interne** facultative (visible par le chef seulement). Le dossier (chef et nutritionniste actuel) affiche l'**historique des nutritionnistes** : date, ancien → nouveau, par qui ; jamais le motif d'une demande (RG18).
 
 ### 3.6 Programmes alimentaires
 - Un programme appartient à un patient et porte : titre, **date de début**, **date de fin**, objectifs journaliers saisis par le nutritionniste (énergie, protéines, glucides, lipides), remarques, et un statut (`brouillon`, `actif` ou `terminé`).
@@ -145,6 +146,20 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 | RG15 | L'accès aux données d'un patient (dossier, programme actif, programmes passés, suivi) est décidé par son nutritionniste **actuel** (`patient.nutritionniste_id`), jamais par l'auteur d'un programme (`programme.nutritionniste_id`). Ce dernier est conservé pour la traçabilité et affiché « Élaboré par … » sur les pages du programme. Après une réaffectation, l'ancien nutritionniste perd tout accès à ce patient (403). Le chef garde l'accès à tout. |
 | RG16 | Une recette apparaît au plus une fois par case (même programme, même date, même type de repas). Ajouter une recette déjà présente dans la case augmente ses portions (somme, plafonnée à 5 selon RG14) et l'interface affiche « Portions mises à jour : N portions ». Lors d'une copie de jour ou de semaine en mode « ajouter », une recette déjà présente dans la case cible est ignorée et comptée dans le bilan de la copie. |
 | RG17 | Un repas planifié qui a déjà un suivi (`suivi_repas`) est **verrouillé** : il ne peut plus être retiré, ses portions et sa remarque ne peuvent plus changer (y compris par l'ajout de la même recette dans sa case, RG16), et il n'est ni effacé par « Vider ce jour » ni remplacé par une copie en mode « remplacer ». Les repas verrouillés sont ignorés et comptés dans le bilan (« 2 repas déjà suivis conservés »). Les points d'accès JSON de l'éditeur répondent 422 avec un message en français s'ils sont appelés sur un repas verrouillé. |
+| RG18 | **Confidentialité des demandes** : une demande n'est visible que par le patient qui l'a écrite et par le chef. Les nutritionnistes ne voient jamais les demandes, même celles de leurs propres patients (403 sur toutes les adresses des demandes). Après une réaffectation, l'ancien nutritionniste perd seulement l'accès (RG15) ; le dossier montre l'historique des nutritionnistes **sans** le motif, la réponse, la note interne ni l'origine (demande ou décision directe). |
+| RG19 | Un patient a au plus **une** demande de changement de nutritionniste en attente. Le motif d'une demande contient au moins 20 caractères (2 000 au plus). Le nutritionniste souhaité (facultatif, changement seulement) est actif et différent du nutritionniste actuel. |
+| RG20 | Refuser une demande exige une réponse au patient. Accepter une demande de changement réaffecte le patient (RG07, RG15) **dans la même transaction** que la mise à jour de la demande et l'écriture de l'historique ; le chef choisit le nouveau nutritionniste (présélection : le souhait du patient). Accepter un signalement ou une autre demande ne réaffecte pas (réponse facultative ; un signalement accepté s'affiche « Prise en compte »). |
+
+### 3.10 Demandes des patients au nutritionniste chef (phase 8A, demande de l'encadrante)
+
+La confiance entre le patient et son nutritionniste compte beaucoup dans un suivi nutritionnel. Le patient peut donc écrire au chef, en toute confidentialité :
+- **Types** : changement de nutritionniste (avec un nutritionniste souhaité facultatif), signalement d'un problème, autre demande. Le type `inscription` sera ajouté en phase 8B.
+- **Statuts** : en attente, acceptée (« Prise en compte » pour un signalement), refusée.
+- **Espace patient** : entrée « Demandes » dans la navigation du bas (5 entrées, vérifiée à 375 et 320 px) et lien depuis « Mon compte » ; liste de ses demandes avec le statut et la réponse du chef ; formulaire « Nouvelle demande » (explication de la suite et de la confidentialité).
+- **Chef** : menu « Demandes » avec un badge (nombre en attente) ; liste filtrable (statut, type ; en attente d'abord, la plus ancienne en premier) ; page d'une demande (identité, nutritionniste actuel, motif, demandes précédentes, historique des nutritionnistes) avec « Accepter et réaffecter », « Accepter » et « Refuser », chacun confirmé dans une fenêtre ; indicateur « Demandes en attente » sur son tableau de bord.
+- **Historique des nutritionnistes** (table `affectation`) : une ligne à la création du patient, puis une ligne à **chaque** réaffectation (demande acceptée ou décision directe du chef), écrite dans la même transaction que la modification de `patient.nutritionniste_id`.
+- Une réaffectation directe pendant qu'une demande de changement est en attente laisse la demande en attente (le dossier et la fenêtre « Réaffecter » le signalent au chef).
+- Le patient ne peut pas annuler une demande (non demandé ; ajout possible plus tard).
 
 ---
 
@@ -271,6 +286,8 @@ nutrition/
 - **`RepasProgramme`** : date, type de repas, recette, portions.
 - **`SuiviRepas`** : statut (réalisé, partiel, non réalisé), commentaire, date de saisie.
 - **`TableauDeBord`** (ajoutée en phase 7, non persistante) : indicateurs du tableau de bord pour un périmètre (les patients d'un nutritionniste, ou toute la clinique).
+- **`Demande`** (phase 8A) : type, motif, nutritionniste souhaité, statut, réponse, chef qui l'a traitée, dates. Méthodes : `valider()`, `creer()` (RG19), `enregistrerTraitement()`, `getLibelleStatut()`. Traitée par `NutritionnisteChef::accepterDemande()` / `refuserDemande()` (RG20).
+- **`Affectation`** (phase 8A) : une ligne de l'historique des nutritionnistes (ancien, nouveau, date, auteur, demande d'origine, note interne). Écrite par `Patient::creer()` et `Patient::reaffecter()`.
 
 **Conventions :**
 - Noms de classes, méthodes et attributs **en français**, pour qu'ils correspondent aux diagrammes UML et au mémoire.
@@ -294,6 +311,8 @@ nutrition/
 | `programme` | id, patient_id, nutritionniste_id, titre, date_debut, date_fin, objectif_energie, objectif_proteines, objectif_glucides, objectif_lipides, statut, remarques, date_creation |
 | `repas_programme` | id, programme_id, date_repas, type_repas (`petit_dejeuner`, `dejeuner`, `collation`, `diner`), recette_id, nb_portions, remarque — UNIQUE(programme_id, date_repas, type_repas, recette_id) (RG16) |
 | `suivi_repas` | id, repas_programme_id (unique), statut (`realise`, `partiel`, `non_realise`), commentaire, date_saisie |
+| `demande` (8A) | id, patient_id, type (`changement_nutritionniste`, `signalement`, `autre`), motif, nutritionniste_souhaite_id, statut (`en_attente`, `acceptee`, `refusee`), reponse, traitee_par, date_creation, date_traitement |
+| `affectation` (8A) | id, patient_id, ancien_nutritionniste_id (NULL à la création), nouveau_nutritionniste_id, date_affectation, effectuee_par, demande_id (NULL = décision directe), note (note interne du chef) |
 
 ---
 
@@ -355,7 +374,7 @@ Les recettes sont saisies avec des quantités standard estimées, **à faire val
 
 - Diagramme de **cas d'utilisation**, global et par acteur.
 - Diagramme de **classes**, cohérent avec la section 6.3 et le code.
-- Diagrammes de **séquence** : authentification, création d'une recette avec calcul des apports, élaboration d'un programme, marquage d'un repas comme réalisé.
+- Diagrammes de **séquence** : authentification, création d'une recette avec calcul des apports, élaboration d'un programme, marquage d'un repas comme réalisé, demande de changement de nutritionniste acceptée par le chef (phase 8A, avec la transaction).
 - Diagramme d'**activité** : calcul des apports d'une recette.
 - **Modèle relationnel** dérivé du diagramme de classes (section 6.4).
 

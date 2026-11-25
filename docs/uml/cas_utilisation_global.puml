@@ -82,6 +82,12 @@ rectangle "Application Nutrition" {
     usecase "Modifier / supprimer\ntout aliment ou recette" as UC_AD4
     usecase "Tableau de bord\nde la clinique" as UC_AD5
   }
+
+  package "Demandes au responsable" {
+    usecase "Faire une demande\nau responsable" as UC_DE1
+    usecase "Consulter ses demandes" as UC_DE2
+    usecase "Traiter les demandes" as UC_DE3
+  }
 }
 
 ' --- Authentification : commune aux trois acteurs ---
@@ -112,6 +118,8 @@ N -- UC_SU1
 UC_SU2 -- P
 UC_SU3 -- P
 UC_SU4 -- P
+UC_DE1 -- P
+UC_DE2 -- P
 
 ' --- Nutritionniste chef (en plus de tout ce qu'il hérite) ---
 C -- UC_AD1
@@ -119,6 +127,8 @@ C -- UC_AD2
 C -- UC_AD3
 C -- UC_AD4
 C -- UC_AD5
+C -- UC_DE3
+UC_DE3 ..> UC_AD3 : <<include>>\n(changement accepté)
 
 note "Le chef hérite de tous les cas\nd'utilisation du nutritionniste.\nTous les cas (sauf S'authentifier)\nnécessitent d'être connecté." as NOTE1
 

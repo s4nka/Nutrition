@@ -89,7 +89,7 @@ class Nutritionniste extends Utilisateur
         $patient = new Patient();
         $patient->modifierInformations($donnees);
         $patient->setNutritionnisteId($this->id);
-        $patient->creer($motDePasseProvisoire);
+        $patient->creer($motDePasseProvisoire, $this->id);
         return $patient;
     }
 

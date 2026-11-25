@@ -107,7 +107,8 @@ $chef->connecter('chef@nutrition.dz', 'Demo@2026');
 verifierPage($chef, 'tableau-de-bord/index', 'equipe', false);
 foreach (['nutritionnistes/liste', 'nutritionnistes/voir&id=' . $nutritionniste, 'nutritionnistes/modifier&id=' . $nutritionniste,
           'nutritionnistes/creer', 'nutriments/liste', 'nutriments/modifier&id=' . $nutriment, 'nutriments/creer',
-          'categories-aliments/liste', 'patients/liste', 'programmes/liste', 'recherche/repas', 'recettes/modifier&id=' . $recette] as $route) {
+          'categories-aliments/liste', 'patients/liste', 'programmes/liste', 'recherche/repas', 'recettes/modifier&id=' . $recette,
+          'demandes/liste', 'demandes/voir&id=' . $premier('SELECT MIN(id) FROM demande')] as $route) {
     verifierPage($chef, $route, 'equipe');
 }
 
@@ -116,7 +117,8 @@ section('Patiente (Yasmine Boudiaf)');
 // ==================================================================
 $yasmine = new Navigateur($base);
 $yasmine->connecter('y.boudiaf@patient.dz', 'Demo@2026');
-foreach (['patient/aujourdhui', 'patient/programme', 'patient/repas&id=' . $repasYasmine, 'patient/historique', 'compte/index'] as $route) {
+foreach (['patient/aujourdhui', 'patient/programme', 'patient/repas&id=' . $repasYasmine, 'patient/historique',
+          'patient/demandes', 'patient/nouvelle-demande', 'compte/index'] as $route) {
     verifierPage($yasmine, $route, 'patient', false);
 }
 

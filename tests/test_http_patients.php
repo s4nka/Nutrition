@@ -26,6 +26,9 @@ $db = Database::getConnexion();
 function nettoyer(PDO $db): void
 {
     $ids = "SELECT id FROM (SELECT id FROM utilisateur WHERE email LIKE '%@http-patients.test') AS t";
+    // Historique et demandes des patients de test (phase 8A), avant les patients eux-mêmes.
+    $db->exec("DELETE FROM affectation WHERE patient_id IN ($ids)");
+    $db->exec("DELETE FROM demande WHERE patient_id IN ($ids)");
     $db->exec("DELETE FROM patient WHERE utilisateur_id IN ($ids)");
     $db->exec("DELETE FROM utilisateur WHERE id IN ($ids)");
 }

@@ -3,7 +3,8 @@
  * Tableau de bord de l'équipe (cahier des charges §3.8).
  * Variables : $estGlobal (chef : toute la clinique), $nbPatients, $nbProgrammes, $adhesionMoyenne (float|null),
  *             $nbCommentaires, $programmesSeTerminant, $commentaires, $patientsSansProgramme,
- *             $parNutritionniste et $graphique (chef seulement), $nbNutritionnistesActifs.
+ *             $parNutritionniste et $graphique (chef seulement), $nbNutritionnistesActifs,
+ *             $nbDemandesEnAttente (chef : demandes des patients en attente, calculé par Controller::render()).
  * Toutes les valeurs viennent de la base (TableauDeBord) : aucune donnée fictive.
  */
 use App\Core\Format;
@@ -13,6 +14,8 @@ use App\Models\TableauDeBord;
 
 $aujourdhui = new DateTimeImmutable('today');
 $pluriel = fn (int $n, string $singulier, string $plurielTexte): string => $n > 1 ? $plurielTexte : $singulier;
+// Chef : 5 indicateurs sur une ligne (col-xl = largeurs égales) ; nutritionniste : 4.
+$colonneIndicateur = $estGlobal ? 'col-sm-6 col-xl' : 'col-sm-6 col-xl-3';
 
 /** Échéance lisible : « aujourd'hui », « demain », « dans 3 jours ». */
 $echeance = function (int $jours): string {
@@ -35,7 +38,7 @@ $echeance = function (int $jours): string {
 
 <h2 class="h5 mb-3"><?= $estGlobal ? 'La clinique en chiffres' : 'Mon activité' ?></h2>
 <div class="row g-3 mb-4">
-    <div class="col-sm-6 col-xl-3">
+    <div class="<?= e($colonneIndicateur) ?>">
         <a class="carte carte-indicateur h-100" href="<?= e(url('patients/liste')) ?>">
             <span class="indicateur-icone"><i class="bi bi-person-vcard" aria-hidden="true"></i></span>
             <span>
@@ -44,7 +47,7 @@ $echeance = function (int $jours): string {
             </span>
         </a>
     </div>
-    <div class="col-sm-6 col-xl-3">
+    <div class="<?= e($colonneIndicateur) ?>">
         <a class="carte carte-indicateur h-100" href="<?= e(url('programmes/liste', ['statut' => 'actif'])) ?>">
             <span class="indicateur-icone"><i class="bi bi-calendar-check" aria-hidden="true"></i></span>
             <span>
@@ -53,7 +56,7 @@ $echeance = function (int $jours): string {
             </span>
         </a>
     </div>
-    <div class="col-sm-6 col-xl-3">
+    <div class="<?= e($colonneIndicateur) ?>">
         <div class="carte carte-indicateur h-100">
             <span class="indicateur-icone indicateur-icone-ambre"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i></span>
             <span>
@@ -68,7 +71,7 @@ $echeance = function (int $jours): string {
             </span>
         </div>
     </div>
-    <div class="col-sm-6 col-xl-3">
+    <div class="<?= e($colonneIndicateur) ?>">
         <a class="carte carte-indicateur h-100" href="#derniers-commentaires">
             <span class="indicateur-icone indicateur-icone-ambre"><i class="bi bi-chat-left-text" aria-hidden="true"></i></span>
             <span>
@@ -77,6 +80,17 @@ $echeance = function (int $jours): string {
             </span>
         </a>
     </div>
+    <?php if ($estGlobal): ?>
+        <div class="<?= e($colonneIndicateur) ?>">
+            <a class="carte carte-indicateur h-100" href="<?= e(url('demandes/liste', ['statut' => 'en_attente'])) ?>">
+                <span class="indicateur-icone <?= $nbDemandesEnAttente > 0 ? 'indicateur-icone-ambre' : '' ?>"><i class="bi bi-envelope" aria-hidden="true"></i></span>
+                <span>
+                    <span class="indicateur-valeur"><?= e((string) $nbDemandesEnAttente) ?></span>
+                    <span class="indicateur-libelle"><?= $pluriel($nbDemandesEnAttente, 'Demande en attente', 'Demandes en attente') ?></span>
+                </span>
+            </a>
+        </div>
+    <?php endif; ?>
 </div>
 
 <h2 class="h5 mb-3">Actions rapides</h2>

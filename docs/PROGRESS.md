@@ -36,6 +36,7 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 **Tests :** `C:\wamp64\bin\php\php8.3.28\php.exe tests/lancer_tests.php` (WAMP démarré, installation complète ci-dessus).
 
 **État : VERSION DE BASE TERMINÉE (v1.0, phase 7, 25/11/2026).** Installation pas à pas : `README.md`.
+**Phase 8A terminée (25/11/2026)** : demandes des patients au nutritionniste chef, historique des nutritionnistes. Prochaine : 8B (page d'accueil publique, inscription en ligne).
 
 **Comptes de démonstration** (mot de passe pour tous : `Demo@2026`) :
 
@@ -45,7 +46,7 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 | Nutritionniste | Karim Haddad | k.haddad@nutrition.dz |
 | Nutritionniste | Sarah Meziane | s.meziane@nutrition.dz |
 
-Patients de démonstration (même mot de passe) : tableau de la phase 4. Leurs programmes : phase 5 ; leur suivi : phase 6.
+Patients de démonstration (même mot de passe) : tableau de la phase 4. Leurs programmes : phase 5 ; leur suivi : phase 6. Leurs demandes et l'historique des nutritionnistes : phase 8A.
 
 ---
 
@@ -533,3 +534,52 @@ Les 4 macronutriments sont complets pour les 34 recettes. **5 recettes à faire 
 - La version imprimée de la fiche recette n'a été vérifiée que par relecture de la feuille de style (aucun aperçu d'impression automatisable ici).
 - Les quantités des recettes du seed restent à faire valider par un professionnel (5 signalées en phase 3).
 - `docs/comptes_demo.txt` (fichier de l'étudiant) n'est volontairement pas versionné.
+
+---
+
+## Phase 8A — Demandes des patients au nutritionniste chef — 25/11/2026
+
+Demande de l'encadrante. Conception validée par l'étudiant avant le code, avec les choix par défaut : note interne visible par le chef seulement ; « Demandes » en 5e entrée de la navigation du patient (repli dans « Mon compte » prévu si trop étroit : inutile, vérifié à 375 et 320 px) ; une réaffectation passée ajoutée aux données de démonstration ; pas d'annulation d'une demande par le patient.
+
+**Fait :**
+- **Base** : tables `demande` et `affectation` (15 tables, 24 clés étrangères ; les nouvelles en RESTRICT). CHECK : refus ⇒ réponse (RG20) ; « en attente » ⇔ pas de date de traitement. `affectation.demande_id` unique.
+- **Modèles** :
+  - `Demande` : constantes et libellés (types, statuts, « Prise en compte » pour un signalement accepté), `valider()` / `creer()` (RG19, dans une transaction), `enregistrerTraitement()` (UPDATE … `WHERE statut = 'en_attente'` : une demande déjà traitée, par exemple dans un autre onglet, lève une exception), `pourPatient()`, `trouverChangementEnAttente()`, `rechercher()` / `compterRecherche()` (en attente d'abord, la plus ancienne en premier), `compterEnAttente()`.
+  - `Affectation` : `enregistrer()`, `pourPatient()`, `pourDemande()`, `estPremiereAffectation()`.
+  - `Patient::creer()` écrit la première ligne d'historique (même transaction) ; `Patient::reaffecter()` fait l'UPDATE **et** écrit l'affectation dans une transaction : aucun chemin ne change de nutritionniste sans trace. `getDemandes()`, `getHistoriqueAffectations()`.
+  - `NutritionnisteChef` : `reaffecterPatient(patient, nouveau, note)` renvoie l'affectation ; `accepterDemande()` (changement : réaffectation + historique + décision dans UNE transaction) ; `refuserDemande()` (réponse obligatoire) ; contrôles communs dans `verifierReaffectation()`.
+- **Contrôleur** `DemandeController` et 7 routes : `patient/demandes`, `patient/nouvelle-demande`, `patient/envoyer-demande` (patient) ; `demandes/liste`, `demandes/voir`, `demandes/accepter`, `demandes/refuser` (chef). RG18 assurée par le routeur (aucune de ces routes pour les nutritionnistes) et par `Demande::pourPatient()`.
+- **Écrans** :
+  - Patient : « Mes demandes » (cartes, statut, réponse du chef, état vide) et « Nouvelle demande » (types en grandes cartes, nutritionniste souhaité seulement pour un changement, « Et ensuite ? », compteur de caractères `assets/js/demande-form.js`, type « changement » grisé s'il y en a déjà un en attente) ; lien depuis « Mon compte ».
+  - Chef : menu « Demandes » avec badge (calculé dans `Controller::render()`), liste filtrable, page d'une demande (patient, nutritionniste actuel, message, demandes précédentes, historique ; « Accepter et réaffecter » avec le souhait présélectionné, « Accepter », « Refuser » ; fenêtres de confirmation), indicateur « Demandes en attente » sur le tableau de bord.
+  - Dossier patient : « Historique des nutritionnistes » (chef et nutritionniste actuel ; note interne et lien « Suite à une demande du patient » pour le chef seulement), « Demandes du patient » (chef), bandeau si une demande de changement est en attente ; « Réaffecter » demande une note interne facultative.
+- **Démonstration** (`installer.php --demo`) : Rachid a une demande de changement en attente (vers Sarah Meziane) ; M. Cherif a un signalement « Prise en compte » avec la réponse du chef ; Mme Mansouri a été créée par Sarah puis confiée au chef (réaffectation directe avec note, 45 jours avant l'installation). Dossiers des patients datés de 60 jours avant l'installation, comptes de l'équipe de 90 jours (cohérence de l'historique).
+- **UML** : cas d'utilisation patient, chef et global ; diagramme de classes (`Demande`, `Affectation`, associations, nouvelles méthodes) ; nouvelle séquence `sequence_demande_changement.puml` (envoi par le patient, acceptation avec la transaction et le cas ROLLBACK). Images rendues de nouveau.
+- Cahier des charges (§2, §3.5, §3.9 RG18–RG20, nouveau §3.10, §6.3, §6.4, §10), `modele_relationnel.md`, README.
+
+**Fichiers principaux :** `database/schema.sql`, `database/installer.php`, `app/Models/{Demande,Affectation,Patient,Nutritionniste,NutritionnisteChef}.php`, `app/Controllers/{DemandeController,PatientController}.php`, `app/Core/{Router,Controller}.php`, `app/Views/demandes/*`, `app/Views/patient/{demandes,nouvelle_demande}.php`, `app/Views/patients/voir.php`, `app/Views/layouts/*`, `app/Views/tableau-de-bord/index.php`, `app/Views/compte/index.php`, `assets/css/app.css` (§15), `assets/js/demande-form.js`, `tests/{test_demande,test_http_demandes}.php`, `docs/uml/*`.
+
+**Décisions prises / écarts par rapport au cahier :**
+1. Colonne ajoutée : `affectation.note` (note interne du chef, visible par lui seul).
+2. MySQL refuse un CHECK sur une colonne de clé étrangère « ON UPDATE CASCADE » : `traitee_par` (demande) et « ancien ≠ nouveau » (affectation) sont donc vérifiés en PHP seulement.
+3. La longueur minimale du motif (20) est vérifiée en PHP et non en base : le motif de l'inscription (phase 8B) sera facultatif. `patient_id` reste NOT NULL (l'inscription créera d'abord le patient) ; 8B n'aura qu'à ajouter `inscription` à l'ENUM `type`.
+4. Un nutritionniste ne voit même pas qu'une réaffectation vient d'une demande (RG18 au sens strict) : historique = date, ancien → nouveau, « par Amina Benali ».
+5. Une réaffectation directe pendant qu'une demande de changement est en attente laisse la demande en attente (le chef est prévenu dans le dossier et dans la fenêtre).
+6. Formulaire du patient invalide : réponse 422 avec la saisie conservée.
+7. Plusieurs signalements / autres demandes peuvent être en attente en même temps (RG19 ne limite que le changement).
+
+**Tests effectués :**
+- `php -l` sur les 119 fichiers PHP : aucune erreur.
+- `schema.sql` exécuté deux fois de suite sur une base neuve : 15 tables, 24 clés étrangères. Chaîne complète `installer.php --demo --force` → import Ciqual (0 avertissement) → 34 recettes → programmes de démonstration : OK.
+- `tests/lancer_tests.php` : **1 291 OK, 0 ÉCHEC** (22 scripts ; 1 123 avant la phase), dont :
+  - `test_demande.php` (87) : première affectation (création par un nutritionniste et par le chef), RG19 (19 / 20 caractères, espaces, 2 001, type inconnu, souhait = actuel / patient / inexistant / désactivé, chef souhaitable, 2e changement refusé, signalement possible en parallèle, souhait ignoré hors changement), RG18 (chacun ses demandes), ordre de la liste du chef et filtres, RG20 (refus sans réponse, double traitement, réponse trop longue), signalement accepté (« Prise en compte », pas de réaffectation), changement accepté (réaffectation, ligne d'historique liée à la demande, RG15), **ROLLBACK** si la demande a été traitée entre-temps (patient inchangé, aucune ligne d'historique, décision de l'autre onglet conservée) et si la note interne est trop longue (réaffectation directe annulée), réaffectation directe (note, ordre chronologique), contraintes de la base.
+  - `test_http_demandes.php` (77) : données de démonstration, formulaire (405, sans jeton / faux jeton → 403, 422 avec messages et saisie conservée), XSS dans le motif, la réponse et la note (échappés partout), patient A / patient B, **Karim (actuel puis ancien) et Sarah (souhaitée puis nouvelle) → 403 sur les 7 adresses des demandes**, dossier vu par un nutritionniste sans motif / réponse / note / origine, badge et indicateur du chef, filtres, présélection du souhait, refus (réponse obligatoire), acceptation de bout en bout (réaffectation, historique, RG15), double acceptation, réaffectation directe avec note (ligne écrite, note invisible pour le nutritionniste), bandeau « demande en attente ».
+  - `test_http_pages.php` : + 4 pages (titre, menu actif, fil d'Ariane, aucun mot anglais, aucune ressource externe). `test_schema.php` : 15 tables. Nettoyage des tests HTTP existants adapté (lignes d'historique des patients de test).
+- Navigateur intégré : « Mes demandes » et « Nouvelle demande » à 375 et 320 px (5 entrées de navigation, aucun défilement horizontal), page d'une demande et fenêtre de confirmation (annulée), tableau de bord du chef, historique du dossier de Mme Mansouri. Corrigés pendant le contrôle : type indisponible pas assez visible (style grisé ajouté), mention « (RG15) » retirée d'un texte d'aide.
+- Relecture du diff : toutes les valeurs affichées passent par `e()` (les autres `<?=` n'affichent que des textes fixes), 3 actions POST avec `requirePost()` + jeton, SQL uniquement avec des marqueurs, aucun texte anglais.
+
+**À tester manuellement par l'étudiant :** liste de contrôle donnée en fin de phase 8A.
+
+**Reste à faire / problèmes connus :**
+- Phase 8B : page d'accueil publique et inscription en ligne (type `inscription`, `patient.nutritionniste_id` NULL tant que l'inscription n'est pas validée).
+- Une base créée avant la phase 8A doit être réinstallée (chaîne complète ci-dessus) : aucun script de migration.

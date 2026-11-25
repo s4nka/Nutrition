@@ -51,6 +51,14 @@ $u = $utilisateurConnecte;
                     <?= $u instanceof Patient ? 'à votre nutritionniste.' : 'au nutritionniste chef.' ?>
                 </p>
             <?php endif; ?>
+            <?php if ($u instanceof Patient): ?>
+                <div class="bloc-message small mt-3">
+                    <i class="bi bi-envelope me-1 text-primary" aria-hidden="true"></i>
+                    Le suivi ne vous convient pas, ou vous avez un problème à signaler ?
+                    Écrivez au nutritionniste responsable, en toute confidentialité.
+                    <a href="<?= e(url('patient/demandes')) ?>" class="d-block mt-1 fw-semibold">Mes demandes</a>
+                </div>
+            <?php endif; ?>
         </section>
     </div>
 

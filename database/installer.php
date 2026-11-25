@@ -14,7 +14,8 @@
  *   --chef-nom=…  --chef-prenom=…  --chef-email=…  --chef-mdp=…
  *                  identité du chef (sinon elles sont demandées)
  *   --demo         crée aussi les comptes de démonstration (le chef de
- *                  démonstration remplace alors les options --chef-…)
+ *                  démonstration remplace alors les options --chef-…),
+ *                  l'historique des nutritionnistes et les demandes des patients
  *   --force        ne demande pas de confirmation avant d'effacer les données
  *   --base=nom     nom de la base (par défaut : celle de config.php)
  *   --aide         affiche cette aide
@@ -49,6 +50,7 @@ require dirname(__DIR__) . '/app/demarrage.php';
 
 use App\Core\Database;
 use App\Core\Validator;
+use App\Models\Demande;
 use App\Models\NutritionnisteChef;
 
 /** Mot de passe des comptes de démonstration. */
@@ -85,6 +87,41 @@ const NUTRITIONNISTES_DEMO = [
         'telephone' => '0661 23 45 67', 'specialite' => 'Nutrition sportive'],
     ['prenom' => 'Sarah', 'nom' => 'Meziane', 'email' => 's.meziane@nutrition.dz',
         'telephone' => '0770 34 56 78', 'specialite' => 'Diabète et maladies métaboliques'],
+];
+
+/** Ancienneté des dossiers de démonstration (jours avant l'installation), avant le premier programme. */
+const ANCIENNETE_DOSSIERS_DEMO = 60;
+
+/**
+ * Historique de démonstration (phase 8A) : patient => [premier nutritionniste, jours avant aujourd'hui, note du chef].
+ * Le dossier est créé par ce premier nutritionniste, puis le chef le confie au référent de PATIENTS_DEMO
+ * (réaffectation directe, avec une note interne).
+ */
+const PREMIER_REFERENT_DEMO = [
+    'f.mansouri@patient.dz' => ['s.meziane@nutrition.dz', 45,
+        'Rééquilibrage de la charge de l\'équipe : je reprends ce suivi. Patiente prévenue par téléphone.'],
+];
+
+/**
+ * Demandes de démonstration (phase 8A) : patient => demande (dates en jours avant aujourd'hui).
+ * « reponse » présente = demande déjà traitée (acceptée) par le chef.
+ */
+const DEMANDES_DEMO = [
+    'r.belkacem@patient.dz' => [
+        'type' => Demande::TYPE_CHANGEMENT, 'souhaite' => 's.meziane@nutrition.dz', 'il_y_a' => 2,
+        'motif' => "Bonjour,\nLes consultations avec M. Haddad tombent presque toujours pendant mes entraînements du soir, "
+            . "et nous avons du mal à nous comprendre sur mes objectifs de prise de masse. Je le remercie pour son travail, "
+            . "mais je pense qu'un autre regard me ferait du bien. Serait-il possible d'être suivi par Mme Meziane, "
+            . "qui consulte aussi le samedi ?\nMerci d'avance.",
+    ],
+    'm.cherif@patient.dz' => [
+        'type' => Demande::TYPE_SIGNALEMENT, 'souhaite' => null, 'il_y_a' => 6, 'traitee_il_y_a' => 5,
+        'motif' => "Sur la fiche de plusieurs repas, la quantité de semoule me paraît beaucoup plus grande que ce que je "
+            . "mange d'habitude. Avec mon diabète, cela m'inquiète. J'ai essayé d'appeler le cabinet samedi, sans réponse.",
+        'reponse' => "Merci pour votre message, M. Cherif. J'ai vérifié votre programme : les portions de féculents "
+            . "correspondent à vos objectifs, mais Mme Meziane les reverra avec vous lors de votre prochaine consultation. "
+            . "Le standard est fermé le samedi ; vous pouvez nous écrire ici à tout moment.",
+    ],
 ];
 
 /** Patients de démonstration (option --demo) : e-mail du nutritionniste référent => dossiers. */
@@ -255,12 +292,51 @@ try {
             $referents[$compte->getEmail()] = $compte;
             afficher('Compte nutritionniste de démonstration créé : ' . $compte->getEmail());
         }
-        // Chaque patient est créé par son nutritionniste (méthode métier creerPatient()).
+        // Dates de démonstration (les méthodes métier écrivent « maintenant ») : on vieillit
+        // ensuite les lignes avec ces requêtes, réservées à l'installateur.
+        $ilYA = fn (int $jours, string $heure): string => (new DateTimeImmutable('today'))
+            ->modify("-$jours days")->format('Y-m-d') . ' ' . $heure;
+        $vieillirDossier = $db->prepare('UPDATE utilisateur SET date_creation = ? WHERE id = ?');
+        $vieillirAffectation = $db->prepare('UPDATE affectation SET date_affectation = ? WHERE id = ?');
+        // Les comptes de l'équipe existent avant les dossiers des patients.
+        foreach ($referents as $compte) {
+            $vieillirDossier->execute([$ilYA(ANCIENNETE_DOSSIERS_DEMO + 30, '08:30:00'), $compte->getId()]);
+        }
+
+        // Chaque patient est créé par son nutritionniste (méthode métier creerPatient()), ce qui
+        // écrit aussi la première ligne de son historique (affectation).
+        $patientsDemo = [];
         foreach (PATIENTS_DEMO as $emailReferent => $patients) {
             foreach ($patients as $donnees) {
-                $patient = $referents[$emailReferent]->creerPatient($donnees, MOT_DE_PASSE_DEMO);
+                [$emailCreateur, $joursReaffectation, $note] = PREMIER_REFERENT_DEMO[$donnees['email']] ?? [$emailReferent, null, null];
+                $patient = $referents[$emailCreateur]->creerPatient($donnees, MOT_DE_PASSE_DEMO);
+                $vieillirDossier->execute([$ilYA(ANCIENNETE_DOSSIERS_DEMO, '10:00:00'), $patient->getId()]);
+                foreach ($patient->getHistoriqueAffectations() as $affectation) {
+                    $vieillirAffectation->execute([$ilYA(ANCIENNETE_DOSSIERS_DEMO, '10:00:00'), $affectation->getId()]);
+                }
+                if ($joursReaffectation !== null) {
+                    // Réaffectation directe par le chef (avec une note interne), plus tard.
+                    $affectation = $compteChef->reaffecterPatient($patient, $referents[$emailReferent], $note);
+                    $vieillirAffectation->execute([$ilYA($joursReaffectation, '09:30:00'), $affectation->getId()]);
+                }
+                $patientsDemo[$patient->getEmail()] = $patient;
                 afficher('Patient de démonstration créé : ' . $patient->getEmail() . ' (suivi par ' . $emailReferent . ')');
             }
+        }
+
+        // Demandes des patients au chef (méthodes métier, puis dates de démonstration).
+        $vieillirDemande = $db->prepare('UPDATE demande SET date_creation = ?, date_traitement = ? WHERE id = ?');
+        foreach (DEMANDES_DEMO as $email => $d) {
+            $souhaiteId = $d['souhaite'] === null ? null : $referents[$d['souhaite']]->getId();
+            $demande = Demande::creer($patientsDemo[$email], $d['type'], $d['motif'], $souhaiteId);
+            $dateTraitement = null;
+            if (isset($d['reponse'])) {
+                $compteChef->accepterDemande($demande, null, $d['reponse']);
+                $dateTraitement = $ilYA($d['traitee_il_y_a'], '11:15:00');
+            }
+            $vieillirDemande->execute([$ilYA($d['il_y_a'], '18:40:00'), $dateTraitement, $demande->getId()]);
+            afficher('Demande de démonstration : ' . $email . ' (' . Demande::TYPES[$d['type']] . ', '
+                . ($dateTraitement === null ? 'en attente' : 'traitée') . ')');
         }
     }
     $db->commit();

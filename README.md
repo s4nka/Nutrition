@@ -44,6 +44,12 @@ nom, catégorie et origine ; tri par énergie, protéines ou nom ; ajout direct 
 
 **Patients** — dossiers (âge, IMC, objectif, allergies…), identifiants provisoires, cloisonnement
 strict : un nutritionniste ne voit que **ses** patients, le chef voit tout et peut réaffecter.
+Chaque dossier garde l'**historique de ses nutritionnistes** (qui, quand, par qui).
+
+**Demandes au responsable** — le patient écrit au nutritionniste chef, en toute
+**confidentialité** (son nutritionniste ne les voit jamais) : changer de nutritionniste,
+signaler un problème, autre demande. Le chef les traite (menu « Demandes » avec un badge) :
+accepter et réaffecter, accepter, ou refuser avec une réponse que le patient lit dans son espace.
 
 **Programmes alimentaires** — grille *jours réels × repas* (petit-déjeuner, déjeuner, collation,
 dîner) semaine par semaine, portions par repas, totaux du jour comparés aux objectifs (barres

@@ -47,6 +47,14 @@ rectangle "Application Nutrition — Administration" {
   package "Patients de la clinique" {
     usecase "Consulter tous les patients\n(filtre par nutritionniste)" as AD5
     usecase "Réaffecter un patient\nà un autre nutritionniste" as AD6
+    usecase "Consulter l'historique\ndes nutritionnistes" as AD9
+  }
+
+  package "Demandes des patients" {
+    usecase "Traiter les demandes" as DM1
+    usecase "Accepter et réaffecter" as DM1a
+    usecase "Accepter (signalement,\nautre demande)" as DM1b
+    usecase "Refuser avec une réponse" as DM1c
   }
 
   package "Bibliothèque partagée" {
@@ -64,18 +72,33 @@ C -- AD3
 C -- AD5
 C -- AD7
 C -- AD8
+C -- DM1
 
 
 AD1 <.. AD1a : <<extend>>
 AD1 <.. AD1b : <<extend>>
 AD1 <.. AD1c : <<extend>>
 AD5 <.. AD6 : <<extend>>
+AD5 <.. AD9 : <<extend>>
+DM1 <.. DM1a : <<extend>>
+DM1 <.. DM1b : <<extend>>
+DM1 <.. DM1c : <<extend>>
+DM1a ..> AD6 : <<include>>
 
 note as NOTE_RG15
   <b>Réaffecter un patient</b>
   RG15 : le nouveau nutritionniste accède à tout
   le dossier (programmes passés compris) ;
   l'ancien perd tout accès.
+end note
+
+note as NOTE_RG20
+  <b>Traiter les demandes</b>
+  RG20 : un refus exige une réponse au patient ;
+  « Accepter et réaffecter » réaffecte le patient
+  dans la même transaction (historique écrit).
+  RG18 : les nutritionnistes ne voient
+  jamais les demandes.
 end note
 
 note as NOTE_RG06

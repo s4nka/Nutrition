@@ -74,7 +74,10 @@ class NutritionnisteChef {
   + modifierNutritionniste(n : Nutritionniste, donnees : array) : void
   + desactiverCompte(u : Utilisateur) : void
   + activerCompte(u : Utilisateur) : void
-  + reaffecterPatient(p : Patient, n : Nutritionniste) : void
+  + reaffecterPatient(p : Patient, n : Nutritionniste, note : ?string) : Affectation
+  + accepterDemande(d : Demande, n : ?Nutritionniste, reponse : ?string) : void
+  + refuserDemande(d : Demande, reponse : string) : void
+  - verifierReaffectation(p : Patient, n : Nutritionniste) : void
   + getProgrammesModifiables() : Programme[]
   + getTableauDeBord() : TableauDeBord
 }
@@ -112,12 +115,14 @@ class Patient {
   + getAge() : int
   + calculerImc() : ?float
   + getCategorieImc() : ?string
-  + creer(motDePasse : string) : void
+  + creer(motDePasse : string, creeParId : int) : void
   + modifier() : void
   + desactiver() : void
   + reactiver() : void
   + reinitialiserMotDePasse() : string
-  + reaffecter(n : Nutritionniste) : void
+  + reaffecter(n : Nutritionniste, chef : NutritionnisteChef, demandeId : ?int, note : ?string) : Affectation
+  + getDemandes() : Demande[]
+  + getHistoriqueAffectations() : Affectation[]
   + getNutritionniste() : Nutritionniste
   + getProgrammes() : Programme[]
   + getProgrammeActif() : ?Programme
@@ -325,6 +330,46 @@ class SuiviRepas {
   + enregistrer(r : RepasProgramme, p : Programme) : void
 }
 
+' ================= Demandes des patients (phase 8A) =================
+class Demande {
+  + {static} TYPE_CHANGEMENT = 'changement_nutritionniste'
+  + {static} TYPE_SIGNALEMENT = 'signalement'
+  + {static} TYPE_AUTRE = 'autre'
+  + {static} STATUT_EN_ATTENTE = 'en_attente'
+  + {static} STATUT_ACCEPTEE = 'acceptee'
+  + {static} STATUT_REFUSEE = 'refusee'
+  + {static} MOTIF_LONGUEUR_MIN = 20
+  - id : int
+  - type : string
+  - motif : string
+  - statut : string
+  - reponse : ?string
+  - dateCreation : DateTime
+  - dateTraitement : ?DateTime
+  --
+  + {static} valider(p : Patient, type : string, motif : string, souhaiteId : ?int) : array
+  + {static} creer(p : Patient, type : string, motif : string, souhaiteId : ?int) : Demande
+  + {static} pourPatient(patientId : int) : Demande[]
+  + {static} trouverChangementEnAttente(patientId : int) : ?Demande
+  + {static} rechercher(statut : ?string, type : ?string, page : int) : Demande[]
+  + {static} compterEnAttente() : int
+  + enregistrerTraitement(statut : string, reponse : ?string, chef : NutritionnisteChef) : void
+  + estEnAttente() : bool
+  + estChangement() : bool
+  + getLibelleStatut() : string
+}
+
+class Affectation {
+  - id : int
+  - dateAffectation : DateTime
+  - note : ?string
+  --
+  + {static} enregistrer(patientId : int, ancienId : ?int, nouveauId : int, auteurId : int, demandeId : ?int, note : ?string) : Affectation
+  + {static} pourPatient(patientId : int) : Affectation[]
+  + {static} pourDemande(demandeId : int) : ?Affectation
+  + estPremiereAffectation() : bool
+}
+
 ' ================= Associations =================
 Nutritionniste "1" -- "0..*" Patient : suit >
 Patient "1" -- "0..*" Programme : possède >
@@ -351,6 +396,16 @@ Programme ..> ApportsNutritionnels : <<utilise>>
 Nutritionniste ..> TableauDeBord : <<crée>>
 TableauDeBord ..> Programme : <<utilise>> (tauxAdhesion, RG13)
 
+' Demandes et historique des nutritionnistes (phase 8A)
+Patient "1" -- "0..*" Demande : écrit >
+Demande "0..*" -- "0..1" Nutritionniste : souhaite >
+Demande "0..*" -- "0..1" NutritionnisteChef : est traitée par >
+Patient "1" *-- "1..*" Affectation : historique >
+Affectation "0..*" -- "0..1" Nutritionniste : ancien >
+Affectation "0..*" -- "1" Nutritionniste : nouveau >
+Affectation "0..*" -- "1" Nutritionniste : effectuée par >
+Affectation "0..1" -- "0..1" Demande : fait suite à >
+
 note as NOTE_ACCESSEURS
   Les accesseurs (getX / setX) et les méthodes
   de recherche simples ne sont pas représentés
@@ -368,6 +423,24 @@ note right of Programme
   ses portions (max 5).
   <b>RG17</b> : un repas qui a un suivi est verrouillé
   (ni retiré, ni modifié, ni remplacé).
+end note
+
+note bottom of Demande
+  <b>RG18</b> : visible seulement par le patient
+  qui l'a écrite et par le chef.
+  <b>RG19</b> : une seule demande de changement
+  en attente ; motif ≥ 20 caractères.
+  <b>RG20</b> : refus = réponse obligatoire ;
+  accepter un changement réaffecte le patient
+  dans la même transaction.
+end note
+
+note bottom of Affectation
+  Une ligne à la création du patient,
+  puis une à <b>chaque</b> réaffectation,
+  dans la même transaction que la
+  modification de patient.nutritionniste_id.
+  Note interne : visible par le chef seulement.
 end note
 
 note bottom of ApportsNutritionnels

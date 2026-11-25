@@ -4,7 +4,11 @@
  * allergies mises en évidence, notes, programme actif, brouillons et historique des programmes.
  * Variables : $patient, $referent (?Nutritionniste), $estChef, $nutritionnistes (chef : pour la réaffectation),
  *             $programmeActif (?Programme), $tauxActif (?float, RG13), $brouillons (Programme[]),
- *             $historique (Programme[]), $tauxHistorique (identifiant du programme => taux d'adhésion).
+ *             $historique (Programme[]), $tauxHistorique (identifiant du programme => taux d'adhésion),
+ *             $affectations (Affectation[] : historique des nutritionnistes),
+ *             $demandesPatient (Demande[], chef seulement), $changementEnAttente (?Demande, chef seulement).
+ * RG18 : la note interne d'une affectation, son lien avec une demande et les demandes du patient
+ * ne sont affichés qu'au chef ; le nutritionniste voit seulement « date, ancien → nouveau, par qui ».
  */
 use App\Core\Csrf;
 use App\Core\Format;
@@ -65,6 +69,15 @@ $imc = $p->calculerImc();
         <?php endif; ?>
     </div>
 </div>
+
+<?php if ($estChef && $changementEnAttente !== null): ?>
+    <div class="alert alert-info d-flex flex-wrap align-items-center gap-2" role="note">
+        <i class="bi bi-envelope-exclamation fs-5" aria-hidden="true"></i>
+        <span class="flex-grow-1">Ce patient a une <strong>demande de changement de nutritionniste en attente</strong>
+            (envoyée le <?= e(Format::date(substr($changementEnAttente->getDateCreation(), 0, 10))) ?>).</span>
+        <a href="<?= e(url('demandes/voir', ['id' => $changementEnAttente->getId()])) ?>" class="btn btn-sm btn-primary">Traiter la demande</a>
+    </div>
+<?php endif; ?>
 
 <?php if ($p->getAllergies() !== null): ?>
     <div class="alert alert-warning d-flex gap-2" role="note">
@@ -209,6 +222,64 @@ $imc = $p->calculerImc();
             <?php endif; ?>
         </section>
     </div>
+
+    <div class="<?= $estChef ? 'col-lg-6' : 'col-12' ?>">
+        <section class="carte h-100" id="historique-nutritionnistes">
+            <h2 class="h5 mb-3"><i class="bi bi-people text-primary me-1" aria-hidden="true"></i> Historique des nutritionnistes</h2>
+            <?php if ($affectations === []): ?>
+                <p class="text-body-secondary mb-0">Aucun historique enregistré.</p>
+            <?php else: ?>
+                <ol class="historique-affectations">
+                    <?php foreach (array_reverse($affectations) as $a): ?>
+                        <li>
+                            <span class="small text-body-secondary"><?= e(Format::date(substr($a->getDateAffectation(), 0, 10))) ?></span>
+                            <span class="d-block">
+                                <?php if ($a->estPremiereAffectation()): ?>
+                                    Dossier créé : suivi(e) par <strong><?= e($a->getNouveauNom()) ?></strong>
+                                <?php else: ?>
+                                    <?= e($a->getAncienNom()) ?> <i class="bi bi-arrow-right" aria-hidden="true"></i><span class="visually-hidden">vers</span>
+                                    <strong><?= e($a->getNouveauNom()) ?></strong>
+                                <?php endif; ?>
+                            </span>
+                            <span class="d-block small text-body-secondary">par <?= e($a->getEffectueeParNom()) ?></span>
+                            <?php if ($estChef && $a->getDemandeId() !== null): ?>
+                                <a href="<?= e(url('demandes/voir', ['id' => $a->getDemandeId()])) ?>" class="small">
+                                    <i class="bi bi-envelope-open me-1" aria-hidden="true"></i>Suite à une demande du patient
+                                </a>
+                            <?php endif; ?>
+                            <?php if ($estChef && $a->getNote() !== null): ?>
+                                <span class="d-block small note-interne texte-multiligne"><i class="bi bi-lock me-1" aria-hidden="true"></i>Note interne : <?= e($a->getNote()) ?></span>
+                            <?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ol>
+            <?php endif; ?>
+        </section>
+    </div>
+
+    <?php if ($estChef): ?>
+        <div class="col-lg-6">
+            <section class="carte h-100">
+                <h2 class="h5 mb-1"><i class="bi bi-envelope text-primary me-1" aria-hidden="true"></i> Demandes du patient</h2>
+                <p class="small text-body-secondary mb-3"><i class="bi bi-lock me-1" aria-hidden="true"></i>Confidentiel : visible par vous seul(e), jamais par les nutritionnistes.</p>
+                <?php if ($demandesPatient === []): ?>
+                    <p class="text-body-secondary mb-0">Ce patient n'a envoyé aucune demande.</p>
+                <?php else: ?>
+                    <ul class="liste-programmes">
+                        <?php foreach ($demandesPatient as $d): ?>
+                            <li>
+                                <span>
+                                    <a href="<?= e(url('demandes/voir', ['id' => $d->getId()])) ?>" class="fw-semibold text-decoration-none"><?= e($d->getLibelleType()) ?></a>
+                                    <span class="d-block small text-body-secondary">Envoyée le <?= e(Format::date(substr($d->getDateCreation(), 0, 10))) ?></span>
+                                </span>
+                                <span class="badge badge-etat <?= e($d->getClasseStatut()) ?>"><?= e($d->getLibelleStatut()) ?></span>
+                            </li>
+                        <?php endforeach; ?>
+                    </ul>
+                <?php endif; ?>
+            </section>
+        </div>
+    <?php endif; ?>
 </div>
 
 <?php if ($estChef): ?>
@@ -230,6 +301,17 @@ $imc = $p->calculerImc();
                             <?php endif; ?>
                         <?php endforeach; ?>
                     </select>
+                    <label for="note" class="form-label mt-3">Note interne <span class="small text-body-secondary">(facultative)</span></label>
+                    <textarea class="form-control" id="note" name="note" rows="3" maxlength="1000"
+                              placeholder="Par exemple : rééquilibrage de la charge de travail" aria-describedby="aideNote"></textarea>
+                    <div id="aideNote" class="form-text">Visible par vous seul(e), dans l'historique des nutritionnistes de ce dossier.</div>
+                    <?php if ($changementEnAttente !== null): ?>
+                        <div class="alert alert-info small mt-3 mb-0">
+                            Ce patient a une demande de changement en attente.
+                            <a href="<?= e(url('demandes/voir', ['id' => $changementEnAttente->getId()])) ?>">Traiter la demande</a> lui envoie aussi votre réponse ;
+                            une réaffectation directe laisse la demande en attente.
+                        </div>
+                    <?php endif; ?>
                     <p class="small text-body-secondary mt-3 mb-0">
                         Le nouveau nutritionniste aura accès à tout le dossier, programmes passés compris ;
                         <?= e($referent?->getNomComplet() ?? 'l\'ancien nutritionniste') ?> n'y aura plus accès.

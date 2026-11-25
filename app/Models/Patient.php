@@ -165,10 +165,13 @@ class Patient extends Utilisateur
     // ------------------------------------------------------------------
 
     /**
-     * Crée le compte du patient : ligne « utilisateur » + ligne « patient », dans UNE
-     * transaction (si la seconde échoue, la première est annulée).
+     * Crée le compte du patient : ligne « utilisateur » + ligne « patient » + première ligne
+     * de l'historique des nutritionnistes (affectation), dans UNE transaction
+     * (si une écriture échoue, les autres sont annulées).
+     *
+     * @param int $creeParId nutritionniste (ou chef) qui crée le dossier
      */
-    public function creer(string $motDePasseProvisoire): void
+    public function creer(string $motDePasseProvisoire, int $creeParId): void
     {
         if ($this->id !== null) {
             throw new \LogicException('Ce patient existe déjà.');
@@ -176,7 +179,7 @@ class Patient extends Utilisateur
         if ($this->nutritionnisteId === null) {
             throw new \LogicException('Un patient doit être rattaché à un nutritionniste (RG07).');
         }
-        self::enTransaction(function () use ($motDePasseProvisoire): void {
+        self::enTransaction(function () use ($motDePasseProvisoire, $creeParId): void {
             $this->insererUtilisateur($motDePasseProvisoire);
             self::executer(
                 'INSERT INTO patient (utilisateur_id, nutritionniste_id, sexe, date_naissance, telephone, taille_cm, poids_kg,
@@ -186,6 +189,8 @@ class Patient extends Utilisateur
                     self::decimal($this->tailleCm), self::decimal($this->poidsKg), $this->niveauActivite, $this->objectif,
                     $this->allergies, $this->notes]
             );
+            // Historique : première affectation (pas d'ancien nutritionniste).
+            Affectation::enregistrer($this->id, null, $this->nutritionnisteId, $creeParId);
         });
     }
 
@@ -228,14 +233,25 @@ class Patient extends Utilisateur
     }
 
     /**
-     * Rattache le patient à un autre nutritionniste (RG07 : un seul à la fois).
-     * Le contrôle des droits (chef uniquement) est fait par NutritionnisteChef::reaffecterPatient().
+     * Rattache le patient à un autre nutritionniste (RG07 : un seul à la fois) et écrit la
+     * ligne d'historique (affectation) dans la MÊME transaction : il n'existe aucun moyen
+     * de changer de nutritionniste sans laisser de trace.
+     * Les contrôles (chef uniquement, nouveau nutritionniste actif et différent) sont faits
+     * par NutritionnisteChef::reaffecterPatient() et accepterDemande().
+     *
+     * @param int|null    $demandeId demande du patient à l'origine du changement (null = décision directe du chef)
+     * @param string|null $note      note interne du chef (visible par le chef seulement, RG18)
      */
-    public function reaffecter(Nutritionniste $nouveau): void
+    public function reaffecter(Nutritionniste $nouveau, NutritionnisteChef $chef, ?int $demandeId = null, ?string $note = null): Affectation
     {
-        self::executer('UPDATE patient SET nutritionniste_id = ? WHERE utilisateur_id = ?', [$nouveau->getId(), $this->id]);
+        $ancienId = $this->nutritionnisteId;
+        $affectation = self::enTransaction(function () use ($nouveau, $chef, $demandeId, $note, $ancienId): Affectation {
+            self::executer('UPDATE patient SET nutritionniste_id = ? WHERE utilisateur_id = ?', [$nouveau->getId(), $this->id]);
+            return Affectation::enregistrer($this->id, $ancienId, $nouveau->getId(), $chef->getId(), $demandeId, $note);
+        });
         $this->nutritionnisteId = $nouveau->getId();
         $this->nutritionnisteNom = $nouveau->getNomComplet();
+        return $affectation;
     }
 
     /**
@@ -334,6 +350,25 @@ class Patient extends Utilisateur
             $this->getProgrammes(),
             fn (Programme $p) => $p->getStatut() === Programme::STATUT_TERMINE
         ));
+    }
+
+    /**
+     * Demandes écrites par ce patient au chef, de la plus récente à la plus ancienne.
+     * À n'afficher qu'au patient lui-même et au chef (RG18).
+     * @return Demande[]
+     */
+    public function getDemandes(): array
+    {
+        return Demande::pourPatient($this->id);
+    }
+
+    /**
+     * Historique des nutritionnistes qui ont suivi ce patient, du plus ancien au plus récent.
+     * @return Affectation[]
+     */
+    public function getHistoriqueAffectations(): array
+    {
+        return Affectation::pourPatient($this->id);
     }
 
     /** Nutritionniste qui suit ce patient. */
