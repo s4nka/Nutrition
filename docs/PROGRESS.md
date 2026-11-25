@@ -35,6 +35,8 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 
 **Tests :** `C:\wamp64\bin\php\php8.3.28\php.exe tests/lancer_tests.php` (WAMP démarré, installation complète ci-dessus).
 
+**État : VERSION DE BASE TERMINÉE (v1.0, phase 7, 25/11/2026).** Installation pas à pas : `README.md`.
+
 **Comptes de démonstration** (mot de passe pour tous : `Demo@2026`) :
 
 | Rôle | Nom | E-mail |
@@ -477,3 +479,57 @@ Les 4 macronutriments sont complets pour les 34 recettes. **5 recettes à faire 
 **Reste à faire / problèmes connus :**
 - ~~Question sur les repas du jour sans suivi~~ → **décision de l'étudiant : RG13 est gardée telle quelle** (les repas du jour sans suivi comptent comme non réalisés, « jusqu'à aujourd'hui inclus » ; le taux peut donc baisser en début de journée). Rien à changer dans le code.
 - Phase 7 : recherche par tous les critères, tableaux de bord (derniers commentaires, adhésion moyenne), finitions.
+
+---
+
+## Phase 7 — Recherche par critères, tableaux de bord, finitions — 23/11/2026 → 25/11/2026 — VERSION DE BASE TERMINÉE (v1.0)
+
+**Interruption :** l'ordinateur a redémarré au milieu de la phase (23/11), alors que la recherche, les tableaux de bord et leurs tests étaient écrits mais pas encore validés ni commités (dernier commit : phase 6). Reprise le 25/11 : `php -l` sur tous les fichiers modifiés (aucune erreur), suite complète (2 vérifications obsolètes corrigées, voir « Tests »), commit « Phase 7 (partielle) », puis fin de la phase. WAMP était arrêté après le redémarrage ; l'étudiant l'a relancé (les services ne peuvent pas être démarrés sans droits administrateur).
+
+**Fait :**
+- **Recherche par critères (§3.4)** :
+  - `Recette::rechercherParCriteres(criteres, tri, page)` : UNE requête SQL qui calcule les apports par portion de chaque recette (une ligne par ingrédient × nutriment, puis `SUM(CASE WHEN n.code = … THEN valeur × quantité / 100 END) / nb_portions` : pivot par agrégation conditionnelle), compte les valeurs connues (estimation incomplète), filtre avec `HAVING` seulement pour les critères saisis, trie (liste blanche `ORDRES_SQL`) et pagine. Requête commentée étape par étape (`requeteCriteres()`). `compterParCriteres()` (table dérivée) et `normaliserCriteres()` (virgule, nombres positifs, énergie min. ≤ max.).
+  - Page **« Rechercher un repas »** (`recherche/repas`, menu latéral) : nom, catégorie, origine, tri (nom, énergie croissante / décroissante, protéines décroissantes), 8 critères par portion avec erreurs sous les champs ; tableau des 7 valeurs par portion, colonnes filtrées en ambre avec le rappel du critère (« ≤ 600 kcal »), « * » pour une estimation incomplète, pagination, état vide ; actions « Voir » et **« Ajouter au programme… »** (fenêtre : programme brouillon ou actif de SES patients, date limitée aux dates du programme, type de repas, portions ; envoi à `programmes/ajouter-repas-json`, le point d'accès de l'éditeur : RG08, RG14, RG15, RG16 contrôlés au même endroit ; toast avec lien « Ouvrir le programme » à la bonne semaine).
+  - Fenêtre « Ajouter une recette » de l'éditeur : même méthode, « Plus de critères par portion » (repliable), lien « Recherche avancée » (programme présélectionné).
+  - `Recette::rechercherParApports()` (phase 5) supprimée, remplacée par `rechercherParCriteres()` (test de la phase 5 adapté).
+- **Tableaux de bord (§3.8)** : nouvelle classe `TableauDeBord` (périmètre = patients d'un nutritionniste ou toute la clinique), obtenue par `Nutritionniste::getTableauDeBord()`, **redéfinie dans `NutritionnisteChef`** (polymorphisme). Indicateurs : patients actifs, programmes actifs, adhérence moyenne des programmes actifs, commentaires des 7 derniers jours ; listes « Programmes se terminant dans les 7 jours » (échéance, adhésion), « Derniers commentaires des patients » (lien vers l'onglet Suivi), « Patients sans programme actif » (« Créer un programme » ou « Reprendre le brouillon ») ; actions rapides. Chef : « Activité par nutritionniste » (tableau + diagramme en barres Chart.js local, `assets/js/tableau-de-bord.js`). **7 requêtes en tout**, quel que soit le nombre de programmes (adhésion de tous les programmes actifs en une requête groupée, formule RG13 de `Programme::tauxAdhesion()`).
+- **Finitions** :
+  - Fiche recette : bouton **« Imprimer »** (`data-imprimer`, `app.js`) et feuille de style d'impression (`app.css` §14 : sans menu, barre du haut, fil d'Ariane ni boutons ; minéraux et vitamines dépliés ; en-tête « Nutrition — Fiche recette » avec logo et date).
+  - **États de chargement** sur toutes les actions `fetch()` : éditeur (bouton désactivé avec indicateur sur Ajouter / portions / copies ; grille grisée `aria-busy` pendant retirer, vider, changer de semaine), recherche (« Recherche… » avec indicateur, message si échec), espace patient (indicateur sur le bouton de statut cliqué), « Générer » du mot de passe, totaux en direct de la recette (tableau grisé pendant le calcul). Messages d'erreur en français si le serveur ne répond pas.
+  - **Responsive** vérifié à 375, 768 et 1 280 px (largeur de page mesurée sur les pages de l'équipe, du chef et du patient). Deux débordements corrigés à 375 px : le tableau masqué (texte alternatif du graphique) de l'onglet Suivi (un `<table class="visually-hidden">` ignore la largeur de 1 px → placé dans un `div` masqué) ; les textes `visually-hidden` des boutons d'un tableau défilant sortaient de la zone de défilement (`.table-responsive { position: relative; }`, correction globale).
+  - Titres, fil d'Ariane, menu actif, textes français : vérifiés automatiquement par le nouveau `tests/test_http_pages.php` (42 pages). Aucun mot anglais dans l'interface ni dans les messages JavaScript.
+  - Logo SVG original (assiette + feuille + grain d'épice, couleurs de l'application, phase 1) : icône d'onglet et bandeau du tableau de bord.
+- **README.md** (français) : présentation, fonctionnalités, technologies, installation pas à pas sur un WAMP neuf (dossier, `config.local.php`, installateur, import Ciqual avec conversion du xlsx en CSV, recettes, programmes), comptes de démonstration, structure, tests.
+- Cahier des charges (§3.4, §3.8, §6.3) et diagramme de classes (`TableauDeBord`, nouvelles méthodes de `Recette`, `Nutritionniste`, `NutritionnisteChef`) mis à jour et rendus de nouveau.
+
+**Fichiers principaux :** `app/Models/{Recette,TableauDeBord,Programme,Nutritionniste,NutritionnisteChef}.php`, `app/Controllers/{RechercheController,TableauDeBordController,ProgrammeController}.php`, `app/Views/recherche/repas.php`, `app/Views/tableau-de-bord/index.php`, `app/Views/recettes/voir.php`, `app/Views/programmes/{voir,suivi}.php`, `assets/js/{recherche-repas,tableau-de-bord,programme-editeur,suivi-patient,recette-form,patient-form,app}.js`, `assets/css/app.css` (§13, §14), `README.md`, `tests/{test_recherche,test_tableau_de_bord,test_http_recherche,test_http_pages}.php`.
+
+**Décisions prises / écarts par rapport au cahier** (reportées au cahier §3.4 et §3.8) :
+1. Critères : bornes incluses ; une valeur **inconnue** ne satisfait aucun critère ; une estimation incomplète est filtrée sur sa valeur partielle et marquée « * ».
+2. Adhérence moyenne = moyenne des taux RG13 des programmes actifs (chaque programme compte autant) ; les programmes sans aucun repas prévu jusqu'à aujourd'hui sont laissés de côté (leur 0 % ferait baisser la moyenne sans raison) ; « — » s'il n'y a rien à mesurer.
+3. Tableaux de bord : seuls les comptes patients **actifs** sont comptés ; le tableau du chef liste les nutritionnistes actifs, et un compte désactivé seulement s'il suit encore des patients actifs ; regroupement par nutritionniste ACTUEL du patient (RG15).
+4. « Ajouter au programme… » : programmes brouillons ou actifs des patients actifs ; un identifiant de programme d'un collègue passé dans l'URL est ignoré.
+5. Nouvelle classe `TableauDeBord` (non persistante) ; `rechercherParCriteres()` renvoie des lignes (tableaux) et non des objets `Recette`, pour ne pas recharger tous les ingrédients.
+6. Le tableau de résultats de la recherche reste un tableau défilant sur mobile (`.table-responsive`) : 7 valeurs à comparer d'une ligne à l'autre.
+7. `tests/navigateur.php` : l'adresse testée suit le nom du dossier du projet (`http://localhost/<dossier>/`), ce qui a permis de tester une seconde installation.
+8. Pas de `favicon.ico` : l'icône SVG suffit aux navigateurs actuels.
+
+**Tests effectués :**
+- `php -l` sur les 110 fichiers PHP : aucune erreur.
+- Après la reprise, 2 vérifications obsolètes corrigées (le code était juste) : `test_http.php` cherchait l'ancien texte « Nutritionnistes actifs » du tableau de bord du chef (désormais vérifié avec le nombre lu en base) ; `test_http_recherche.php` comparait « ≤ 600 kcal » sans l'espace insécable de `Format::valeur()`.
+- `tests/lancer_tests.php` sur la base de travail : **1 123 OK, 0 ÉCHEC** (20 scripts), dont les nouveaux :
+  - `test_recherche.php` (43) : **SQL = PHP à 0,01 près pour les 34 recettes × 7 nutriments (238 valeurs)**, « estimation incomplète » identique, couscous 718,19 kcal par portion ; 1 seule requête ; 3 recettes fictives calculées à la main : chaque critère avec ses bornes, valeur inconnue, combinaisons, catégorie, origine, 4 tris, tri piégé (« DROP TABLE ») → tri par nom, pagination, `%` pris au pied de la lettre ; lecture des critères.
+  - `test_tableau_de_bord.php` (35) : périmètres (Karim, Sarah, chef), sommes par nutritionniste = clinique, adhérence = moyenne des `Programme::calculerTauxAdhesion()`, scénario à la main (5 repas prévus, 2 réalisés, 1 partiel → 50 %, fin dans 3 jours, 2 commentaires dans l'ordre, patient avec brouillon), patient désactivé exclu, **7 requêtes**.
+  - `test_http_recherche.php` (52) : page, résultats et tri, mise en évidence, erreurs de saisie, état vide, XSS, programmes proposés = ceux de SES patients, programme d'une collègue ignoré puis 403 à l'ajout, ajout réel et RG08, critères de la fenêtre de l'éditeur (422 si invalide), patient → 403, sans session → connexion, tableaux de bord (contenu, chiffres, graphique local et ses données).
+  - `test_http_pages.php` (42) : toutes les pages principales des 3 rôles (200, titre « … — Nutrition », un seul menu actif, fil d'Ariane, aucune ressource externe, aucun mot anglais), connexion, 404 et 403 en français.
+- **Installation à neuf en suivant le README** dans un nouveau dossier (`www/nutrition_v1test`, clone du dépôt) et une nouvelle base (`nutrition_v1test`, via `config.local.php`) : installateur `--demo` (1,2 s), simulation puis import Ciqual (3 484 aliments, 12 catégories, 0 avertissement, 3,7 s), 34 recettes, programmes de démonstration (6 programmes, 361 suivis) ; **suite complète sur cette installation : 1 123 OK, 0 ÉCHEC** (tests HTTP contre `http://localhost/nutrition_v1test/`). Dossier et base de test supprimés ensuite.
+- Navigateur intégré : tableaux de bord du chef et du nutritionniste, recherche avec critères et erreur de saisie, « Ajouter au programme… » de bout en bout (ajout dans un brouillon puis retrait du repas de test), mesures responsive.
+- Relecture du diff : toutes les valeurs affichées passent par `e()` (ou `textContent` en JavaScript), l'ajout passe par un point d'accès POST avec jeton CSRF et contrôle RG15, SQL uniquement avec des marqueurs (colonnes, opérateurs et tris pris dans des listes blanches), aucun texte anglais.
+
+**À tester manuellement par l'étudiant :** scénario complet donné en fin de phase 7 (chef → nutritionniste → patient → recette → programme d'une semaine → activation → suivi par le patient → adhérence), et l'aperçu avant impression d'une fiche recette.
+
+**Reste à faire / problèmes connus :**
+- Version de base terminée. Suite au choix de l'étudiant : évolutions du cahier §9 (phase 8), puis `database/nutrition_demo.sql` et préparation de la soutenance (phase 9).
+- La version imprimée de la fiche recette n'a été vérifiée que par relecture de la feuille de style (aucun aperçu d'impression automatisable ici).
+- Les quantités des recettes du seed restent à faire valider par un professionnel (5 signalées en phase 3).
+- `docs/comptes_demo.txt` (fichier de l'étudiant) n'est volontairement pas versionné.
