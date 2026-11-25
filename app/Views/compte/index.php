@@ -11,12 +11,17 @@ use App\Models\Utilisateur;
 
 $filAriane = [['Mon compte', null]];
 $u = $utilisateurConnecte;
+// L'espace patient est une colonne étroite (720 px au plus) : les deux cartes y sont
+// empilées sur toute la largeur. L'espace équipe, plus large, les place côte à côte.
+$estPatient = $u instanceof Patient;
+$colonneInfos = $estPatient ? 'col-12' : 'col-lg-5';
+$colonneMotDePasse = $estPatient ? 'col-12' : 'col-lg-7';
 
 ?>
 <h1 class="titre-page">Mon compte</h1>
 
 <div class="row g-4">
-    <div class="col-lg-5">
+    <div class="<?= e($colonneInfos) ?>">
         <section class="carte h-100">
             <h2 class="h5 mb-3"><i class="bi bi-person-vcard text-primary me-1" aria-hidden="true"></i> Mes informations</h2>
             <dl class="liste-infos">
@@ -62,7 +67,7 @@ $u = $utilisateurConnecte;
         </section>
     </div>
 
-    <div class="col-lg-7">
+    <div class="<?= e($colonneMotDePasse) ?>">
         <section class="carte">
             <h2 class="h5 mb-3"><i class="bi bi-shield-lock text-primary me-1" aria-hidden="true"></i> Changer mon mot de passe</h2>
             <form method="post" action="<?= e(url('compte/mot-de-passe')) ?>" novalidate>
