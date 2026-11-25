@@ -71,6 +71,18 @@ class NutritionnisteChef extends Nutritionniste
         return Programme::compterRecherche(null, $recherche, $statut, $patientId);
     }
 
+    /** Le chef peut ajouter un repas aux programmes de toute la clinique. */
+    public function getProgrammesModifiables(): array
+    {
+        return Programme::modifiablesPourReferent(null);
+    }
+
+    /** Tableau de bord du chef : les mêmes indicateurs, pour toute la clinique. */
+    public function getTableauDeBord(): TableauDeBord
+    {
+        return new TableauDeBord(null);
+    }
+
     /** Le chef peut créer un patient pour lui-même ou le rattacher directement à un autre nutritionniste. */
     public function creerPatient(array $donnees, string $motDePasseProvisoire, ?Nutritionniste $referent = null): Patient
     {

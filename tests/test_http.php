@@ -81,7 +81,9 @@ try {
     $r = $chef->get('tableau-de-bord/index');
     verifierEgal('tableau de bord : HTTP 200', 200, $r['code']);
     verifier('tableau de bord sans erreur PHP', sansErreurPhp($r['corps']));
-    verifier('nombre réel de nutritionnistes actifs affiché', str_contains($r['corps'], 'Nutritionnistes actifs'));
+    // Phase 7 : le nombre figure dans « Activité par nutritionniste » (« 2 nutritionnistes actifs — gérer l'équipe »).
+    $nbActifs = \App\Models\Nutritionniste::compterParEtat(true);
+    verifier("nombre réel de nutritionnistes actifs affiché ($nbActifs)", str_contains($r['corps'], $nbActifs . ' nutritionniste' . ($nbActifs > 1 ? 's actifs' : ' actif')));
     foreach ([
         'nutritionnistes/liste', 'nutritionnistes/creer', 'compte/index',
         'nutritionnistes/voir&id=' . $temporaire->getId(), 'nutritionnistes/modifier&id=' . $temporaire->getId(),

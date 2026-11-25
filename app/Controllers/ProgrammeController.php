@@ -319,32 +319,34 @@ final class ProgrammeController extends Controller
     }
 
     /**
-     * Recettes proposées dans la fenêtre « Ajouter une recette » (GET) :
-     * nom, catégorie, énergie maximale et protéines minimales PAR PORTION.
+     * Recettes proposées dans la fenêtre « Ajouter une recette » (GET) : nom, catégorie et
+     * critères PAR PORTION du §3.4. Même méthode que la page « Rechercher un repas »
+     * (Recette::rechercherParCriteres()) : une seule requête agrégée.
      */
     public function recettesJson(): void
     {
         $this->trouverProgramme(true);
-        $categorieId = filter_var($_GET['categorie'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
-        $energieMax = $this->nombreFacultatif($_GET['energie_max'] ?? '');
-        $proteinesMin = $this->nombreFacultatif($_GET['proteines_min'] ?? '');
+        $lecture = Recette::normaliserCriteres($_GET);
+        if ($lecture['erreurs'] !== []) {
+            $this->erreurJson('Les critères doivent être des nombres positifs (ex. : 12,5), et l\'énergie minimale ne doit pas dépasser l\'énergie maximale.');
+        }
         $limite = 30;
-        $recettes = Recette::rechercherParApports(trim((string) ($_GET['q'] ?? '')), $categorieId, $energieMax, $proteinesMin, $limite + 1);
+        // Une recette de plus que la limite : elle indique seulement qu'il en reste d'autres.
+        $recettes = Recette::rechercherParCriteres($lecture['criteres'], 'nom', 1, $limite + 1);
 
         $unites = $this->unites();
         $resultats = [];
         foreach (array_slice($recettes, 0, $limite) as $recette) {
-            $portion = $recette->calculerApportsParPortion();
             $valeurs = [];
             foreach (self::CODES_TOTAUX as $code) {
-                $valeurs[$code] = Format::valeur($portion->get($code), $unites[$code]);
+                $valeurs[$code] = Format::valeur($recette['valeurs'][$code], $unites[$code]);
             }
             $resultats[] = [
-                'id' => $recette->getId(),
-                'nom' => $recette->getNom(),
-                'categorie' => $recette->getCategorieNom(),
+                'id' => $recette['id'],
+                'nom' => $recette['nom'],
+                'categorie' => $recette['categorie'],
                 'valeurs' => $valeurs,
-                'incomplet' => !$portion->estComplet('energie'),
+                'incomplet' => in_array('energie', $recette['incomplets'], true),
             ];
         }
         $this->json(['recettes' => $resultats, 'plus' => count($recettes) > $limite]);

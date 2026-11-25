@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Core\Model;
+use App\Core\Validator;
 
 /**
  * Recette de la bibliothèque partagée, avec ses ingrédients et le calcul
@@ -93,45 +94,219 @@ class Recette extends Model
         return $recettes;
     }
 
-    /**
-     * Recherche de recettes avec des filtres sur les apports PAR PORTION
-     * (fenêtre « Ajouter une recette » de l'éditeur de programme).
-     *
-     * Les apports par portion ne sont pas stockés (cahier §5) : ils sont calculés
-     * ici par une requête agrégée, avec la même formule que ApportsNutritionnels :
-     *   Σ (valeur pour 100 × quantité / 100) ÷ nombre de portions.
-     * SUM() ignore les valeurs NULL : une valeur inconnue compte pour 0, comme dans la classe.
-     *
-     * @return Recette[] au plus $limite recettes, triées par nom, avec leurs ingrédients
-     */
-    public static function rechercherParApports(string $texte, ?int $categorieId, ?float $energieMax, ?float $proteinesMin, int $limite = 30): array
-    {
-        [$where, $parametres] = self::conditionsRecherche($texte, $categorieId, null, null);
-        $conditionsApports = [];
-        if ($energieMax !== null) {
-            $conditionsApports[] = "COALESCE(SUM(CASE WHEN n.code = 'energie' THEN an.valeur_pour_100 * i.quantite / 100 END), 0) / r.nb_portions <= :energie_max";
-            $parametres['energie_max'] = (string) $energieMax;
-        }
-        if ($proteinesMin !== null) {
-            $conditionsApports[] = "COALESCE(SUM(CASE WHEN n.code = 'proteines' THEN an.valeur_pour_100 * i.quantite / 100 END), 0) / r.nb_portions >= :proteines_min";
-            $parametres['proteines_min'] = (string) $proteinesMin;
-        }
-        $having = $conditionsApports === [] ? '' : ' HAVING ' . implode(' AND ', $conditionsApports);
-        $parametres['limite'] = $limite;
+    // ------------------------------------------------------------------
+    // Recherche par critères nutritionnels (cahier des charges §3.4)
+    // ------------------------------------------------------------------
 
-        $ids = array_column(self::lireTout(
-            "SELECT r.id FROM recette r
-             LEFT JOIN ingredient i ON i.recette_id = r.id
-             LEFT JOIN aliment_nutriment an ON an.aliment_id = i.aliment_id
-             LEFT JOIN nutriment n ON n.id = an.nutriment_id
-             WHERE $where
-             GROUP BY r.id, r.nom, r.nb_portions$having
-             ORDER BY r.nom LIMIT :limite",
-            $parametres
-        ), 'id');
-        $recettes = self::trouverParIds($ids);
-        // trouverParIds() ne garantit pas l'ordre : on reprend celui de la requête (par nom).
-        return array_values(array_filter(array_map(fn ($id) => $recettes[(int) $id] ?? null, $ids)));
+    /** Nutriments sur lesquels on peut filtrer : ils sont calculés par portion dans la requête. */
+    public const NUTRIMENTS_CRITERES = ['energie', 'proteines', 'glucides', 'sucres', 'lipides', 'fibres', 'sel'];
+
+    /**
+     * Critères numériques du §3.4 : nom du champ => [nutriment, opérateur SQL].
+     * Seuls ces opérateurs et ces noms de colonnes peuvent entrer dans la requête
+     * (liste blanche) ; les valeurs, elles, sont toujours passées en paramètres.
+     */
+    public const CRITERES = [
+        'energie_min' => ['energie', '>='],
+        'energie_max' => ['energie', '<='],
+        'proteines_min' => ['proteines', '>='],
+        'lipides_max' => ['lipides', '<='],
+        'glucides_max' => ['glucides', '<='],
+        'sucres_max' => ['sucres', '<='],
+        'sel_max' => ['sel', '<='],
+        'fibres_min' => ['fibres', '>='],
+    ];
+
+    /** Tris proposés : clé => libellé affiché. */
+    public const TRIS = [
+        'nom' => 'Nom (A → Z)',
+        'energie' => 'Énergie croissante',
+        'energie_desc' => 'Énergie décroissante',
+        'proteines' => 'Protéines décroissantes',
+    ];
+
+    /**
+     * Clause ORDER BY de chaque tri (liste blanche : le tri choisi par l'utilisateur
+     * n'est jamais copié dans le SQL). « energie IS NULL » range les valeurs
+     * inconnues en dernier ; le nom départage les égalités.
+     */
+    private const ORDRES_SQL = [
+        'nom' => 'r.nom',
+        'energie' => 'energie IS NULL, energie, r.nom',
+        'energie_desc' => 'energie IS NULL, energie DESC, r.nom',
+        'proteines' => 'proteines IS NULL, proteines DESC, r.nom',
+    ];
+
+    /**
+     * Lit les critères saisis (formulaire GET ou paramètres d'un fetch()) et les vérifie.
+     * Nombres avec virgule ou point, positifs ou nuls ; un champ vide = pas de filtre.
+     *
+     * @param array $saisie en général $_GET
+     * @return array{criteres: array, erreurs: array<string, string>}
+     *         criteres : texte, categorie_id, origine et les clés de CRITERES (float) présentes
+     */
+    public static function normaliserCriteres(array $saisie): array
+    {
+        $criteres = ['texte' => trim((string) ($saisie['q'] ?? ''))];
+        $erreurs = [];
+
+        $categorieId = filter_var($saisie['categorie'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($categorieId !== false) {
+            $criteres['categorie_id'] = $categorieId;
+        }
+        $origine = (string) ($saisie['origine'] ?? '');
+        if (isset(self::ORIGINES[$origine])) {
+            $criteres['origine'] = $origine;
+        }
+
+        foreach (array_keys(self::CRITERES) as $cle) {
+            $texte = trim((string) ($saisie[$cle] ?? ''));
+            if ($texte === '') {
+                continue;
+            }
+            $nombre = Validator::normaliserNombre($texte);
+            if ($nombre === null || $nombre < 0) {
+                $erreurs[$cle] = 'Saisissez un nombre positif (ex. : 12,5).';
+                continue;
+            }
+            $criteres[$cle] = $nombre;
+        }
+        if (isset($criteres['energie_min'], $criteres['energie_max']) && $criteres['energie_min'] > $criteres['energie_max']) {
+            $erreurs['energie_max'] = 'L\'énergie maximale doit être supérieure ou égale à l\'énergie minimale.';
+            unset($criteres['energie_max']);
+        }
+        return ['criteres' => $criteres, 'erreurs' => $erreurs];
+    }
+
+    /**
+     * Recherche de recettes par critères nutritionnels PAR PORTION (§3.4).
+     * Utilisée par la page « Rechercher un repas » et par la fenêtre « Ajouter une
+     * recette » de l'éditeur de programme.
+     *
+     * Les apports par portion ne sont pas stockés (cahier §5) : UNE seule requête les
+     * calcule pour toutes les recettes (voir requeteCriteres()), filtre, trie et pagine.
+     *
+     * @param array  $criteres résultat de normaliserCriteres()['criteres']
+     * @param string $tri      clé de TRIS (une clé inconnue revient au tri par nom)
+     * @return array<int, array{id: int, nom: string, categorie: string, origine: string, nb_portions: int,
+     *               valeurs: array<string, float|null>, incomplets: string[]}>
+     *         valeurs : apports d'UNE portion (null = inconnu) ; incomplets : nutriments
+     *         pour lesquels au moins un ingrédient a une valeur inconnue (« estimation incomplète »)
+     */
+    public static function rechercherParCriteres(array $criteres, string $tri, int $page, int $parPage = ELEMENTS_PAR_PAGE): array
+    {
+        [$sql, $parametres] = self::requeteCriteres($criteres);
+        $ordre = self::ORDRES_SQL[$tri] ?? self::ORDRES_SQL['nom'];
+        $parametres['limite'] = $parPage;
+        $parametres['decalage'] = (max(1, $page) - 1) * $parPage;
+        $lignes = self::lireTout("$sql ORDER BY $ordre LIMIT :limite OFFSET :decalage", $parametres);
+
+        $resultats = [];
+        foreach ($lignes as $l) {
+            $valeurs = [];
+            $incomplets = [];
+            foreach (self::NUTRIMENTS_CRITERES as $code) {
+                $valeurs[$code] = $l[$code] === null ? null : (float) $l[$code];
+                // Moins de valeurs connues que d'ingrédients : au moins une valeur inconnue.
+                if ((int) $l['connus_' . $code] < (int) $l['nb_ingredients']) {
+                    $incomplets[] = $code;
+                }
+            }
+            $resultats[] = [
+                'id' => (int) $l['id'],
+                'nom' => $l['nom'],
+                'categorie' => $l['categorie_nom'],
+                'origine' => $l['origine'],
+                'nb_portions' => (int) $l['nb_portions'],
+                'valeurs' => $valeurs,
+                'incomplets' => $incomplets,
+            ];
+        }
+        return $resultats;
+    }
+
+    /** Nombre total de recettes qui satisfont les critères (pour la pagination). */
+    public static function compterParCriteres(array $criteres): int
+    {
+        [$sql, $parametres] = self::requeteCriteres($criteres);
+        // La requête agrégée devient une table dérivée dont on compte les lignes.
+        return (int) self::lireValeur("SELECT COUNT(*) FROM ($sql) AS resultats", $parametres);
+    }
+
+    /**
+     * Construit la requête de recherche par critères (sans tri ni pagination).
+     *
+     * Étape 1 — FROM / LEFT JOIN : chaque recette est reliée à ses ingrédients, puis à
+     *   la valeur de chaque nutriment de chaque aliment. On obtient une ligne par
+     *   (ingrédient × nutriment). LEFT JOIN : une recette sans ingrédient reste présente.
+     * Étape 2 — WHERE : filtres simples sur la recette (nom, catégorie, origine),
+     *   appliqués AVANT le regroupement.
+     * Étape 3 — GROUP BY r.id : on regroupe toutes ces lignes par recette.
+     * Étape 4 — « pivot » par agrégation conditionnelle : pour la colonne energie, on ne
+     *   garde (CASE WHEN) que les lignes du nutriment « energie », on calcule la
+     *   contribution valeur × quantité / 100 de chaque ingrédient, on fait la somme
+     *   (SUM = apports de la recette) puis on divise par le nombre de portions.
+     *   Même formule que Recette::calculerApportsParPortion() (cahier §5).
+     *   SUM() ignore les NULL : une valeur inconnue compte pour 0 ; si TOUTES sont
+     *   inconnues, SUM() renvoie NULL (affiché « — »), comme ApportsNutritionnels.
+     * Étape 5 — COUNT(DISTINCT i.id) compte les ingrédients et COUNT(CASE …) les valeurs
+     *   connues de chaque nutriment : s'il y en a moins, l'estimation est incomplète.
+     * Étape 6 — HAVING : filtres sur les valeurs calculées. Ils s'appliquent APRÈS le
+     *   regroupement (WHERE ne peut pas utiliser une somme). Seuls les critères saisis
+     *   sont ajoutés ; une valeur inconnue (NULL) ne satisfait aucun critère.
+     *
+     * @return array{0: string, 1: array} la requête et ses paramètres
+     */
+    private static function requeteCriteres(array $criteres): array
+    {
+        // Étape 2 : filtres sur la recette elle-même (même méthode que la liste des recettes).
+        [$where, $parametres] = self::conditionsRecherche(
+            (string) ($criteres['texte'] ?? ''),
+            $criteres['categorie_id'] ?? null,
+            $criteres['origine'] ?? null,
+            null
+        );
+
+        // Étape 6 : une condition HAVING par critère saisi, par exemple « energie <= :energie_max ».
+        // Le nom de colonne et l'opérateur viennent de la constante CRITERES (liste blanche).
+        $conditions = [];
+        foreach (self::CRITERES as $cle => [$code, $operateur]) {
+            if (isset($criteres[$cle])) {
+                $conditions[] = "$code $operateur :$cle";
+                $parametres[$cle] = (string) $criteres[$cle];
+            }
+        }
+        $having = $conditions === [] ? '' : 'HAVING ' . implode(' AND ', $conditions);
+
+        $sql = "SELECT r.id, r.nom, r.origine, r.nb_portions, c.nom AS categorie_nom,
+                -- Étape 4 : apports d'UNE portion = somme des contributions ÷ nombre de portions
+                SUM(CASE WHEN n.code = 'energie'   THEN an.valeur_pour_100 * i.quantite / 100 END) / r.nb_portions AS energie,
+                SUM(CASE WHEN n.code = 'proteines' THEN an.valeur_pour_100 * i.quantite / 100 END) / r.nb_portions AS proteines,
+                SUM(CASE WHEN n.code = 'glucides'  THEN an.valeur_pour_100 * i.quantite / 100 END) / r.nb_portions AS glucides,
+                SUM(CASE WHEN n.code = 'sucres'    THEN an.valeur_pour_100 * i.quantite / 100 END) / r.nb_portions AS sucres,
+                SUM(CASE WHEN n.code = 'lipides'   THEN an.valeur_pour_100 * i.quantite / 100 END) / r.nb_portions AS lipides,
+                SUM(CASE WHEN n.code = 'fibres'    THEN an.valeur_pour_100 * i.quantite / 100 END) / r.nb_portions AS fibres,
+                SUM(CASE WHEN n.code = 'sel'       THEN an.valeur_pour_100 * i.quantite / 100 END) / r.nb_portions AS sel,
+                -- Étape 5 : nombre d'ingrédients et nombre de valeurs connues par nutriment
+                COUNT(DISTINCT i.id) AS nb_ingredients,
+                COUNT(CASE WHEN n.code = 'energie'   THEN an.valeur_pour_100 END) AS connus_energie,
+                COUNT(CASE WHEN n.code = 'proteines' THEN an.valeur_pour_100 END) AS connus_proteines,
+                COUNT(CASE WHEN n.code = 'glucides'  THEN an.valeur_pour_100 END) AS connus_glucides,
+                COUNT(CASE WHEN n.code = 'sucres'    THEN an.valeur_pour_100 END) AS connus_sucres,
+                COUNT(CASE WHEN n.code = 'lipides'   THEN an.valeur_pour_100 END) AS connus_lipides,
+                COUNT(CASE WHEN n.code = 'fibres'    THEN an.valeur_pour_100 END) AS connus_fibres,
+                COUNT(CASE WHEN n.code = 'sel'       THEN an.valeur_pour_100 END) AS connus_sel
+            -- Étape 1 : une ligne par (ingrédient × nutriment)
+            FROM recette r
+            JOIN categorie_recette c ON c.id = r.categorie_id
+            LEFT JOIN ingredient i ON i.recette_id = r.id
+            LEFT JOIN aliment_nutriment an ON an.aliment_id = i.aliment_id
+            LEFT JOIN nutriment n ON n.id = an.nutriment_id
+            WHERE $where
+            -- Étape 3 : une ligne par recette
+            GROUP BY r.id, r.nom, r.origine, r.nb_portions, c.nom
+            $having";
+        return [$sql, $parametres];
     }
 
     /** Recette par son nom exact (utilisé par le script des recettes algériennes). */

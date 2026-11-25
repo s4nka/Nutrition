@@ -1,82 +1,258 @@
 <?php
 /**
- * Tableau de bord de l'équipe.
- * Variables : $utilisateurConnecte, $indicateurs (chef : ['actifs' => int, 'inactifs' => int] ; sinon null).
+ * Tableau de bord de l'équipe (cahier des charges §3.8).
+ * Variables : $estGlobal (chef : toute la clinique), $nbPatients, $nbProgrammes, $adhesionMoyenne (float|null),
+ *             $nbCommentaires, $programmesSeTerminant, $commentaires, $patientsSansProgramme,
+ *             $parNutritionniste et $graphique (chef seulement), $nbNutritionnistesActifs.
+ * Toutes les valeurs viennent de la base (TableauDeBord) : aucune donnée fictive.
  */
 use App\Core\Format;
+use App\Models\RepasProgramme;
+use App\Models\SuiviRepas;
+use App\Models\TableauDeBord;
 
 $aujourdhui = new DateTimeImmutable('today');
+$pluriel = fn (int $n, string $singulier, string $plurielTexte): string => $n > 1 ? $plurielTexte : $singulier;
+
+/** Échéance lisible : « aujourd'hui », « demain », « dans 3 jours ». */
+$echeance = function (int $jours): string {
+    if ($jours === 0) {
+        return 'aujourd\'hui';
+    }
+    return $jours === 1 ? 'demain' : 'dans ' . $jours . ' jours';
+};
 ?>
 <section class="bandeau-accueil mb-4">
     <div>
         <p class="mb-1 text-uppercase small fw-semibold opacity-75"><?= e(Format::majuscule(Format::dateLongue($aujourdhui))) ?></p>
         <h1 class="h3 mb-2">Bonjour, <?= e($utilisateurConnecte->getPrenom()) ?> !</h1>
-        <p class="mb-0 opacity-75">Bienvenue dans votre espace <?= e(APP_NAME) ?>.</p>
+        <p class="mb-0 opacity-75">
+            <?= $estGlobal ? 'Voici l\'activité de toute la clinique.' : 'Voici l\'activité de vos patients.' ?>
+        </p>
     </div>
-    <i class="bi bi-flower1 bandeau-icone d-none d-md-block" aria-hidden="true"></i>
+    <img src="<?= e(asset('img/logo.svg')) ?>" alt="" class="bandeau-logo d-none d-md-block" width="88" height="88">
 </section>
 
-<h2 class="h5 mb-3"><?= $indicateurs !== null ? 'La clinique' : 'Mon activité' ?></h2>
+<h2 class="h5 mb-3"><?= $estGlobal ? 'La clinique en chiffres' : 'Mon activité' ?></h2>
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-xl-3">
-        <a class="carte carte-indicateur" href="<?= e(url('patients/liste')) ?>">
+        <a class="carte carte-indicateur h-100" href="<?= e(url('patients/liste')) ?>">
             <span class="indicateur-icone"><i class="bi bi-person-vcard" aria-hidden="true"></i></span>
             <span>
                 <span class="indicateur-valeur"><?= e((string) $nbPatients) ?></span>
-                <span class="indicateur-libelle">Patient<?= $nbPatients > 1 ? 's' : '' ?> actif<?= $nbPatients > 1 ? 's' : '' ?><?= $indicateurs !== null ? ' dans la clinique' : '' ?></span>
+                <span class="indicateur-libelle"><?= $pluriel($nbPatients, 'Patient actif', 'Patients actifs') ?></span>
             </span>
         </a>
     </div>
-<?php if ($indicateurs === null): ?>
-</div>
-<?php else: ?>
-        <div class="col-sm-6 col-xl-3">
-            <a class="carte carte-indicateur" href="<?= e(url('nutritionnistes/liste', ['etat' => 'actif'])) ?>">
-                <span class="indicateur-icone"><i class="bi bi-person-check" aria-hidden="true"></i></span>
-                <span>
-                    <span class="indicateur-valeur"><?= e((string) $indicateurs['actifs']) ?></span>
-                    <span class="indicateur-libelle">Nutritionniste<?= $indicateurs['actifs'] > 1 ? 's' : '' ?> actif<?= $indicateurs['actifs'] > 1 ? 's' : '' ?></span>
+    <div class="col-sm-6 col-xl-3">
+        <a class="carte carte-indicateur h-100" href="<?= e(url('programmes/liste', ['statut' => 'actif'])) ?>">
+            <span class="indicateur-icone"><i class="bi bi-calendar-check" aria-hidden="true"></i></span>
+            <span>
+                <span class="indicateur-valeur"><?= e((string) $nbProgrammes) ?></span>
+                <span class="indicateur-libelle"><?= $pluriel($nbProgrammes, 'Programme actif', 'Programmes actifs') ?></span>
+            </span>
+        </a>
+    </div>
+    <div class="col-sm-6 col-xl-3">
+        <div class="carte carte-indicateur h-100">
+            <span class="indicateur-icone indicateur-icone-ambre"><i class="bi bi-graph-up-arrow" aria-hidden="true"></i></span>
+            <span>
+                <span class="indicateur-valeur">
+                    <?php if ($adhesionMoyenne === null): ?>
+                        <span class="valeur-inconnue" title="Aucun repas prévu jusqu'à aujourd'hui dans les programmes actifs">—</span>
+                    <?php else: ?>
+                        <?= e(Format::pourcentage($adhesionMoyenne)) ?>
+                    <?php endif; ?>
                 </span>
-            </a>
-        </div>
-        <div class="col-sm-6 col-xl-3">
-            <a class="carte carte-indicateur" href="<?= e(url('nutritionnistes/liste', ['etat' => 'inactif'])) ?>">
-                <span class="indicateur-icone indicateur-icone-neutre"><i class="bi bi-person-dash" aria-hidden="true"></i></span>
-                <span>
-                    <span class="indicateur-valeur"><?= e((string) $indicateurs['inactifs']) ?></span>
-                    <span class="indicateur-libelle">Compte<?= $indicateurs['inactifs'] > 1 ? 's' : '' ?> désactivé<?= $indicateurs['inactifs'] > 1 ? 's' : '' ?></span>
-                </span>
-            </a>
+                <span class="indicateur-libelle">Adhérence moyenne des programmes actifs</span>
+            </span>
         </div>
     </div>
-<?php endif; ?>
+    <div class="col-sm-6 col-xl-3">
+        <a class="carte carte-indicateur h-100" href="#derniers-commentaires">
+            <span class="indicateur-icone indicateur-icone-ambre"><i class="bi bi-chat-left-text" aria-hidden="true"></i></span>
+            <span>
+                <span class="indicateur-valeur"><?= e((string) $nbCommentaires) ?></span>
+                <span class="indicateur-libelle"><?= $pluriel($nbCommentaires, 'Commentaire', 'Commentaires') ?> des <?= e((string) TableauDeBord::JOURS_COMMENTAIRES) ?> derniers jours</span>
+            </span>
+        </a>
+    </div>
+</div>
 
-<h2 class="h5 mb-3">Raccourcis</h2>
-<div class="row g-3">
-    <div class="col-md-6 col-xl-4">
-        <a class="carte carte-raccourci" href="<?= e(url('patients/creer')) ?>">
+<h2 class="h5 mb-3">Actions rapides</h2>
+<div class="row g-3 mb-4">
+    <div class="col-md-6 col-xl-3">
+        <a class="carte carte-raccourci h-100" href="<?= e(url('patients/creer')) ?>">
             <i class="bi bi-person-plus" aria-hidden="true"></i>
             <span><strong>Nouveau patient</strong><br><span class="small text-body-secondary">Créer un dossier et ses identifiants</span></span>
         </a>
     </div>
-    <div class="col-md-6 col-xl-4">
-        <a class="carte carte-raccourci" href="<?= e(url('recettes/creer')) ?>">
+    <div class="col-md-6 col-xl-3">
+        <a class="carte carte-raccourci h-100" href="<?= e(url('recettes/creer')) ?>">
             <i class="bi bi-journal-plus" aria-hidden="true"></i>
             <span><strong>Nouvelle recette</strong><br><span class="small text-body-secondary">Ses apports sont calculés automatiquement</span></span>
         </a>
     </div>
-    <?php if ($indicateurs !== null): ?>
-        <div class="col-md-6 col-xl-4">
-            <a class="carte carte-raccourci" href="<?= e(url('nutritionnistes/creer')) ?>">
-                <i class="bi bi-person-plus" aria-hidden="true"></i>
+    <div class="col-md-6 col-xl-3">
+        <a class="carte carte-raccourci h-100" href="<?= e(url('recherche/repas')) ?>">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <span><strong>Rechercher un repas</strong><br><span class="small text-body-secondary">Par énergie, protéines, sel…</span></span>
+        </a>
+    </div>
+    <?php if ($estGlobal): ?>
+        <div class="col-md-6 col-xl-3">
+            <a class="carte carte-raccourci h-100" href="<?= e(url('nutritionnistes/creer')) ?>">
+                <i class="bi bi-person-badge" aria-hidden="true"></i>
                 <span><strong>Ajouter un nutritionniste</strong><br><span class="small text-body-secondary">Créer le compte d'un membre de l'équipe</span></span>
             </a>
         </div>
     <?php endif; ?>
-    <div class="col-md-6 col-xl-4">
-        <a class="carte carte-raccourci" href="<?= e(url('compte/index')) ?>">
-            <i class="bi bi-person-gear" aria-hidden="true"></i>
-            <span><strong>Mon compte</strong><br><span class="small text-body-secondary">Mes informations et mon mot de passe</span></span>
-        </a>
+</div>
+
+<div class="row g-4 mb-4">
+    <!-- Programmes se terminant bientôt -->
+    <div class="col-xl-6">
+        <section class="carte h-100">
+            <h2 class="h5 mb-3"><i class="bi bi-hourglass-split text-primary me-1" aria-hidden="true"></i> Programmes se terminant dans les <?= e((string) TableauDeBord::JOURS_FIN_PROCHE) ?> jours</h2>
+            <?php if ($programmesSeTerminant === []): ?>
+                <p class="text-body-secondary mb-0">Aucun programme actif ne se termine dans les <?= e((string) TableauDeBord::JOURS_FIN_PROCHE) ?> prochains jours.</p>
+            <?php else: ?>
+                <ul class="liste-tableau-bord">
+                    <?php foreach ($programmesSeTerminant as $p): ?>
+                        <li>
+                            <div class="me-auto">
+                                <a href="<?= e(url('programmes/voir', ['id' => $p['id']])) ?>" class="fw-semibold text-decoration-none"><?= e($p['titre']) ?></a>
+                                <span class="d-block small text-body-secondary">
+                                    <?= e($p['patient_nom']) ?><?= $estGlobal ? ' · suivi par ' . e($p['nutritionniste_nom']) : '' ?>
+                                </span>
+                            </div>
+                            <div class="text-end">
+                                <span class="badge <?= $p['jours_restants'] <= 1 ? 'text-bg-warning' : 'badge-categorie' ?>">
+                                    Fin <?= e($echeance($p['jours_restants'])) ?>
+                                </span>
+                                <span class="d-block small text-body-secondary mt-1">
+                                    le <?= e(Format::date($p['date_fin'])) ?> · adhésion
+                                    <?= $p['taux'] === null ? '<span class="valeur-inconnue" title="Aucun repas prévu jusqu\'à aujourd\'hui">—</span>' : e(Format::pourcentage($p['taux'])) ?>
+                                </span>
+                            </div>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </section>
+    </div>
+
+    <!-- Derniers commentaires des patients -->
+    <div class="col-xl-6">
+        <section class="carte h-100" id="derniers-commentaires">
+            <h2 class="h5 mb-3"><i class="bi bi-chat-quote text-primary me-1" aria-hidden="true"></i> Derniers commentaires des patients</h2>
+            <?php if ($commentaires === []): ?>
+                <p class="text-body-secondary mb-0">Aucun commentaire pour l'instant. Les patients peuvent en laisser un en renseignant leurs repas.</p>
+            <?php else: ?>
+                <ul class="liste-tableau-bord">
+                    <?php foreach ($commentaires as $c): ?>
+                        <li class="align-items-start">
+                            <div class="me-auto">
+                                <a href="<?= e(url('programmes/suivi', ['id' => $c['programme_id']])) ?>" class="fw-semibold text-decoration-none"><?= e($c['patient_nom']) ?></a>
+                                <span class="d-block small text-body-secondary">
+                                    <?= e(RepasProgramme::TYPES[$c['type_repas']] ?? $c['type_repas']) ?> du <?= e(Format::date($c['date_repas'])) ?> — <?= e($c['recette_nom']) ?>
+                                </span>
+                                <blockquote class="commentaire-patient mb-0">« <?= e($c['commentaire']) ?> »</blockquote>
+                            </div>
+                            <div class="text-end">
+                                <span class="badge badge-suivi badge-suivi-<?= e($c['statut']) ?>"><?= e(SuiviRepas::STATUTS[$c['statut']] ?? $c['statut']) ?></span>
+                                <span class="d-block small text-body-secondary mt-1"><?= e(Format::dateHeure($c['date_saisie'])) ?></span>
+                            </div>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+            <?php endif; ?>
+        </section>
     </div>
 </div>
+
+<!-- Patients sans programme actif -->
+<section class="carte mb-4">
+    <h2 class="h5 mb-3"><i class="bi bi-person-exclamation text-primary me-1" aria-hidden="true"></i> Patients sans programme actif</h2>
+    <?php if ($patientsSansProgramme === []): ?>
+        <p class="text-body-secondary mb-0">
+            <?= $nbPatients === 0 ? 'Aucun patient pour l\'instant.' : 'Tous les patients actifs ont un programme actif.' ?>
+        </p>
+        <?php if ($nbPatients === 0): ?>
+            <a href="<?= e(url('patients/creer')) ?>" class="btn btn-primary btn-sm mt-2"><i class="bi bi-person-plus me-1" aria-hidden="true"></i> Créer un patient</a>
+        <?php endif; ?>
+    <?php else: ?>
+        <ul class="liste-tableau-bord liste-tableau-bord-colonnes">
+            <?php foreach ($patientsSansProgramme as $p): ?>
+                <li>
+                    <div class="me-auto">
+                        <a href="<?= e(url('patients/voir', ['id' => $p['id']])) ?>" class="fw-semibold text-decoration-none"><?= e($p['nom']) ?></a>
+                        <span class="d-block small text-body-secondary">
+                            <?= $p['nb_brouillons'] > 0
+                                ? e($p['nb_brouillons'] . ' brouillon' . ($p['nb_brouillons'] > 1 ? 's' : '') . ' en préparation')
+                                : 'Aucun programme en préparation' ?><?= $estGlobal ? ' · ' . e($p['nutritionniste_nom']) : '' ?>
+                        </span>
+                    </div>
+                    <?php if ($p['brouillon_id'] !== null): ?>
+                        <a href="<?= e(url('programmes/voir', ['id' => $p['brouillon_id']])) ?>" class="btn btn-outline-primary btn-sm">Reprendre le brouillon</a>
+                    <?php else: ?>
+                        <a href="<?= e(url('programmes/creer', ['patient' => $p['id']])) ?>" class="btn btn-outline-primary btn-sm">Créer un programme</a>
+                    <?php endif; ?>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    <?php endif; ?>
+</section>
+
+<?php if ($estGlobal): ?>
+    <!-- Chef : indicateurs ventilés par nutritionniste -->
+    <section class="carte mb-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-3">
+            <h2 class="h5 mb-0"><i class="bi bi-people text-primary me-1" aria-hidden="true"></i> Activité par nutritionniste</h2>
+            <a href="<?= e(url('nutritionnistes/liste')) ?>" class="small"><?= e((string) $nbNutritionnistesActifs) ?> nutritionniste<?= $nbNutritionnistesActifs > 1 ? 's' : '' ?> actif<?= $nbNutritionnistesActifs > 1 ? 's' : '' ?> — gérer l'équipe</a>
+        </div>
+        <div class="row g-4">
+            <div class="col-xl-7">
+                <div class="table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th scope="col">Nutritionniste</th>
+                                <th scope="col" class="text-end">Patients actifs</th>
+                                <th scope="col" class="text-end">Programmes actifs</th>
+                                <th scope="col" class="text-end">Adhérence moyenne</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($parNutritionniste as $n): ?>
+                                <tr>
+                                    <th scope="row" class="fw-semibold">
+                                        <?= e($n['nom']) ?>
+                                        <?php if ($n['chef']): ?><span class="badge badge-role badge-chef ms-1">Chef</span><?php endif; ?>
+                                        <?php if (!$n['actif']): ?><span class="badge text-bg-secondary ms-1">Désactivé</span><?php endif; ?>
+                                    </th>
+                                    <td class="text-end"><a href="<?= e(url('patients/liste', ['nutritionniste' => $n['id']])) ?>"><?= e((string) $n['patients']) ?></a></td>
+                                    <td class="text-end"><?= e((string) $n['programmes']) ?></td>
+                                    <td class="text-end">
+                                        <?= $n['adhesion'] === null
+                                            ? '<span class="valeur-inconnue" title="Aucun programme actif avec des repas prévus jusqu\'à aujourd\'hui">—</span>'
+                                            : e(Format::pourcentage($n['adhesion'])) ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <p class="small text-body-secondary mt-2 mb-0">Adhérence moyenne = moyenne des taux d'adhésion (RG13) des programmes actifs qui ont déjà des repas prévus.</p>
+            </div>
+            <div class="col-xl-5">
+                <h3 class="h6 text-body-secondary">Adhérence moyenne par nutritionniste</h3>
+                <div class="zone-graphique zone-graphique-tableau-bord">
+                    <canvas id="graphiqueAdhesion" role="img" aria-label="Diagramme en barres de l'adhérence moyenne par nutritionniste (les valeurs figurent dans le tableau)"></canvas>
+                </div>
+            </div>
+        </div>
+    </section>
+    <?php // Données du graphique. JSON_HEX_* : rien ne peut refermer la balise <script>. ?>
+    <script type="application/json" id="donneesTableauDeBord"><?= json_encode($graphique, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+<?php endif; ?>

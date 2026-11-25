@@ -20,6 +20,7 @@ $menu = [
     ['tableau-de-bord/index', 'tableau-de-bord', 'speedometer2', 'Tableau de bord', false],
     ['patients/liste', 'patients', 'person-vcard', $estChef ? 'Tous les patients' : 'Mes patients', false],
     ['programmes/liste', 'programmes', 'calendar-week', 'Programmes', false],
+    ['recherche/repas', 'recherche', 'search', 'Rechercher un repas', false],
     ['recettes/liste', 'recettes', 'journal-text', 'Recettes', false],
     ['aliments/liste', 'aliments', 'basket', 'Aliments', false],
     'Administration',

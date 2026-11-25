@@ -5,14 +5,16 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Core\Format;
 use App\Models\Nutritionniste;
 use App\Models\Programme;
-use App\Models\Utilisateur;
 
 /**
- * Tableau de bord du nutritionniste et du chef.
- * N'affiche que des chiffres réellement disponibles (ils s'enrichiront
- * au fil des phases : patients, programmes, suivi).
+ * Tableau de bord du nutritionniste et du chef (cahier des charges §3.8).
+ *
+ * Les chiffres viennent de TableauDeBord, obtenu par $utilisateur->getTableauDeBord() :
+ * un nutritionniste reçoit celui de SES patients, le chef celui de toute la clinique
+ * (méthode redéfinie dans NutritionnisteChef). Aucune donnée fictive.
  */
 final class TableauDeBordController extends Controller
 {
@@ -21,22 +23,38 @@ final class TableauDeBordController extends Controller
         // RG10 : aussi à l'affichage du tableau de bord (une session peut durer au-delà de minuit).
         Programme::mettreAJourStatuts();
 
+        /** @var Nutritionniste $utilisateur */
         $utilisateur = $this->getUtilisateur();
-        $indicateurs = null;
+        $tableau = $utilisateur->getTableauDeBord();
 
-        if ($utilisateur->getRole() === Utilisateur::ROLE_CHEF) {
-            $indicateurs = [
-                'actifs' => Nutritionniste::compterParEtat(true),
-                'inactifs' => Nutritionniste::compterParEtat(false),
+        $parNutritionniste = [];
+        $scripts = [];
+        $graphique = null;
+        if ($tableau->estGlobal()) {
+            $parNutritionniste = $tableau->getStatistiquesParNutritionniste();
+            // Graphique Chart.js : adhérence moyenne (en %) de chaque nutritionniste ;
+            // null = aucun programme actif à mesurer (pas de barre).
+            $graphique = [
+                'noms' => array_map(fn (array $n) => $n['nom'], $parNutritionniste),
+                'taux' => array_map(fn (array $n) => $n['adhesion'] === null ? null : round($n['adhesion'] * 100, 1), $parNutritionniste),
             ];
+            $scripts = ['vendor/chartjs/chart.umd.min.js', 'js/tableau-de-bord.js'];
         }
 
-        // Patients actifs : les siens pour un nutritionniste, toute la clinique pour le chef
-        // (Nutritionniste::compterPatients() est redéfinie dans NutritionnisteChef).
         $this->render('tableau-de-bord/index', [
             'titre' => 'Tableau de bord',
-            'indicateurs' => $indicateurs,
-            'nbPatients' => $utilisateur instanceof Nutritionniste ? $utilisateur->compterPatients('', true) : 0,
+            'estGlobal' => $tableau->estGlobal(),
+            'nbPatients' => $tableau->compterPatientsActifs(),
+            'nbProgrammes' => $tableau->compterProgrammesActifs(),
+            'adhesionMoyenne' => $tableau->calculerAdhesionMoyenne(),
+            'nbCommentaires' => $tableau->compterCommentairesRecents(),
+            'programmesSeTerminant' => $tableau->getProgrammesSeTerminant(),
+            'commentaires' => $tableau->getDerniersCommentaires(),
+            'patientsSansProgramme' => $tableau->getPatientsSansProgrammeActif(),
+            'parNutritionniste' => $parNutritionniste,
+            'graphique' => $graphique,
+            'scripts' => $scripts,
+            'nbNutritionnistesActifs' => $tableau->estGlobal() ? Nutritionniste::compterParEtat(true) : 0,
         ]);
     }
 }

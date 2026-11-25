@@ -177,6 +177,26 @@ class Programme extends Model
     }
 
     /**
+     * Programmes encore modifiables (brouillon ou actif) des patients actifs suivis par
+     * un nutritionniste — choix « Ajouter au programme… » de la recherche de repas.
+     * Appelée par Nutritionniste::getProgrammesModifiables(), qui impose son identifiant.
+     *
+     * @param int|null $referentId RG15 : nutritionniste ACTUEL des patients (null = toute la clinique, chef)
+     * @return Programme[] triés par patient, le programme actif d'abord
+     */
+    public static function modifiablesPourReferent(?int $referentId): array
+    {
+        $sql = self::SQL_SELECTION . ' WHERE pr.statut IN (?, ?) AND pu.actif = 1';
+        $parametres = [self::STATUT_ACTIF, self::STATUT_BROUILLON];
+        if ($referentId !== null) {
+            $sql .= ' AND pa.nutritionniste_id = ?';
+            $parametres[] = $referentId;
+        }
+        $sql .= " ORDER BY pu.nom, pu.prenom, FIELD(pr.statut, 'actif', 'brouillon'), pr.date_debut DESC";
+        return array_map(fn (array $l) => self::depuisLigne($l), self::lireTout($sql, $parametres));
+    }
+
+    /**
      * Programme actif de plusieurs patients (colonne « Programme actif » de la liste des patients).
      * @param int[] $patientIds
      * @return array<int, Programme> identifiant du patient => programme actif

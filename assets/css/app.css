@@ -1606,3 +1606,191 @@ a.carte-historique:focus {
     flex-shrink: 0;   /* le statut reste lisible en entier */
     align-self: flex-start;
 }
+
+/* ---------- 13. Recherche de repas et tableaux de bord (phase 7) ---------- */
+
+/* Bandeau d'accueil : logo de l'application */
+.bandeau-logo {
+    background: #fff;
+    border-radius: 50%;
+    padding: .4rem;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, .15);
+}
+
+.indicateur-icone-ambre {
+    background: var(--ambre-clair);
+    color: var(--ambre-fonce);
+}
+
+/* Listes des cartes du tableau de bord (programmes, commentaires, patients) */
+.liste-tableau-bord {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+}
+
+.liste-tableau-bord li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
+    padding: .7rem 0;
+    border-bottom: 1px solid var(--bordure);
+}
+
+/* Partie gauche (texte) : prend la place disponible ; la partie droite (badge, date)
+   reste à côté tant qu'il y a la place, et passe dessous sur un écran étroit. */
+.liste-tableau-bord li > .me-auto {
+    flex: 1 1 14rem;
+    min-width: 0;
+}
+
+.liste-tableau-bord li:first-child {
+    padding-top: 0;
+}
+
+.liste-tableau-bord li:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+/* Patients sans programme actif : deux colonnes sur grand écran */
+@media (min-width: 992px) {
+    .liste-tableau-bord-colonnes {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        column-gap: 2rem;
+    }
+
+    .liste-tableau-bord-colonnes li:first-child,
+    .liste-tableau-bord-colonnes li:nth-child(2) {
+        padding-top: 0;
+    }
+
+    .liste-tableau-bord-colonnes li {
+        padding-bottom: .7rem !important;
+    }
+}
+
+.commentaire-patient {
+    margin-top: .3rem;
+    padding-left: .6rem;
+    border-left: 3px solid var(--ambre);
+    font-style: italic;
+    color: var(--texte);
+    overflow-wrap: anywhere;
+}
+
+.zone-graphique-tableau-bord {
+    height: 260px;
+}
+
+/* Recherche : colonnes des nutriments filtrés mises en évidence */
+.tableau-recherche th,
+.tableau-recherche td {
+    padding-left: .75rem;
+    padding-right: .75rem;
+}
+
+.tableau-recherche .cellule-recette {
+    min-width: 14rem;
+}
+
+.tableau-recherche th.critere-actif,
+.tableau-recherche td.critere-actif {
+    background: var(--ambre-clair);
+    --bs-table-bg-state: var(--ambre-clair);
+    font-weight: 600;
+}
+
+.tableau-recherche th.critere-actif {
+    color: var(--ambre-fonce);
+}
+
+.legende-critere {
+    padding: .05rem .4rem;
+    border-radius: 6px;
+    background: var(--ambre-clair);
+    color: var(--ambre-fonce);
+    font-weight: 600;
+}
+
+/* ---------- 14. Impression (fiche recette) ---------- */
+/*
+ * Version imprimable propre : sans menu, barre du haut, fil d'Ariane, boutons ni
+ * messages ; sections repliées ouvertes ; cartes sans ombre ; pas de coupure au
+ * milieu d'un tableau. Le bouton « Imprimer » de la fiche recette appelle window.print().
+ */
+@media print {
+    @page {
+        margin: 1.5cm;
+    }
+
+    body,
+    .espace-equipe {
+        background: #fff !important;
+        color: #000;
+        font-size: 11pt;
+    }
+
+    .barre-laterale,
+    .barre-haut,
+    .breadcrumb,
+    .lien-evitement,
+    .alert-dismissible,
+    .toast-container,
+    .modal,
+    .no-print,
+    .btn {
+        display: none !important;
+    }
+
+    .zone-principale {
+        margin-left: 0 !important;
+    }
+
+    .contenu {
+        padding: 0 !important;
+        max-width: none;
+    }
+
+    .carte {
+        box-shadow: none !important;
+        border: 1px solid #ccc !important;
+        break-inside: avoid;
+    }
+
+    .collapse:not(.show) {
+        display: block !important;   /* minéraux et vitamines imprimés aussi */
+    }
+
+    a {
+        color: #000 !important;
+        text-decoration: none !important;
+    }
+
+    table {
+        break-inside: avoid;
+    }
+
+    .entete-impression {
+        display: flex !important;
+    }
+}
+
+/* En-tête affiché seulement à l'impression (logo et nom de l'application) */
+.entete-impression {
+    display: none;
+    align-items: center;
+    gap: .5rem;
+    margin-bottom: 1rem;
+    padding-bottom: .5rem;
+    border-bottom: 2px solid var(--vert);
+    font-weight: 600;
+    color: var(--vert-fonce);
+}
+
+.tableau-recherche th .small {
+    text-transform: none;
+    letter-spacing: 0;
+}

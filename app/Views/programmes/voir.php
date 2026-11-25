@@ -172,11 +172,11 @@ if ($concurrent !== null) {
                     <form id="formRechercheRecettes" class="row g-2 mb-3" role="search">
                         <div class="col-md-6">
                             <label for="rechercheRecette" class="form-label">Nom de la recette</label>
-                            <input type="search" class="form-control" id="rechercheRecette" placeholder="Ex. : chorba, couscous…" autocomplete="off">
+                            <input type="search" class="form-control" id="rechercheRecette" data-critere="q" placeholder="Ex. : chorba, couscous…" autocomplete="off">
                         </div>
                         <div class="col-md-6">
                             <label for="rechercheCategorie" class="form-label">Catégorie</label>
-                            <select class="form-select" id="rechercheCategorie">
+                            <select class="form-select" id="rechercheCategorie" data-critere="categorie">
                                 <option value="">Toutes</option>
                                 <?php foreach ($categories as $c): ?>
                                     <option value="<?= e((string) $c->getId()) ?>"><?= e($c->getNom()) ?></option>
@@ -186,14 +186,14 @@ if ($concurrent !== null) {
                         <div class="col-6 col-md-4">
                             <label for="rechercheEnergieMax" class="form-label">Énergie max. / portion</label>
                             <div class="input-group">
-                                <input type="text" inputmode="decimal" class="form-control" id="rechercheEnergieMax" placeholder="Ex. : 500">
+                                <input type="text" inputmode="decimal" class="form-control" id="rechercheEnergieMax" data-critere="energie_max" placeholder="Ex. : 500">
                                 <span class="input-group-text">kcal</span>
                             </div>
                         </div>
                         <div class="col-6 col-md-4">
                             <label for="rechercheProteinesMin" class="form-label">Protéines min. / portion</label>
                             <div class="input-group">
-                                <input type="text" inputmode="decimal" class="form-control" id="rechercheProteinesMin" placeholder="Ex. : 20">
+                                <input type="text" inputmode="decimal" class="form-control" id="rechercheProteinesMin" data-critere="proteines_min" placeholder="Ex. : 20">
                                 <span class="input-group-text">g</span>
                             </div>
                         </div>
@@ -205,11 +205,34 @@ if ($concurrent !== null) {
                                 <?php endforeach; ?>
                             </select>
                         </div>
+                        <div class="col-12">
+                            <button class="btn btn-link btn-sm px-0" type="button" data-bs-toggle="collapse" data-bs-target="#criteresSupplementaires"
+                                    aria-expanded="false" aria-controls="criteresSupplementaires">
+                                <i class="bi bi-sliders me-1" aria-hidden="true"></i>Plus de critères par portion
+                            </button>
+                        </div>
+                        <div class="collapse col-12" id="criteresSupplementaires">
+                            <div class="row g-2">
+                                <?php foreach ([['energie_min', 'Énergie min.', 'kcal'], ['lipides_max', 'Lipides max.', 'g'], ['glucides_max', 'Glucides max.', 'g'],
+                                                ['sucres_max', 'Sucres max.', 'g'], ['sel_max', 'Sel max.', 'g'], ['fibres_min', 'Fibres min.', 'g']] as [$champ, $libelle, $unite]): ?>
+                                    <div class="col-6 col-md-4">
+                                        <label for="recherche_<?= e($champ) ?>" class="form-label small mb-1"><?= e($libelle) ?></label>
+                                        <div class="input-group input-group-sm">
+                                            <input type="text" inputmode="decimal" class="form-control" id="recherche_<?= e($champ) ?>" data-critere="<?= e($champ) ?>">
+                                            <span class="input-group-text"><?= e($unite) ?></span>
+                                        </div>
+                                    </div>
+                                <?php endforeach; ?>
+                            </div>
+                        </div>
                     </form>
                     <p class="small text-body-secondary mb-2">Valeurs <strong>par portion</strong> de recette : énergie · protéines · glucides · lipides.</p>
                     <div id="resultatsRecettes" class="liste-recettes-ajout" aria-live="polite"></div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer justify-content-between">
+                    <a class="btn btn-link px-0" href="<?= e(url('recherche/repas', ['programme' => $id])) ?>">
+                        <i class="bi bi-search me-1" aria-hidden="true"></i>Recherche avancée
+                    </a>
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Fermer</button>
                 </div>
             </div>

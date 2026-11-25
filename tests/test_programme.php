@@ -419,18 +419,19 @@ try {
     verifier('le chef voit les programmes de toute la clinique', $chef->compterProgrammes('', null, null) >= $sarah->compterProgrammes('', null, null) + 1);
 
     // ==================================================================
-    section('Recherche de recettes par apports par portion (fenêtre d\'ajout)');
+    section('Recherche de recettes par apports par portion (fenêtre d\'ajout, phase 7 : rechercherParCriteres)');
     // ==================================================================
-    $noms = fn (array $liste) => array_map(fn (Recette $r) => $r->getNom(), $liste);
+    $noms = fn (array $criteres) => array_map(fn (array $r) => $r['nom'],
+        Recette::rechercherParCriteres(['texte' => 'test programme'] + $criteres, 'nom', 1, 30));
     verifierEgal('« test programme » sans filtre : 2 recettes, triées par nom',
-        ['Collation test programme', 'Plat test programme'], $noms(Recette::rechercherParApports('test programme', null, null, null)));
+        ['Collation test programme', 'Plat test programme'], $noms([]));
     verifierEgal('énergie max. 150 kcal/portion : seulement la collation (100 kcal)',
-        ['Collation test programme'], $noms(Recette::rechercherParApports('test programme', null, 150.0, null)));
-    verifierEgal('énergie max. 300 kcal : les deux (300 inclus)', 2, count(Recette::rechercherParApports('test programme', null, 300.0, null)));
+        ['Collation test programme'], $noms(['energie_max' => 150.0]));
+    verifierEgal('énergie max. 300 kcal : les deux (300 inclus)', 2, count($noms(['energie_max' => 300.0])));
     verifierEgal('protéines min. 18 g/portion : seulement la collation (20 g)',
-        ['Collation test programme'], $noms(Recette::rechercherParApports('test programme', null, null, 18.0)));
-    verifierEgal('protéines min. 15 g : les deux (15 inclus)', 2, count(Recette::rechercherParApports('test programme', null, null, 15.0)));
-    verifierEgal('filtres combinés impossibles : aucune', [], Recette::rechercherParApports('test programme', null, 150.0, 25.0));
+        ['Collation test programme'], $noms(['proteines_min' => 18.0]));
+    verifierEgal('protéines min. 15 g : les deux (15 inclus)', 2, count($noms(['proteines_min' => 15.0])));
+    verifierEgal('filtres combinés impossibles : aucune', [], $noms(['energie_max' => 150.0, 'proteines_min' => 25.0]));
 } finally {
     $db->rollBack();
 }

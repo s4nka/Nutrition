@@ -125,6 +125,25 @@ class Nutritionniste extends Utilisateur
         return Programme::compterRecherche($this->id, $recherche, $statut, $patientId);
     }
 
+    /**
+     * Programmes (brouillon ou actif) de SES patients où l'on peut encore ajouter un repas
+     * (« Ajouter au programme… » depuis la recherche de repas).
+     * @return Programme[]
+     */
+    public function getProgrammesModifiables(): array
+    {
+        return Programme::modifiablesPourReferent($this->id);
+    }
+
+    /**
+     * Indicateurs du tableau de bord pour SES patients (RG15 : nutritionniste actuel).
+     * Redéfinie dans NutritionnisteChef : toute la clinique.
+     */
+    public function getTableauDeBord(): TableauDeBord
+    {
+        return new TableauDeBord($this->id);
+    }
+
     // ------------------------------------------------------------------
     // Enregistrement
     // ------------------------------------------------------------------

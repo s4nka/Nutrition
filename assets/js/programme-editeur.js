@@ -343,8 +343,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const modalAjout = document.getElementById('modalAjout');
     const resultats = document.getElementById('resultatsRecettes');
-    const champsRecherche = ['rechercheRecette', 'rechercheCategorie', 'rechercheEnergieMax', 'rechercheProteinesMin']
-        .map(function (id) { return document.getElementById(id); });
+    // Tous les champs de la recherche portent data-critere="nom du paramètre" (q, categorie,
+    // energie_max…) : les critères sont ceux de la page « Rechercher un repas » (§3.4).
+    const champsRecherche = modalAjout ? Array.from(modalAjout.querySelectorAll('[data-critere]')) : [];
     let minuterieRecherche = null;
     let numeroRecherche = 0;   // pour ignorer les réponses arrivées dans le désordre
 
@@ -367,20 +368,23 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     async function chercherRecettes() {
-        const parametres = new URLSearchParams({
-            q: champsRecherche[0].value,
-            categorie: champsRecherche[1].value,
-            energie_max: champsRecherche[2].value,
-            proteines_min: champsRecherche[3].value
-        });
+        const parametres = new URLSearchParams();
+        champsRecherche.forEach(function (champ) { parametres.append(champ.dataset.critere, champ.value); });
         const numero = ++numeroRecherche;
-        resultats.replaceChildren(element('p', 'text-body-secondary small', 'Recherche…'));
+        const attente = element('p', 'text-body-secondary small');
+        const indicateur = element('span', 'spinner-border spinner-border-sm me-2');
+        indicateur.setAttribute('aria-hidden', 'true');
+        attente.appendChild(indicateur);
+        attente.appendChild(document.createTextNode('Recherche…'));
+        resultats.replaceChildren(attente);
         const reponse = await appeler(urls.urlRecettes + '&' + parametres.toString());
         if (numero !== numeroRecherche) {
             return;   // une recherche plus récente est en cours
         }
         resultats.replaceChildren();
         if (!reponse) {
+            // Le message d'erreur est déjà affiché dans un toast ; on l'indique aussi ici.
+            resultats.appendChild(element('p', 'text-danger small', 'La recherche n\'a pas abouti. Corrigez les critères ou réessayez.'));
             return;
         }
         if (reponse.recettes.length === 0) {
@@ -408,6 +412,9 @@ document.addEventListener('DOMContentLoaded', function () {
         bouton.setAttribute('aria-label', 'Ajouter « ' + r.nom + ' »');
         bouton.addEventListener('click', async function () {
             bouton.disabled = true;
+            const indicateur = element('span', 'spinner-border spinner-border-sm me-1');
+            indicateur.setAttribute('aria-hidden', 'true');
+            bouton.prepend(indicateur);
             const reponse = await modifier(urls.urlAjouter, {
                 date: caseCourante.date,
                 type: caseCourante.type,
@@ -415,6 +422,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 nb_portions: document.getElementById('ajoutPortions').value
             });
             bouton.disabled = false;
+            indicateur.remove();
             if (reponse) {
                 bootstrap.Modal.getOrCreateInstance(modalAjout).hide();
             }

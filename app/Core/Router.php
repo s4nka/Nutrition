@@ -11,6 +11,7 @@ use App\Controllers\CompteController;
 use App\Controllers\NutrimentController;
 use App\Controllers\PatientController;
 use App\Controllers\ProgrammeController;
+use App\Controllers\RechercheController;
 use App\Controllers\RecetteController;
 use App\Controllers\SuiviController;
 use App\Controllers\EspacePatientController;
@@ -79,6 +80,9 @@ final class Router
         'recettes/dupliquer' => [RecetteController::class, 'dupliquer', [self::CHEF, self::NUTRITIONNISTE]],
         'recettes/supprimer' => [RecetteController::class, 'supprimer', [self::CHEF, self::NUTRITIONNISTE]],
         'recettes/calcul-json' => [RecetteController::class, 'calculJson', [self::CHEF, self::NUTRITIONNISTE]],
+
+        // Recherche de repas par critères nutritionnels (équipe)
+        'recherche/repas' => [RechercheController::class, 'repas', [self::CHEF, self::NUTRITIONNISTE]],
 
         // Dossiers patients (équipe) — accès au dossier : nutritionniste actuel du patient ou chef (RG15)
         'patients/liste' => [PatientController::class, 'liste', [self::CHEF, self::NUTRITIONNISTE]],
