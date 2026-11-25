@@ -35,6 +35,24 @@ final class EspacePatientController extends Controller
     // ------------------------------------------------------------------
 
     /**
+     * Page d'attente d'une personne inscrite en ligne (RG22) : inscription en cours de
+     * traitement (et la suite), ou refus du chef avec sa réponse ; coordonnées de la clinique.
+     * Dès qu'un nutritionniste est attribué, la page renvoie vers « Aujourd'hui ».
+     */
+    public function bienvenue(): void
+    {
+        $patient = $this->patientConnecte();
+        if (!$patient->estEnAttenteAffectation()) {
+            $this->redirect('patient/aujourdhui');
+        }
+        $this->render('patient/bienvenue', [
+            'titre' => 'Bienvenue',
+            'patient' => $patient,
+            'inscription' => $patient->getDemandeInscription(),
+        ]);
+    }
+
+    /**
      * Page d'accueil : les repas du jour (avec les boutons de suivi), la journée
      * prévue comparée aux objectifs, puis les jours suivants.
      */
@@ -232,8 +250,21 @@ final class EspacePatientController extends Controller
     // Contrôle d'accès
     // ------------------------------------------------------------------
 
-    /** Patient connecté (le routeur a vérifié le rôle). */
+    /**
+     * Patient connecté (le routeur a vérifié le rôle).
+     * RG22 : un patient qui n'a pas encore de nutritionniste (inscription en ligne en attente
+     * ou refusée) n'a ni programme ni suivi : il est renvoyé vers sa page d'attente.
+     */
     private function patient(): Patient
+    {
+        $patient = $this->patientConnecte();
+        if ($patient->estEnAttenteAffectation()) {
+            $this->redirect('patient/bienvenue');
+        }
+        return $patient;
+    }
+
+    private function patientConnecte(): Patient
     {
         $utilisateur = $this->getUtilisateur();
         if (!$utilisateur instanceof Patient) {

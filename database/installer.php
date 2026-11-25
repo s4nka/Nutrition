@@ -51,6 +51,7 @@ require dirname(__DIR__) . '/app/demarrage.php';
 use App\Core\Database;
 use App\Core\Validator;
 use App\Models\Demande;
+use App\Models\Inscription;
 use App\Models\NutritionnisteChef;
 
 /** Mot de passe des comptes de démonstration. */
@@ -122,6 +123,18 @@ const DEMANDES_DEMO = [
             . "correspondent à vos objectifs, mais Mme Meziane les reverra avec vous lors de votre prochaine consultation. "
             . "Le standard est fermé le samedi ; vous pouvez nous écrire ici à tout moment.",
     ],
+];
+
+/**
+ * Inscription en ligne de démonstration (phase 8B) : une personne inscrite la veille, qui attend
+ * que le chef lui attribue un nutritionniste (badge « Demandes » du chef, page d'attente du patient).
+ */
+const INSCRIPTION_DEMO = [
+    'prenom' => 'Nadia', 'nom' => 'Saadi', 'email' => 'n.saadi@patient.dz', 'sexe' => 'femme',
+    'date_naissance' => '1987-05-12', 'telephone' => '0552 98 76 54',
+    'souhaite' => 's.meziane@nutrition.dz', 'il_y_a' => 1,
+    'motif' => "Diabète gestationnel lors de ma dernière grossesse ; je voudrais apprendre à mieux équilibrer "
+        . "les repas de toute la famille sans renoncer à nos plats traditionnels.",
 ];
 
 /** Patients de démonstration (option --demo) : e-mail du nutritionniste référent => dossiers. */
@@ -338,6 +351,28 @@ try {
             afficher('Demande de démonstration : ' . $email . ' (' . Demande::TYPES[$d['type']] . ', '
                 . ($dateTraitement === null ? 'en attente' : 'traitée') . ')');
         }
+
+        // Inscription en ligne en attente (même chemin que le formulaire public : Inscription::valider()
+        // puis enregistrer()). Pas d'adresse IP : la démonstration ne compte pas dans la limite RG23.
+        $d = INSCRIPTION_DEMO;
+        $inscription = new Inscription([
+            'prenom' => $d['prenom'], 'nom' => $d['nom'], 'email' => $d['email'], 'sexe' => $d['sexe'],
+            'date_naissance' => $d['date_naissance'], 'telephone' => $d['telephone'],
+            'mot_de_passe' => MOT_DE_PASSE_DEMO, 'mot_de_passe_confirmation' => MOT_DE_PASSE_DEMO,
+            'nutritionniste_souhaite_id' => (string) $referents[$d['souhaite']]->getId(),
+            'motif' => $d['motif'], 'consentement' => '1',
+        ]);
+        $erreurs = $inscription->valider(time() - 60, null);
+        if ($erreurs !== []) {
+            throw new RuntimeException('inscription de démonstration invalide : ' . implode(' ', $erreurs));
+        }
+        $inscrit = $inscription->enregistrer(null);
+        $vieillirDossier->execute([$ilYA($d['il_y_a'], '20:15:00'), $inscrit->getId()]);
+        $db->prepare('UPDATE patient SET date_consentement = ? WHERE utilisateur_id = ?')
+            ->execute([$ilYA($d['il_y_a'], '20:15:00'), $inscrit->getId()]);
+        $db->prepare("UPDATE demande SET date_creation = ? WHERE patient_id = ? AND type = 'inscription'")
+            ->execute([$ilYA($d['il_y_a'], '20:15:00'), $inscrit->getId()]);
+        afficher('Inscription en ligne de démonstration (en attente) : ' . $inscrit->getEmail());
     }
     $db->commit();
 } catch (Throwable $e) {

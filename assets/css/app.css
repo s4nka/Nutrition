@@ -1959,3 +1959,344 @@ a.carte-historique:focus {
         font-size: 1.3rem;
     }
 }
+
+/* ---------- 16. Pages publiques : accueil et inscription en ligne (phase 8B) ---------- */
+/* Mobile d'abord ; aucune image externe : logo SVG, icônes et formes CSS seulement. */
+
+.btn-accent {
+    --bs-btn-color: var(--texte);
+    --bs-btn-bg: var(--ambre);
+    --bs-btn-border-color: var(--ambre);
+    --bs-btn-hover-color: var(--texte);
+    --bs-btn-hover-bg: #DB9430;
+    --bs-btn-hover-border-color: #DB9430;
+    --bs-btn-active-color: var(--texte);
+    --bs-btn-active-bg: var(--ambre-fonce);
+    --bs-btn-active-border-color: var(--ambre-fonce);
+    --bs-btn-focus-shadow-rgb: 232, 163, 61;
+}
+
+.page-publique {
+    background: var(--fond);
+}
+
+.barre-publique {
+    position: sticky;
+    top: 0;
+    z-index: 1030;
+    background: rgba(255, 255, 255, .96);
+    border-bottom: 1px solid var(--bordure);
+    padding: .6rem 0;
+}
+
+.marque-publique,
+.marque-pied {
+    padding: 0;
+    color: var(--vert-fonce);
+    font-size: 1.25rem;
+}
+
+.marque-publique:hover {
+    color: var(--vert);
+}
+
+.marque-publique img,
+.marque-pied img {
+    background: transparent;
+    padding: 0;
+}
+
+.menu-public {
+    gap: 1.25rem;
+    margin-left: 1.5rem;
+}
+
+.menu-public a {
+    color: var(--texte);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.menu-public a:hover,
+.menu-public a:focus-visible {
+    color: var(--vert);
+}
+
+/* Sur un petit téléphone, les deux boutons de la barre restent sur une ligne. */
+@media (max-width: 420px) {
+    .btn-sm-mobile {
+        padding: .3rem .55rem;
+        font-size: .82rem;
+    }
+
+    .btn-sm-mobile .bi {
+        display: none;
+    }
+
+    .marque-publique span {
+        font-size: 1.05rem;
+    }
+}
+
+.hero-public {
+    position: relative;
+    overflow: hidden;
+    padding: 3rem 0 3.5rem;
+    background:
+        radial-gradient(circle at 90% 10%, var(--ambre-clair) 0, transparent 40%),
+        radial-gradient(circle at 0% 100%, var(--vert-clair) 0, transparent 45%);
+}
+
+.sur-titre {
+    color: var(--vert);
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    font-size: .85rem;
+}
+
+.hero-titre {
+    font-size: clamp(1.8rem, 5vw, 2.8rem);
+    font-weight: 800;
+    line-height: 1.15;
+    color: var(--vert-fonce);
+    margin-bottom: 1rem;
+}
+
+.hero-texte {
+    font-size: 1.1rem;
+    color: var(--texte-doux);
+    max-width: 38rem;
+    margin-bottom: 1.5rem;
+}
+
+/* Illustration : une assiette (cercles) et des pastilles, en CSS pur. */
+.illustration-assiette {
+    position: relative;
+    width: 100%;
+    max-width: 360px;
+    aspect-ratio: 1;
+    margin-left: auto;
+}
+
+.forme {
+    position: absolute;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.forme-assiette {
+    inset: 8%;
+    border-radius: 50%;
+    background: #fff;
+    border: 14px solid var(--vert-clair);
+    box-shadow: var(--ombre);
+}
+
+.forme-feuille {
+    top: 30%;
+    left: 30%;
+    width: 40%;
+    height: 40%;
+    border-radius: 0 60% 0 60%;
+    background: var(--vert);
+    color: #fff;
+    font-size: 3rem;
+}
+
+.forme-epice {
+    right: 22%;
+    bottom: 22%;
+    width: 12%;
+    height: 12%;
+    border-radius: 50%;
+    background: var(--ambre);
+}
+
+.forme-pastille {
+    gap: .4rem;
+    padding: .45rem .8rem;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: var(--ombre);
+    font-weight: 600;
+    font-size: .9rem;
+    color: var(--vert-fonce);
+}
+
+.forme-pastille-1 {
+    top: 4%;
+    left: 0;
+}
+
+.forme-pastille-2 {
+    right: 0;
+    bottom: 6%;
+}
+
+.section-publique {
+    padding: 3rem 0;
+    scroll-margin-top: 4.5rem;   /* le titre n'est pas caché par la barre collante après un clic sur une ancre */
+}
+
+.section-teintee {
+    background: #fff;
+    border-top: 1px solid var(--bordure);
+    border-bottom: 1px solid var(--bordure);
+}
+
+.titre-section {
+    font-size: 1.6rem;
+    font-weight: 800;
+    color: var(--vert-fonce);
+    margin-bottom: .35rem;
+}
+
+.intro-section {
+    color: var(--texte-doux);
+    margin-bottom: 1.5rem;
+}
+
+.pastille-icone {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 14px;
+    background: var(--vert-clair);
+    color: var(--vert);
+    font-size: 1.4rem;
+}
+
+.carte-service:nth-child(even) .pastille-icone,
+.col-sm-6:nth-child(even) .pastille-icone {
+    background: var(--ambre-clair);
+    color: var(--ambre-fonce);
+}
+
+.carte-etape {
+    position: relative;
+    padding-top: 2.25rem;
+}
+
+.numero-etape {
+    position: absolute;
+    top: -1rem;
+    left: 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 50%;
+    background: var(--ambre);
+    color: var(--texte);
+    font-weight: 800;
+}
+
+.etapes-publiques {
+    margin-top: 1.5rem;
+}
+
+.carte-membre {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.liste-horaires dd {
+    font-weight: 600;
+}
+
+.pied-public {
+    padding: 2.5rem 0 1.5rem;
+    background: var(--vert-fonce);
+    color: #E6F0EB;
+}
+
+.pied-public h2 {
+    color: #fff;
+    letter-spacing: .05em;
+}
+
+.pied-public a {
+    color: #fff;
+}
+
+.pied-public .marque-pied {
+    color: #fff;
+}
+
+.pied-public .marque-pied img {
+    background: #fff;
+    border-radius: 50%;
+    padding: 2px;
+}
+
+.pied-mentions {
+    border-top: 1px solid rgba(255, 255, 255, .2);
+    padding-top: 1rem;
+    color: #CFE2D8;
+}
+
+/* Formulaire d'inscription : largeur de lecture confortable. */
+.container-formulaire {
+    max-width: 860px;
+}
+
+/* RG23 : champ piège, hors de l'écran (pas display:none, que certains robots détectent). */
+.champ-piege {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+/* Page d'attente du patient inscrit en ligne. */
+.carte-attente {
+    border-left: 5px solid var(--ambre);
+    background: var(--ambre-clair);
+}
+
+.carte-attente-refus {
+    border-left-color: #B54A3C;
+    background: #FBEEEC;
+}
+
+.etapes-attente li {
+    display: flex;
+    gap: .75rem;
+    align-items: flex-start;
+    padding: .6rem 0;
+    border-bottom: 1px dashed var(--bordure);
+}
+
+.etapes-attente li:last-child {
+    border-bottom: 0;
+}
+
+.etapes-attente .bi {
+    font-size: 1.35rem;
+    color: var(--texte-doux);
+}
+
+.etapes-attente .etape-faite .bi {
+    color: var(--vert);
+}
+
+/* Liste des demandes du chef : type « Inscription » mis en évidence. */
+.badge-inscription {
+    background: var(--ambre-clair);
+    color: var(--ambre-fonce);
+    border: 1px solid var(--ambre);
+    font-weight: 600;
+}
+
+/* Dossier patient : information de santé pas encore renseignée. */
+.a-completer {
+    color: var(--texte-doux);
+    font-style: italic;
+}

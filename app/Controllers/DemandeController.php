@@ -36,15 +36,18 @@ final class DemandeController extends Controller
             'titre' => 'Mes demandes',
             'demandes' => $patient->getDemandes(),
             'changementEnAttente' => Demande::trouverChangementEnAttente($patient->getId()) !== null,
+            // RG22 : sans nutritionniste, le patient consulte ses demandes mais n'en écrit pas.
+            'peutEcrire' => !$patient->estEnAttenteAffectation(),
         ]);
     }
 
     /** Formulaire « Nouvelle demande » (le type peut être présélectionné par ?type=…). */
     public function nouvelle(): void
     {
+        $patient = $this->patientQuiPeutEcrire();
         $type = (string) ($_GET['type'] ?? '');
-        $this->afficherFormulaire($this->patient(), [
-            'type' => array_key_exists($type, Demande::TYPES) ? $type : '',
+        $this->afficherFormulaire($patient, [
+            'type' => in_array($type, Demande::TYPES_PATIENT, true) ? $type : '',
             'motif' => '',
             'nutritionniste_souhaite_id' => '',
         ], []);
@@ -54,7 +57,7 @@ final class DemandeController extends Controller
     public function envoyer(): void
     {
         $this->requirePost();
-        $patient = $this->patient();
+        $patient = $this->patientQuiPeutEcrire();
         $valeurs = [
             'type' => trim((string) ($_POST['type'] ?? '')),
             'motif' => trim((string) ($_POST['motif'] ?? '')),
@@ -162,11 +165,12 @@ final class DemandeController extends Controller
         $chef = $this->chef();
         $reponse = trim((string) ($_POST['reponse'] ?? ''));
         $nouveau = null;
-        if ($demande->estChangement()) {
+        // Changement de nutritionniste ou inscription en ligne : le chef choisit le nutritionniste (RG20, RG22).
+        if ($demande->attribueUnNutritionniste()) {
             $id = trim((string) ($_POST['nutritionniste_id'] ?? ''));
             $nouveau = ctype_digit($id) ? Utilisateur::trouverParId((int) $id) : null;
             if (!$nouveau instanceof Nutritionniste) {
-                Flash::erreur('Choisissez le nouveau nutritionniste du patient.');
+                Flash::erreur($demande->estInscription() ? 'Choisissez le nutritionniste qui suivra ce patient.' : 'Choisissez le nouveau nutritionniste du patient.');
                 $this->redirect('demandes/voir', ['id' => $demande->getId()]);
             }
         }
@@ -176,7 +180,9 @@ final class DemandeController extends Controller
             Flash::erreur($e->getMessage());
             $this->redirect('demandes/voir', ['id' => $demande->getId()]);
         }
-        if ($nouveau !== null) {
+        if ($nouveau !== null && $demande->estInscription()) {
+            Flash::succes('Inscription validée : ' . $demande->getPatientNom() . ' est maintenant suivi(e) par ' . $nouveau->getNomComplet() . '.');
+        } elseif ($nouveau !== null) {
             Flash::succes('Demande acceptée : ' . $demande->getPatientNom() . ' est maintenant suivi(e) par ' . $nouveau->getNomComplet() . '.');
         } else {
             Flash::succes('Demande de ' . $demande->getPatientNom() . ' : « ' . $demande->getLibelleStatut() . ' ».');
@@ -195,7 +201,9 @@ final class DemandeController extends Controller
             Flash::erreur($e->getMessage());
             $this->redirect('demandes/voir', ['id' => $demande->getId()]);
         }
-        Flash::succes('Demande de ' . $demande->getPatientNom() . ' refusée. Le patient verra votre réponse dans « Mes demandes ».');
+        Flash::succes($demande->estInscription()
+            ? 'Inscription de ' . $demande->getPatientNom() . ' refusée. La personne verra votre réponse sur sa page d\'attente ; son compte est conservé.'
+            : 'Demande de ' . $demande->getPatientNom() . ' refusée. Le patient verra votre réponse dans « Mes demandes ».');
         $this->redirect('demandes/voir', ['id' => $demande->getId()]);
     }
 
@@ -228,6 +236,20 @@ final class DemandeController extends Controller
             $this->afficherErreur(403);
         }
         return $utilisateur;
+    }
+
+    /**
+     * Patient connecté qui peut écrire une demande. RG22 : tant qu'aucun nutritionniste ne lui
+     * est attribué (inscription en ligne en attente ou refusée), il est renvoyé vers sa page d'attente.
+     */
+    private function patientQuiPeutEcrire(): Patient
+    {
+        $patient = $this->patient();
+        if ($patient->estEnAttenteAffectation()) {
+            Flash::info('Vous pourrez écrire une demande quand un nutritionniste vous aura été attribué.');
+            $this->redirect('patient/bienvenue');
+        }
+        return $patient;
     }
 
     /** Chef connecté (le routeur a déjà vérifié le rôle). */

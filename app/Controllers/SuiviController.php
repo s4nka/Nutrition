@@ -32,6 +32,10 @@ final class SuiviController extends Controller
         if (!$patient instanceof Patient) {
             $this->json(['erreur' => 'Accès refusé.'], 403);
         }
+        // RG22 : pas de suivi tant qu'aucun nutritionniste n'est attribué (inscription en ligne).
+        if ($patient->estEnAttenteAffectation()) {
+            $this->json(['erreur' => 'Votre inscription n\'est pas encore validée.'], 403);
+        }
         $id = filter_var($_GET['repas'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
         $repas = $id ? RepasProgramme::trouverParId($id) : null;
         if ($repas === null) {

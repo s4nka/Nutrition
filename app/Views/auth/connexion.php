@@ -38,6 +38,12 @@ use App\Core\Csrf;
         <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i> Se connecter
     </button>
 </form>
-<p class="small text-body-secondary text-center mt-4 mb-0">
+<p class="text-center mt-4 mb-2">
+    Pas encore de compte ? <a href="<?= e(url('inscription/formulaire')) ?>" class="fw-semibold">S'inscrire</a>
+</p>
+<p class="small text-body-secondary text-center mb-2">
     Mot de passe oublié ? Adressez-vous à votre nutritionniste ou au responsable de la clinique.
+</p>
+<p class="small text-center mb-0">
+    <a href="<?= e(url('accueil/index')) ?>"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Retour à l'accueil</a>
 </p>

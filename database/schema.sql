@@ -78,10 +78,12 @@ CREATE TABLE nutritionniste (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Données propres aux patients.
--- RG07 : un patient est rattaché à un seul nutritionniste (colonne unique NOT NULL).
+-- RG07 : un patient est rattaché à au plus un nutritionniste (une seule colonne).
+-- RG22 : NULL seulement pour une personne inscrite en ligne, tant que le chef ne lui
+-- a pas attribué de nutritionniste (inscription en attente ou refusée).
 CREATE TABLE patient (
     utilisateur_id     INT UNSIGNED  NOT NULL,
-    nutritionniste_id  INT UNSIGNED  NOT NULL,
+    nutritionniste_id  INT UNSIGNED  NULL COMMENT 'RG07 / RG22 : NULL seulement pendant une inscription en ligne en attente ou refusée',
     sexe               ENUM('homme', 'femme') NOT NULL,
     date_naissance     DATE          NOT NULL,
     telephone          VARCHAR(20)   NULL,
@@ -91,6 +93,7 @@ CREATE TABLE patient (
     objectif           ENUM('perte_poids', 'prise_masse', 'maintien', 'reequilibrage', 'autre') NULL,
     allergies          TEXT          NULL COMMENT 'Allergies ou aliments à éviter (texte libre)',
     notes              TEXT          NULL COMMENT 'Notes du nutritionniste',
+    date_consentement  DATETIME      NULL COMMENT 'Inscription en ligne : consentement (loi 18-07) ; NULL = dossier créé à la clinique',
     PRIMARY KEY (utilisateur_id),
     KEY idx_patient_nutritionniste (nutritionniste_id),
     CONSTRAINT fk_patient_utilisateur
@@ -330,13 +333,14 @@ CREATE TABLE suivi_repas (
 -- Demande écrite par un patient au nutritionniste chef.
 -- RG18 : confidentielle (seuls le patient et le chef la voient) : contrôlé en PHP.
 -- RG19 (une seule demande de changement en attente, motif d'au moins 20 caractères)
--- est vérifiée en PHP : la longueur minimale dépendra du type (phase 8B : inscription).
+-- est vérifiée en PHP : la longueur minimale dépend du type (motif facultatif pour une inscription).
 -- RG20 : un refus porte toujours une réponse (contrainte CHECK ci-dessous).
--- Le type « inscription » sera ajouté à l'ENUM en phase 8B (le patient existe alors déjà).
+-- Type « inscription » (phase 8B, RG22) : écrite dans la même transaction que le compte du
+-- patient (qui existe donc déjà : patient_id reste NOT NULL) ; adresse_ip sert à RG23.
 CREATE TABLE demande (
     id                          INT UNSIGNED  NOT NULL AUTO_INCREMENT,
     patient_id                  INT UNSIGNED  NOT NULL,
-    type                        ENUM('changement_nutritionniste', 'signalement', 'autre') NOT NULL,
+    type                        ENUM('changement_nutritionniste', 'signalement', 'autre', 'inscription') NOT NULL,
     motif                       TEXT          NOT NULL,
     nutritionniste_souhaite_id  INT UNSIGNED  NULL COMMENT 'Changement : nutritionniste souhaité (facultatif)',
     statut                      ENUM('en_attente', 'acceptee', 'refusee') NOT NULL DEFAULT 'en_attente',
@@ -344,8 +348,10 @@ CREATE TABLE demande (
     traitee_par                 INT UNSIGNED  NULL,
     date_creation               DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     date_traitement             DATETIME      NULL,
+    adresse_ip                  VARCHAR(45)   NULL COMMENT 'Inscription en ligne seulement : limite de 3 par heure et par adresse (RG23)',
     PRIMARY KEY (id),
     KEY idx_demande_patient (patient_id),
+    KEY idx_demande_inscription_ip (type, adresse_ip, date_creation),
     KEY idx_demande_statut_date (statut, date_creation),
     KEY idx_demande_souhaite (nutritionniste_souhaite_id),
     KEY idx_demande_traitee_par (traitee_par),

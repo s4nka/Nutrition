@@ -97,7 +97,23 @@ class TableauDeBord {
   + {static} moyenneDesTaux(adhesions : array) : ?float
 }
 
+class Inscription <<non persistante>> {
+  + {static} AGE_MINIMUM = 18
+  + {static} DELAI_MINIMUM = 3
+  + {static} LIMITE_PAR_HEURE = 3
+  + {static} CHAMP_PIEGE = 'site_web'
+  - donnees : array
+  - validee : bool
+  --
+  + valider(afficheeA : ?int, adresseIp : ?string) : array
+  + enregistrer(adresseIp : ?string) : Patient
+  + getValeurs() : array
+  + getSouhaiteId() : ?int
+  - verifierAge(v : Validator) : void
+}
+
 class Patient {
+  + {static} SANS_NUTRITIONNISTE = 0
   + {static} SEXES : array
   + {static} NIVEAUX_ACTIVITE : array
   + {static} OBJECTIFS : array
@@ -110,9 +126,16 @@ class Patient {
   - objectif : ?string
   - allergies : ?string
   - notes : ?string
+  - dateConsentement : ?DateTime
+  - statutInscription : ?string
   --
   + getRole() : string
   + getAge() : int
+  + inscrire(motDePasse : string) : void
+  + estEnAttenteAffectation() : bool
+  + estInscriptionEnAttente() : bool
+  + estInscriptionRefusee() : bool
+  + getDemandeInscription() : ?Demande
   + calculerImc() : ?float
   + getCategorieImc() : ?string
   + creer(motDePasse : string, creeParId : int) : void
@@ -123,7 +146,7 @@ class Patient {
   + reaffecter(n : Nutritionniste, chef : NutritionnisteChef, demandeId : ?int, note : ?string) : Affectation
   + getDemandes() : Demande[]
   + getHistoriqueAffectations() : Affectation[]
-  + getNutritionniste() : Nutritionniste
+  + getNutritionniste() : ?Nutritionniste
   + getProgrammes() : Programme[]
   + getProgrammeActif() : ?Programme
   + getHistorique() : Programme[]
@@ -335,6 +358,8 @@ class Demande {
   + {static} TYPE_CHANGEMENT = 'changement_nutritionniste'
   + {static} TYPE_SIGNALEMENT = 'signalement'
   + {static} TYPE_AUTRE = 'autre'
+  + {static} TYPE_INSCRIPTION = 'inscription'
+  + {static} TYPES_PATIENT : array
   + {static} STATUT_EN_ATTENTE = 'en_attente'
   + {static} STATUT_ACCEPTEE = 'acceptee'
   + {static} STATUT_REFUSEE = 'refusee'
@@ -346,16 +371,22 @@ class Demande {
   - reponse : ?string
   - dateCreation : DateTime
   - dateTraitement : ?DateTime
+  - adresseIp : ?string
   --
   + {static} valider(p : Patient, type : string, motif : string, souhaiteId : ?int) : array
   + {static} creer(p : Patient, type : string, motif : string, souhaiteId : ?int) : Demande
+  + {static} creerInscription(p : Patient, souhaiteId : ?int, motif : string, ip : ?string) : Demande
+  + {static} compterInscriptionsRecentes(ip : string) : int
   + {static} pourPatient(patientId : int) : Demande[]
   + {static} trouverChangementEnAttente(patientId : int) : ?Demande
+  + {static} trouverInscription(patientId : int) : ?Demande
   + {static} rechercher(statut : ?string, type : ?string, page : int) : Demande[]
-  + {static} compterEnAttente() : int
+  + {static} compterEnAttente(type : ?string) : int
   + enregistrerTraitement(statut : string, reponse : ?string, chef : NutritionnisteChef) : void
   + estEnAttente() : bool
   + estChangement() : bool
+  + estInscription() : bool
+  + attribueUnNutritionniste() : bool
   + getLibelleStatut() : string
 }
 
@@ -371,7 +402,11 @@ class Affectation {
 }
 
 ' ================= Associations =================
-Nutritionniste "1" -- "0..*" Patient : suit >
+Nutritionniste "0..1" -- "0..*" Patient : suit >
+note on link
+  RG07 / RG22 : 0 seulement pendant une
+  inscription en ligne (attente ou refus)
+end note
 Patient "1" -- "0..*" Programme : possède >
 Nutritionniste "1" -- "0..*" Programme : élabore >
 Programme "1" *-- "0..*" RepasProgramme : contient >
@@ -400,7 +435,11 @@ TableauDeBord ..> Programme : <<utilise>> (tauxAdhesion, RG13)
 Patient "1" -- "0..*" Demande : écrit >
 Demande "0..*" -- "0..1" Nutritionniste : souhaite >
 Demande "0..*" -- "0..1" NutritionnisteChef : est traitée par >
-Patient "1" *-- "1..*" Affectation : historique >
+Patient "1" *-- "0..*" Affectation : historique >
+
+' Inscription en ligne (phase 8B)
+Inscription ..> Patient : <<crée>> (inscrire)
+Inscription ..> Demande : <<crée>> (creerInscription)
 Affectation "0..*" -- "0..1" Nutritionniste : ancien >
 Affectation "0..*" -- "1" Nutritionniste : nouveau >
 Affectation "0..*" -- "1" Nutritionniste : effectuée par >

@@ -32,6 +32,7 @@ $filtreActif = $recherche !== '' || $etat !== 'actif' || $filtreNutritionniste !
                 <label for="nutritionniste" class="form-label">Nutritionniste</label>
                 <select class="form-select" id="nutritionniste" name="nutritionniste">
                     <option value="">Tous</option>
+                    <option value="aucun" <?= $filtreNutritionniste === Patient::SANS_NUTRITIONNISTE ? 'selected' : '' ?>>En attente d'affectation</option>
                     <?php foreach ($nutritionnistes as $n): ?>
                         <option value="<?= e((string) $n->getId()) ?>" <?= $n->getId() === $filtreNutritionniste ? 'selected' : '' ?>><?= e($n->getNomComplet()) ?></option>
                     <?php endforeach; ?>
@@ -97,7 +98,17 @@ $filtreActif = $recherche !== '' || $etat !== 'actif' || $filtreNutritionniste !
                         </td>
                         <td class="text-end text-nowrap"><?= e($p->getAge() === null ? Format::INCONNU : $p->getAge() . ' ans') ?></td>
                         <td class="d-none d-md-table-cell"><?= e($p->getObjectif() === null ? Format::INCONNU : Patient::OBJECTIFS[$p->getObjectif()]) ?></td>
-                        <?php if ($estChef): ?><td class="d-none d-lg-table-cell small"><?= e($p->getNutritionnisteNom()) ?></td><?php endif; ?>
+                        <?php if ($estChef): ?>
+                            <td class="d-none d-lg-table-cell small">
+                                <?php if ($p->estInscriptionRefusee()): ?>
+                                    <span class="badge badge-etat badge-demande-refusee">Inscription refusée</span>
+                                <?php elseif ($p->estEnAttenteAffectation()): ?>
+                                    <span class="badge badge-etat badge-demande-attente">Inscription en attente</span>
+                                <?php else: ?>
+                                    <?= e($p->getNutritionnisteNom()) ?>
+                                <?php endif; ?>
+                            </td>
+                        <?php endif; ?>
                         <td class="d-none d-lg-table-cell small">
                             <?php if (isset($programmesActifs[$p->getId()])): ?>
                                 <?php $actif = $programmesActifs[$p->getId()]; ?>

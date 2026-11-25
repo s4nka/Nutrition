@@ -84,7 +84,13 @@ $filtreActif = $statut !== '' || $type !== '';
                         <td>
                             <a href="<?= e(url('demandes/voir', ['id' => $d->getId()])) ?>" class="fw-semibold text-decoration-none"><?= e($d->getPatientNom()) ?></a>
                         </td>
-                        <td><i class="bi bi-<?= e($d->getIconeType()) ?> text-primary me-1" aria-hidden="true"></i><?= e($d->getLibelleType()) ?></td>
+                        <td>
+                            <?php if ($d->estInscription()): ?>
+                                <span class="badge badge-inscription"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>Inscription</span>
+                            <?php else: ?>
+                                <i class="bi bi-<?= e($d->getIconeType()) ?> text-primary me-1" aria-hidden="true"></i><?= e($d->getLibelleType()) ?>
+                            <?php endif; ?>
+                        </td>
                         <td class="d-none d-md-table-cell"><?= e(Format::dateHeure($d->getDateCreation())) ?></td>
                         <td><span class="badge badge-etat <?= e($d->getClasseStatut()) ?>"><?= e($d->getLibelleStatut()) ?></span></td>
                         <td class="d-none d-lg-table-cell"><?= e($d->getDateTraitement() === null ? Format::INCONNU : Format::date(substr($d->getDateTraitement(), 0, 10))) ?></td>

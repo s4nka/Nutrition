@@ -23,6 +23,7 @@ require __DIR__ . '/outils.php';
 
 use App\Core\Database;
 use App\Models\CategorieRecette;
+use App\Models\Patient;
 use App\Models\Programme;
 use App\Models\Recette;
 use App\Models\SuiviRepas;
@@ -79,7 +80,9 @@ try {
     verifier('chef : tableau de bord global (méthode redéfinie dans NutritionnisteChef)', $tbChef->estGlobal());
     verifier('nutritionniste : tableau de bord limité à ses patients', !$tbKarim->estGlobal());
     verifierEgal('Karim : patients actifs = compterPatients() (2 patients de démonstration)', $karim->compterPatients('', true), $tbKarim->compterPatientsActifs());
-    verifierEgal('chef : patients actifs de toute la clinique', $chef->compterPatients('', true), $tbChef->compterPatientsActifs());
+    // RG22 : une inscription en ligne sans nutritionniste n'est pas encore un patient « suivi ».
+    verifierEgal('chef : patients actifs suivis de toute la clinique (sans les inscriptions en attente)',
+        $chef->compterPatients('', true) - $chef->compterPatients('', true, Patient::SANS_NUTRITIONNISTE), $tbChef->compterPatientsActifs());
     verifierEgal('Karim : programmes actifs = ceux de ses patients', $karim->compterProgrammes('', 'actif', null), $tbKarim->compterProgrammesActifs());
     verifierEgal('chef : programmes actifs de toute la clinique', $chef->compterProgrammes('', 'actif', null), $tbChef->compterProgrammesActifs());
 

@@ -8,7 +8,9 @@ use App\Core\Model;
 
 /**
  * Demande écrite par un patient au nutritionniste chef (phase 8A) :
- * changement de nutritionniste, signalement d'un problème ou autre demande.
+ * changement de nutritionniste, signalement d'un problème ou autre demande ;
+ * et, depuis la phase 8B, demande d'INSCRIPTION écrite automatiquement quand une
+ * personne s'inscrit en ligne (Inscription::enregistrer(), RG22).
  *
  * Règles :
  * - RG18 : une demande est CONFIDENTIELLE : seuls le patient qui l'a écrite et le chef
@@ -16,21 +18,36 @@ use App\Core\Model;
  *   nutritionnistes ne la voient jamais, même pour leurs propres patients ;
  * - RG19 : au plus une demande de changement en attente par patient ; motif d'au moins
  *   20 caractères ; nutritionniste souhaité (facultatif) actif et différent de l'actuel ;
- * - RG20 : un refus porte une réponse au patient ; accepter un changement réaffecte le
- *   patient dans la même transaction (NutritionnisteChef::accepterDemande()).
+ * - RG20 : un refus porte une réponse au patient ; accepter un changement (ou une
+ *   inscription) affecte le patient dans la même transaction (NutritionnisteChef::accepterDemande()) ;
+ * - RG22 / RG23 : la demande d'inscription garde le nutritionniste souhaité, le motif de
+ *   consultation (facultatif) et l'adresse IP (limite de 3 inscriptions par heure).
  */
 class Demande extends Model
 {
     public const TYPE_CHANGEMENT = 'changement_nutritionniste';
     public const TYPE_SIGNALEMENT = 'signalement';
     public const TYPE_AUTRE = 'autre';
+    /** Phase 8B : écrite par Inscription::enregistrer(), jamais choisie dans le formulaire du patient. */
+    public const TYPE_INSCRIPTION = 'inscription';
 
-    /** Libellés des types (ordre d'affichage dans le formulaire du patient). */
+    /** Libellés de tous les types (liste et filtre du chef). */
     public const TYPES = [
         self::TYPE_CHANGEMENT => 'Changer de nutritionniste',
         self::TYPE_SIGNALEMENT => 'Signaler un problème',
         self::TYPE_AUTRE => 'Autre demande',
+        self::TYPE_INSCRIPTION => 'Inscription',
     ];
+
+    /** Types qu'un patient peut choisir dans « Nouvelle demande » (ordre d'affichage). */
+    public const TYPES_PATIENT = [
+        self::TYPE_CHANGEMENT,
+        self::TYPE_SIGNALEMENT,
+        self::TYPE_AUTRE,
+    ];
+
+    /** RG22 : longueur maximale du motif de consultation (facultatif) d'une inscription. */
+    public const MOTIF_INSCRIPTION_LONGUEUR_MAX = 2000;
 
     /** Phrase d'explication de chaque type (formulaire du patient). */
     public const AIDES_TYPES = [
@@ -44,6 +61,7 @@ class Demande extends Model
         self::TYPE_CHANGEMENT => 'arrow-left-right',
         self::TYPE_SIGNALEMENT => 'exclamation-triangle',
         self::TYPE_AUTRE => 'chat-left-text',
+        self::TYPE_INSCRIPTION => 'person-plus',
     ];
 
     public const STATUT_EN_ATTENTE = 'en_attente';
@@ -136,7 +154,11 @@ class Demande extends Model
     public static function valider(Patient $patient, string $type, string $motif, ?int $souhaiteId): array
     {
         $erreurs = [];
-        if (!array_key_exists($type, self::TYPES)) {
+        if ($patient->estEnAttenteAffectation()) {
+            // RG22 : tant que l'inscription n'est pas validée, le patient ne peut que consulter.
+            $erreurs['type'] = 'Votre inscription n\'est pas encore validée : vous pourrez écrire une demande '
+                . 'quand un nutritionniste vous aura été attribué.';
+        } elseif (!in_array($type, self::TYPES_PATIENT, true)) {
             $erreurs['type'] = 'Choisissez le type de votre demande.';
         } elseif ($type === self::TYPE_CHANGEMENT && self::trouverChangementEnAttente($patient->getId()) !== null) {
             $erreurs['type'] = 'Vous avez déjà une demande de changement de nutritionniste en attente. '
@@ -187,6 +209,50 @@ class Demande extends Model
             );
             return self::trouverParId((int) self::db()->lastInsertId());
         });
+    }
+
+    /**
+     * Écrit la demande d'inscription d'une personne qui vient de s'inscrire en ligne (RG22).
+     * Appelée par Inscription::enregistrer(), dans la MÊME transaction que la création du
+     * compte : si cette écriture échoue, le compte n'est pas créé non plus.
+     *
+     * Le souhait est vérifié une dernière fois ici (garde-fou) : la liste a pu changer entre
+     * l'affichage du formulaire et l'envoi (un nutritionniste désactivé entre-temps).
+     *
+     * @param int|null    $souhaiteId nutritionniste souhaité (null = « Sans préférence »)
+     * @param string|null $adresseIp  adresse de l'internaute (RG23) ; null pour les données de démonstration
+     * @throws \DomainException si le nutritionniste souhaité n'est plus disponible ou si le motif est trop long
+     */
+    public static function creerInscription(Patient $patient, ?int $souhaiteId, string $motif, ?string $adresseIp): Demande
+    {
+        if ($souhaiteId !== null) {
+            $souhaite = Utilisateur::trouverParId($souhaiteId);
+            if (!$souhaite instanceof Nutritionniste || !$souhaite->estActif()) {
+                throw new \DomainException('Le nutritionniste choisi n\'est plus disponible. Choisissez-en un autre ou « Sans préférence ».');
+            }
+        }
+        $motif = trim($motif);
+        if (mb_strlen($motif) > self::MOTIF_INSCRIPTION_LONGUEUR_MAX) {
+            throw new \DomainException('Le motif ne doit pas dépasser ' . self::MOTIF_INSCRIPTION_LONGUEUR_MAX . ' caractères.');
+        }
+        self::executer(
+            'INSERT INTO demande (patient_id, type, motif, nutritionniste_souhaite_id, adresse_ip) VALUES (?, ?, ?, ?, ?)',
+            [$patient->getId(), self::TYPE_INSCRIPTION, $motif, $souhaiteId, $adresseIp]
+        );
+        return self::trouverParId((int) self::db()->lastInsertId());
+    }
+
+    /**
+     * RG23 : nombre d'inscriptions en ligne envoyées depuis cette adresse IP pendant la
+     * dernière heure (seules les inscriptions réussies sont comptées).
+     */
+    public static function compterInscriptionsRecentes(string $adresseIp): int
+    {
+        return (int) self::lireValeur(
+            'SELECT COUNT(*) FROM demande
+             WHERE type = ? AND adresse_ip = ? AND date_creation > NOW() - INTERVAL 1 HOUR',
+            [self::TYPE_INSCRIPTION, $adresseIp]
+        );
     }
 
     // ------------------------------------------------------------------
@@ -256,6 +322,16 @@ class Demande extends Model
         return $ligne === null ? null : new Demande($ligne);
     }
 
+    /** Dernière demande d'inscription en ligne du patient (RG22), ou null. */
+    public static function trouverInscription(int $patientId): ?Demande
+    {
+        $ligne = self::lireUne(
+            self::SQL_SELECTION . ' WHERE d.patient_id = ? AND d.type = ? ORDER BY d.id DESC LIMIT 1',
+            [$patientId, self::TYPE_INSCRIPTION]
+        );
+        return $ligne === null ? null : new Demande($ligne);
+    }
+
     /**
      * Liste du chef, filtrée par statut et par type, page par page
      * (en attente d'abord, la plus ancienne en premier).
@@ -277,10 +353,16 @@ class Demande extends Model
         return (int) self::lireValeur("SELECT COUNT(*) FROM demande d WHERE $where", $parametres);
     }
 
-    /** Nombre de demandes en attente (badge du menu et indicateur du tableau de bord du chef). */
-    public static function compterEnAttente(): int
+    /**
+     * Nombre de demandes en attente (badge du menu et indicateur du tableau de bord du chef).
+     * @param string|null $type un seul type (par exemple TYPE_INSCRIPTION), ou null = tous
+     */
+    public static function compterEnAttente(?string $type = null): int
     {
-        return (int) self::lireValeur('SELECT COUNT(*) FROM demande WHERE statut = ?', [self::STATUT_EN_ATTENTE]);
+        if ($type === null) {
+            return (int) self::lireValeur('SELECT COUNT(*) FROM demande WHERE statut = ?', [self::STATUT_EN_ATTENTE]);
+        }
+        return (int) self::lireValeur('SELECT COUNT(*) FROM demande WHERE statut = ? AND type = ?', [self::STATUT_EN_ATTENTE, $type]);
     }
 
     /**
@@ -315,6 +397,20 @@ class Demande extends Model
     public function estChangement(): bool
     {
         return $this->type === self::TYPE_CHANGEMENT;
+    }
+
+    public function estInscription(): bool
+    {
+        return $this->type === self::TYPE_INSCRIPTION;
+    }
+
+    /**
+     * Accepter cette demande attribue-t-il un nutritionniste au patient ?
+     * Oui pour un changement (réaffectation) et pour une inscription (première affectation).
+     */
+    public function attribueUnNutritionniste(): bool
+    {
+        return $this->estChangement() || $this->estInscription();
     }
 
     public function getLibelleType(): string

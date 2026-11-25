@@ -98,10 +98,20 @@ class NutritionnisteChef extends Nutritionniste
      * La ligne d'historique (affectation) est écrite dans la même transaction.
      *
      * @param string|null $note note interne facultative (visible par le chef seulement, RG18)
-     * @throws \DomainException si le nouveau nutritionniste est désactivé ou est déjà le référent
+     * Pour une personne inscrite en ligne dont l'inscription est encore EN ATTENTE, il faut
+     * passer par la demande d'inscription (accepterDemande()) : sinon la demande resterait
+     * ouverte alors que le patient est déjà suivi. Après un refus, l'affectation directe
+     * reste possible (le chef revient sur sa décision).
+     *
+     * @throws \DomainException si le nouveau nutritionniste est désactivé ou est déjà le référent,
+     *                          ou si l'inscription du patient attend encore une décision
      */
     public function reaffecterPatient(Patient $patient, Nutritionniste $nouveau, ?string $note = null): Affectation
     {
+        if ($patient->estEnAttenteAffectation() && $patient->estInscriptionEnAttente()) {
+            throw new \DomainException('Cette personne attend la validation de son inscription : '
+                . 'traitez sa demande d\'inscription pour lui attribuer un nutritionniste.');
+        }
         $this->verifierReaffectation($patient, $nouveau);
         return $patient->reaffecter($nouveau, $this, null, $note);
     }
@@ -114,10 +124,13 @@ class NutritionnisteChef extends Nutritionniste
      * UNE transaction : si une écriture échoue (par exemple la demande a été traitée
      * entre-temps dans un autre onglet), rien n'est enregistré, le patient garde son
      * nutritionniste et aucune ligne d'historique n'est écrite.
+     * Pour une INSCRIPTION en ligne (phase 8B, RG22), c'est le même mécanisme : le chef
+     * choisit le nutritionniste, et la première ligne d'historique (ancien = aucun) est
+     * écrite avec la décision, dans la même transaction.
      * Pour un signalement ou une autre demande, seule la demande est mise à jour
      * (« Prise en compte » / « Acceptée »), avec une réponse facultative.
      *
-     * @param Nutritionniste|null $nouveau obligatoire pour un changement, ignoré sinon
+     * @param Nutritionniste|null $nouveau obligatoire pour un changement ou une inscription, ignoré sinon
      * @throws \DomainException demande déjà traitée, nutritionniste manquant, désactivé ou identique
      */
     public function accepterDemande(Demande $demande, ?Nutritionniste $nouveau, ?string $reponse = null): void
@@ -129,14 +142,16 @@ class NutritionnisteChef extends Nutritionniste
         if (!$patient instanceof Patient) {
             throw new \DomainException('Patient introuvable.');
         }
-        if ($demande->estChangement()) {
+        if ($demande->attribueUnNutritionniste()) {
             if ($nouveau === null) {
-                throw new \DomainException('Choisissez le nouveau nutritionniste du patient.');
+                throw new \DomainException($demande->estInscription()
+                    ? 'Choisissez le nutritionniste qui suivra ce patient.'
+                    : 'Choisissez le nouveau nutritionniste du patient.');
             }
             $this->verifierReaffectation($patient, $nouveau);
         }
         self::enTransaction(function () use ($demande, $patient, $nouveau, $reponse): void {
-            if ($demande->estChangement()) {
+            if ($demande->attribueUnNutritionniste()) {
                 // 1. patient.nutritionniste_id + 2. ligne d'historique liée à la demande…
                 $patient->reaffecter($nouveau, $this, $demande->getId());
             }

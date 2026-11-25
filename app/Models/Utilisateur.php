@@ -25,15 +25,19 @@ abstract class Utilisateur extends Model
      * Colonnes lues pour reconstruire n'importe quel utilisateur.
      * Les LEFT JOIN ramènent les colonnes de la sous-table qui le concerne
      * (les autres sont NULL). Les deux colonnes « telephone » sont renommées.
+     * Pour un patient, « statut_inscription » est le statut de sa dernière demande
+     * d'inscription en ligne (NULL si son dossier a été créé à la clinique).
      */
-    protected const SQL_SELECTION = 'SELECT u.id, u.nom, u.prenom, u.email, u.mot_de_passe, u.role, u.actif,
+    protected const SQL_SELECTION = "SELECT u.id, u.nom, u.prenom, u.email, u.mot_de_passe, u.role, u.actif,
             u.date_creation, u.derniere_connexion,
             n.telephone AS nutritionniste_telephone, n.specialite,
             p.nutritionniste_id, p.sexe, p.date_naissance, p.telephone AS patient_telephone,
-            p.taille_cm, p.poids_kg, p.niveau_activite, p.objectif, p.allergies, p.notes
+            p.taille_cm, p.poids_kg, p.niveau_activite, p.objectif, p.allergies, p.notes, p.date_consentement,
+            (SELECT d.statut FROM demande d WHERE d.patient_id = u.id AND d.type = 'inscription'
+                ORDER BY d.id DESC LIMIT 1) AS statut_inscription
         FROM utilisateur u
         LEFT JOIN nutritionniste n ON n.utilisateur_id = u.id
-        LEFT JOIN patient p ON p.utilisateur_id = u.id';
+        LEFT JOIN patient p ON p.utilisateur_id = u.id";
 
     protected ?int $id = null;
     protected string $nom = '';

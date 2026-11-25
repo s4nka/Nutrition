@@ -6,7 +6,11 @@
  *             $programmeActif (?Programme), $tauxActif (?float, RG13), $brouillons (Programme[]),
  *             $historique (Programme[]), $tauxHistorique (identifiant du programme => taux d'adhésion),
  *             $affectations (Affectation[] : historique des nutritionnistes),
- *             $demandesPatient (Demande[], chef seulement), $changementEnAttente (?Demande, chef seulement).
+ *             $demandesPatient (Demande[], chef seulement), $changementEnAttente (?Demande, chef seulement),
+ *             $inscription (?Demande : demande d'inscription en ligne, chef seulement).
+ * RG22 : un patient inscrit en ligne sans nutritionniste n'est visible que par le chef ; pas de
+ * programme possible tant qu'il n'est pas affecté. Les informations de santé vides s'affichent
+ * « À compléter lors de la première consultation ».
  * RG18 : la note interne d'une affectation, son lien avec une demande et les demandes du patient
  * ne sont affichés qu'au chef ; le nutritionniste voit seulement « date, ancien → nouveau, par qui ».
  */
@@ -21,6 +25,10 @@ $filAriane = [
     [$p->getNomComplet(), null],
 ];
 $imc = $p->calculerImc();
+$sansNutritionniste = $p->estEnAttenteAffectation();
+$inscriptionEnAttente = $inscription !== null && $inscription->estEnAttente();
+/** Valeur d'une information de santé, ou le rappel pour la première consultation. */
+$aCompleter = 'À compléter lors de la première consultation';
 ?>
 <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
     <div class="d-flex align-items-center gap-3">
@@ -33,7 +41,13 @@ $imc = $p->calculerImc();
                 <?php else: ?>
                     <span class="badge badge-etat badge-inactif">Compte désactivé</span>
                 <?php endif; ?>
-                <span>Suivi(e) par <?= e($referent?->getNomComplet() ?? Format::INCONNU) ?></span>
+                <?php if ($sansNutritionniste): ?>
+                    <span class="badge badge-etat <?= $p->estInscriptionRefusee() ? 'badge-demande-refusee' : 'badge-demande-attente' ?>">
+                        <?= $p->estInscriptionRefusee() ? 'Inscription refusée' : 'Inscription en attente' ?></span>
+                    <span>Aucun nutritionniste pour l'instant</span>
+                <?php else: ?>
+                    <span>Suivi(e) par <?= e($referent?->getNomComplet() ?? Format::INCONNU) ?></span>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -47,9 +61,13 @@ $imc = $p->calculerImc();
             <?= Csrf::champ() ?>
             <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-key me-1" aria-hidden="true"></i> Réinitialiser le mot de passe</button>
         </form>
-        <?php if ($estChef): ?>
+        <?php if ($estChef && $inscriptionEnAttente): ?>
+            <a href="<?= e(url('demandes/voir', ['id' => $inscription->getId()])) ?>" class="btn btn-primary">
+                <i class="bi bi-person-check me-1" aria-hidden="true"></i> Traiter l'inscription
+            </a>
+        <?php elseif ($estChef): ?>
             <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modalReaffecter">
-                <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i> Réaffecter
+                <i class="bi bi-arrow-left-right me-1" aria-hidden="true"></i> <?= $sansNutritionniste ? 'Affecter' : 'Réaffecter' ?>
             </button>
         <?php endif; ?>
         <?php if ($p->estActif()): ?>
@@ -79,6 +97,24 @@ $imc = $p->calculerImc();
     </div>
 <?php endif; ?>
 
+<?php if ($estChef && $sansNutritionniste && $inscription !== null): ?>
+    <div class="alert <?= $inscriptionEnAttente ? 'alert-info' : 'alert-secondary' ?> d-flex flex-wrap align-items-center gap-2" role="note">
+        <i class="bi bi-person-plus fs-5" aria-hidden="true"></i>
+        <span class="flex-grow-1">
+            <?php if ($inscriptionEnAttente): ?>
+                <strong>Inscription en ligne en attente</strong> (envoyée le <?= e(Format::date(substr($inscription->getDateCreation(), 0, 10))) ?>) :
+                choisissez le nutritionniste qui suivra cette personne. Aucun nutritionniste ne voit ce dossier pour l'instant.
+            <?php else: ?>
+                <strong>Inscription en ligne refusée</strong> le <?= e(Format::date(substr((string) $inscription->getDateTraitement(), 0, 10))) ?>.
+                Le compte est conservé en consultation ; vous pouvez encore affecter cette personne à un nutritionniste.
+            <?php endif; ?>
+        </span>
+        <a href="<?= e(url('demandes/voir', ['id' => $inscription->getId()])) ?>" class="btn btn-sm btn-primary">
+            <?= $inscriptionEnAttente ? 'Traiter l\'inscription' : 'Voir la demande' ?>
+        </a>
+    </div>
+<?php endif; ?>
+
 <?php if ($p->getAllergies() !== null): ?>
     <div class="alert alert-warning d-flex gap-2" role="note">
         <i class="bi bi-exclamation-triangle-fill fs-5" aria-hidden="true"></i>
@@ -103,7 +139,10 @@ $imc = $p->calculerImc();
                 <dt>E-mail</dt>
                 <dd><a href="mailto:<?= e($p->getEmail()) ?>"><?= e($p->getEmail()) ?></a> <span class="small text-body-secondary">(identifiant de connexion)</span></dd>
                 <dt>Dossier créé le</dt>
-                <dd><?= e(Format::date(substr((string) $p->getDateCreation(), 0, 10))) ?></dd>
+                <dd><?= e(Format::date(substr((string) $p->getDateCreation(), 0, 10))) ?>
+                    <?php if ($p->getDateConsentement() !== null): ?>
+                        <span class="d-block small text-body-secondary">Inscription en ligne ; consentement (loi n° 18-07) donné le <?= e(Format::dateHeure($p->getDateConsentement())) ?></span>
+                    <?php endif; ?></dd>
                 <dt>Dernière connexion</dt>
                 <dd><?= e($p->getDerniereConnexion() === null ? 'Jamais' : Format::dateHeure($p->getDerniereConnexion())) ?></dd>
             </dl>
@@ -114,9 +153,9 @@ $imc = $p->calculerImc();
             <h2 class="h5 mb-3"><i class="bi bi-heart-pulse text-primary me-1" aria-hidden="true"></i> Informations nutritionnelles</h2>
             <dl class="liste-infos mb-0">
                 <dt>Taille</dt>
-                <dd><?= e($p->getTailleCm() === null ? Format::INCONNU : Format::quantite($p->getTailleCm(), 'cm')) ?></dd>
+                <dd><?= $p->getTailleCm() === null ? '<span class="a-completer">' . e($aCompleter) . '</span>' : e(Format::quantite($p->getTailleCm(), 'cm')) ?></dd>
                 <dt>Poids</dt>
-                <dd><?= e($p->getPoidsKg() === null ? Format::INCONNU : Format::quantite($p->getPoidsKg(), 'kg')) ?></dd>
+                <dd><?= $p->getPoidsKg() === null ? '<span class="a-completer">' . e($aCompleter) . '</span>' : e(Format::quantite($p->getPoidsKg(), 'kg')) ?></dd>
                 <dt>IMC</dt>
                 <dd>
                     <?php if ($imc === null): ?>
@@ -129,9 +168,11 @@ $imc = $p->calculerImc();
                     <?php endif; ?>
                 </dd>
                 <dt>Activité</dt>
-                <dd><?= e($p->getNiveauActivite() === null ? Format::INCONNU : Patient::NIVEAUX_ACTIVITE[$p->getNiveauActivite()]) ?></dd>
+                <dd><?= $p->getNiveauActivite() === null ? '<span class="a-completer">' . e($aCompleter) . '</span>' : e(Patient::NIVEAUX_ACTIVITE[$p->getNiveauActivite()]) ?></dd>
                 <dt>Objectif</dt>
-                <dd><?= e($p->getObjectif() === null ? Format::INCONNU : Patient::OBJECTIFS[$p->getObjectif()]) ?></dd>
+                <dd><?= $p->getObjectif() === null ? '<span class="a-completer">' . e($aCompleter) . '</span>' : e(Patient::OBJECTIFS[$p->getObjectif()]) ?></dd>
+                <dt>Allergies</dt>
+                <dd><?= $p->getAllergies() === null ? '<span class="a-completer">' . e($aCompleter) . '</span>' : 'Voir l\'encadré en haut du dossier' ?></dd>
             </dl>
         </section>
     </div>
@@ -149,9 +190,11 @@ $imc = $p->calculerImc();
         <section class="carte h-100">
             <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
                 <h2 class="h5 mb-0"><i class="bi bi-calendar-week text-primary me-1" aria-hidden="true"></i> Programme actif</h2>
-                <a href="<?= e(url('programmes/creer', ['patient' => $p->getId()])) ?>" class="btn btn-primary btn-sm">
-                    <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Nouveau programme
-                </a>
+                <?php if (!$sansNutritionniste): ?>
+                    <a href="<?= e(url('programmes/creer', ['patient' => $p->getId()])) ?>" class="btn btn-primary btn-sm">
+                        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i> Nouveau programme
+                    </a>
+                <?php endif; ?>
             </div>
             <?php if ($programmeActif !== null): ?>
                 <div class="programme-actif mb-3">
@@ -172,7 +215,9 @@ $imc = $p->calculerImc();
             <?php else: ?>
                 <div class="etat-vide py-3">
                     <i class="bi bi-calendar2-x etat-vide-icone" aria-hidden="true"></i>
-                    <p class="text-body-secondary mb-0">Aucun programme actif pour ce patient.</p>
+                    <p class="text-body-secondary mb-0"><?= $sansNutritionniste
+                        ? 'Un programme pourra être créé quand un nutritionniste aura été attribué.'
+                        : 'Aucun programme actif pour ce patient.' ?></p>
                 </div>
             <?php endif; ?>
             <?php if ($brouillons !== []): ?>
@@ -235,7 +280,7 @@ $imc = $p->calculerImc();
                             <span class="small text-body-secondary"><?= e(Format::date(substr($a->getDateAffectation(), 0, 10))) ?></span>
                             <span class="d-block">
                                 <?php if ($a->estPremiereAffectation()): ?>
-                                    Dossier créé : suivi(e) par <strong><?= e($a->getNouveauNom()) ?></strong>
+                                    <?= $a->getDemandeId() !== null ? 'Inscription en ligne validée' : 'Dossier créé' ?> : suivi(e) par <strong><?= e($a->getNouveauNom()) ?></strong>
                                 <?php else: ?>
                                     <?= e($a->getAncienNom()) ?> <i class="bi bi-arrow-right" aria-hidden="true"></i><span class="visually-hidden">vers</span>
                                     <strong><?= e($a->getNouveauNom()) ?></strong>
@@ -289,7 +334,7 @@ $imc = $p->calculerImc();
             <form method="post" action="<?= e(url('patients/reaffecter', ['id' => $p->getId()])) ?>" class="modal-content">
                 <?= Csrf::champ() ?>
                 <div class="modal-header">
-                    <h2 class="modal-title fs-5" id="modalReaffecterTitre">Réaffecter <?= e($p->getNomComplet()) ?></h2>
+                    <h2 class="modal-title fs-5" id="modalReaffecterTitre"><?= $sansNutritionniste ? 'Affecter' : 'Réaffecter' ?> <?= e($p->getNomComplet()) ?></h2>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
                 </div>
                 <div class="modal-body">
@@ -313,13 +358,17 @@ $imc = $p->calculerImc();
                         </div>
                     <?php endif; ?>
                     <p class="small text-body-secondary mt-3 mb-0">
-                        Le nouveau nutritionniste aura accès à tout le dossier, programmes passés compris ;
-                        <?= e($referent?->getNomComplet() ?? 'l\'ancien nutritionniste') ?> n'y aura plus accès.
+                        <?php if ($sansNutritionniste): ?>
+                            Le nutritionniste choisi aura accès au dossier et pourra préparer un programme.
+                        <?php else: ?>
+                            Le nouveau nutritionniste aura accès à tout le dossier, programmes passés compris ;
+                            <?= e($referent?->getNomComplet() ?? 'l\'ancien nutritionniste') ?> n'y aura plus accès.
+                        <?php endif; ?>
                     </p>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
-                    <button type="submit" class="btn btn-primary">Confirmer la réaffectation</button>
+                    <button type="submit" class="btn btn-primary"><?= $sansNutritionniste ? 'Confirmer l\'affectation' : 'Confirmer la réaffectation' ?></button>
                 </div>
             </form>
         </div>

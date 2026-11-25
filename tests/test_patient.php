@@ -4,7 +4,7 @@
  * Tests du modèle Patient : création en transaction, cloisonnement par
  * nutritionniste, réaffectation (RG07, RG15), désactivation (RG06), âge, IMC,
  * mots de passe provisoires.
- * Prérequis : installer.php --demo (5 patients de démonstration).
+ * Prérequis : installer.php --demo (5 patients de démonstration + 1 inscription en ligne en attente).
  * Lancement : C:\wamp64\bin\php\php8.3.28\php.exe tests/test_patient.php
  */
 
@@ -68,7 +68,11 @@ try {
         $emails($sarah->getPatients('', null, 1)));
     verifierEgal('Karim : un filtre « nutritionniste = Sarah » est ignoré', 2, $karim->compterPatients('', null, $sarah->getId()));
     verifierEgal('Karim : chercher un patient de Sarah ne donne rien', 0, $karim->compterPatients('Cherif', null));
-    verifierEgal('le chef voit les 5 patients de la clinique', 5, $chef->compterPatients('', null));
+    verifierEgal('le chef voit les 6 patients de la clinique (dont 1 inscription en ligne)', 6, $chef->compterPatients('', null));
+    verifierEgal('le chef : 1 patient en attente d\'affectation', ['n.saadi@patient.dz'],
+        $emails($chef->getPatients('', null, 1, Patient::SANS_NUTRITIONNISTE)));
+    verifierEgal('Karim : le filtre « sans nutritionniste » est ignoré (ses 2 patients)', 2,
+        $karim->compterPatients('', null, Patient::SANS_NUTRITIONNISTE));
     verifierEgal('le chef peut filtrer par nutritionniste', ['m.cherif@patient.dz', 'l.hamidi@patient.dz'],
         $emails($chef->getPatients('', null, 1, $sarah->getId())));
     verifierEgal('recherche « prénom nom »', ['y.boudiaf@patient.dz'], $emails($chef->getPatients('Yasmine Boudiaf', null, 1)));
@@ -168,6 +172,6 @@ verifier('taille inconnue → pas d\'IMC', patientMemoire(null, 60.0, 30)->calcu
 section('Nettoyage');
 verifierEgal('aucun patient de test ne reste', 0,
     compterEmail($db, 'creation.test@exemple.dz') + compterEmail($db, 'chef.test@exemple.dz') + compterEmail($db, 'rollback.test@exemple.dz'));
-verifierEgal('les 5 patients de démonstration sont intacts', 5, $chef->compterPatients('', null));
+verifierEgal('les 6 patients de démonstration sont intacts', 6, $chef->compterPatients('', null));
 
 resume();

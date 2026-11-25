@@ -25,7 +25,7 @@ $filAriane = [
             <i class="bi bi-<?= e($d->getIconeType()) ?> me-1" aria-hidden="true"></i><?= e($d->getLibelleType()) ?>
             · envoyée le <?= e(Format::dateHeure($d->getDateCreation())) ?>
         </p>
-        <h1 class="titre-page mb-0">Demande de <?= e($p->getNomComplet()) ?></h1>
+        <h1 class="titre-page mb-0"><?= $d->estInscription() ? 'Inscription de' : 'Demande de' ?> <?= e($p->getNomComplet()) ?></h1>
     </div>
     <span class="badge badge-etat fs-6 <?= e($d->getClasseStatut()) ?>"><?= e($d->getLibelleStatut()) ?></span>
 </div>
@@ -33,9 +33,21 @@ $filAriane = [
 <div class="row g-4">
     <div class="col-lg-7">
         <section class="carte mb-4">
-            <h2 class="h5 mb-3"><i class="bi bi-chat-quote text-primary me-1" aria-hidden="true"></i> Message du patient</h2>
-            <div class="bloc-message texte-multiligne"><?= e($d->getMotif()) ?></div>
-            <?php if ($d->estChangement()): ?>
+            <?php if ($d->estInscription()): ?>
+                <h2 class="h5 mb-3"><i class="bi bi-chat-quote text-primary me-1" aria-hidden="true"></i> Motif de consultation</h2>
+                <?php if ($d->getMotif() === ''): ?>
+                    <p class="text-body-secondary mb-0">Aucun motif indiqué : il sera précisé lors de la première consultation.</p>
+                <?php else: ?>
+                    <div class="bloc-message texte-multiligne"><?= e($d->getMotif()) ?></div>
+                <?php endif; ?>
+                <p class="small text-body-secondary mt-3 mb-0"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>
+                    Inscription en ligne ; consentement au traitement des données (loi n° 18-07) donné le
+                    <?= e(Format::dateHeure($p->getDateConsentement())) ?>.</p>
+            <?php else: ?>
+                <h2 class="h5 mb-3"><i class="bi bi-chat-quote text-primary me-1" aria-hidden="true"></i> Message du patient</h2>
+                <div class="bloc-message texte-multiligne"><?= e($d->getMotif()) ?></div>
+            <?php endif; ?>
+            <?php if ($d->attribueUnNutritionniste()): ?>
                 <p class="mt-3 mb-0">
                     Nutritionniste souhaité :
                     <strong><?= e($d->getNutritionnisteSouhaiteNom() ?? 'Sans préférence') ?></strong>
@@ -45,23 +57,31 @@ $filAriane = [
                 </p>
             <?php endif; ?>
             <p class="small text-body-secondary mt-3 mb-0"><i class="bi bi-lock me-1" aria-hidden="true"></i>
-                Confidentiel : <?= e($referent?->getNomComplet() ?? 'le nutritionniste du patient') ?> ne voit pas cette demande.</p>
+                <?= $referent === null
+                    ? 'Confidentiel : seul(e) vous voyez cette demande.'
+                    : 'Confidentiel : ' . e($referent->getNomComplet()) . ' ne voit pas cette demande.' ?></p>
         </section>
 
         <?php if ($d->estEnAttente()): ?>
             <section class="carte mb-4" aria-labelledby="titreAccepter">
-                <?php if ($d->estChangement()): ?>
-                    <h2 class="h5 mb-3" id="titreAccepter"><i class="bi bi-arrow-left-right text-primary me-1" aria-hidden="true"></i> Accepter et réaffecter</h2>
+                <?php if ($d->attribueUnNutritionniste()): ?>
+                    <?php if ($d->estInscription()): ?>
+                        <h2 class="h5 mb-3" id="titreAccepter"><i class="bi bi-person-check text-primary me-1" aria-hidden="true"></i> Valider l'inscription</h2>
+                    <?php else: ?>
+                        <h2 class="h5 mb-3" id="titreAccepter"><i class="bi bi-arrow-left-right text-primary me-1" aria-hidden="true"></i> Accepter et réaffecter</h2>
+                    <?php endif; ?>
                     <?php if ($choixNutritionnistes === []): ?>
                         <p class="text-body-secondary mb-0">Aucun autre nutritionniste actif : la réaffectation est impossible pour l'instant.
                             Vous pouvez refuser la demande en expliquant pourquoi au patient.</p>
                     <?php else: ?>
                         <form method="post" action="<?= e(url('demandes/accepter', ['id' => $d->getId()])) ?>"
-                              data-confirmation="Accepter la demande et confier <?= e($p->getNomComplet()) ?> au nutritionniste choisi ? <?= e($referent?->getNomComplet() ?? 'L\'ancien nutritionniste') ?> n'aura plus accès au dossier."
-                              data-confirmation-bouton="Accepter et réaffecter">
+                              data-confirmation="<?= $d->estInscription()
+                                  ? 'Valider l\'inscription de ' . e($p->getNomComplet()) . ' et la confier au nutritionniste choisi ? Il aura accès à son dossier.'
+                                  : 'Accepter la demande et confier ' . e($p->getNomComplet()) . ' au nutritionniste choisi ? ' . e($referent?->getNomComplet() ?? 'L\'ancien nutritionniste') . ' n\'aura plus accès au dossier.' ?>"
+                              data-confirmation-bouton="<?= $d->estInscription() ? 'Valider l\'inscription' : 'Accepter et réaffecter' ?>">
                             <?= Csrf::champ() ?>
                             <div class="mb-3">
-                                <label for="nutritionniste_id" class="form-label">Nouveau nutritionniste <span class="obligatoire" aria-hidden="true">*</span></label>
+                                <label for="nutritionniste_id" class="form-label"><?= $d->estInscription() ? 'Nutritionniste attribué' : 'Nouveau nutritionniste' ?> <span class="obligatoire" aria-hidden="true">*</span></label>
                                 <select class="form-select" id="nutritionniste_id" name="nutritionniste_id" required>
                                     <?php if ($preselection === null): ?>
                                         <option value="" selected>Choisissez…</option>
@@ -72,15 +92,21 @@ $filAriane = [
                                         </option>
                                     <?php endforeach; ?>
                                 </select>
-                                <div class="form-text">Actuellement suivi(e) par <?= e($referent?->getNomComplet() ?? Format::INCONNU) ?>.
-                                    Le nouveau nutritionniste reprend tout le dossier, programmes passés compris ; l'ancien n'y a plus accès.</div>
+                                <?php if ($referent === null): ?>
+                                    <div class="form-text">Présélection : le souhait de la personne, s'il est possible. Le nutritionniste choisi
+                                        aura accès au dossier et pourra lui préparer un programme.</div>
+                                <?php else: ?>
+                                    <div class="form-text">Actuellement suivi(e) par <?= e($referent->getNomComplet()) ?>.
+                                        Le nouveau nutritionniste reprend tout le dossier, programmes passés compris ; l'ancien n'y a plus accès.</div>
+                                <?php endif; ?>
                             </div>
                             <div class="mb-3">
                                 <label for="reponseAccepter" class="form-label">Réponse au patient <span class="small text-body-secondary">(facultative)</span></label>
                                 <textarea class="form-control" id="reponseAccepter" name="reponse" rows="3" maxlength="<?= e((string) Demande::REPONSE_LONGUEUR_MAX) ?>"
                                           placeholder="Par exemple : C'est noté, Mme Meziane prendra contact avec vous cette semaine."></textarea>
                             </div>
-                            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1" aria-hidden="true"></i> Accepter et réaffecter</button>
+                            <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>
+                                <?= $d->estInscription() ? 'Valider l\'inscription' : 'Accepter et réaffecter' ?></button>
                         </form>
                     <?php endif; ?>
                 <?php else: ?>
@@ -149,7 +175,7 @@ $filAriane = [
                 <dt>Compte</dt>
                 <dd><?= $p->estActif() ? '<span class="badge badge-etat badge-actif">Actif</span>' : '<span class="badge badge-etat badge-inactif">Désactivé</span>' ?></dd>
                 <dt>Suivi(e) par</dt>
-                <dd><strong><?= e($referent?->getNomComplet() ?? Format::INCONNU) ?></strong></dd>
+                <dd><strong><?= e($referent?->getNomComplet() ?? 'Aucun nutritionniste pour l\'instant') ?></strong></dd>
             </dl>
             <a href="<?= e(url('patients/voir', ['id' => $p->getId()])) ?>" class="btn btn-outline-primary btn-sm">
                 <i class="bi bi-folder2-open me-1" aria-hidden="true"></i> Ouvrir le dossier
@@ -186,7 +212,7 @@ $filAriane = [
                             <span class="small text-body-secondary"><?= e(Format::date(substr($a->getDateAffectation(), 0, 10))) ?></span>
                             <span class="d-block">
                                 <?php if ($a->estPremiereAffectation()): ?>
-                                    Dossier créé : suivi(e) par <strong><?= e($a->getNouveauNom()) ?></strong>
+                                    <?= $a->getDemandeId() !== null ? 'Inscription en ligne validée' : 'Dossier créé' ?> : suivi(e) par <strong><?= e($a->getNouveauNom()) ?></strong>
                                 <?php else: ?>
                                     <?= e($a->getAncienNom()) ?> <i class="bi bi-arrow-right" aria-hidden="true"></i><span class="visually-hidden">vers</span>
                                     <strong><?= e($a->getNouveauNom()) ?></strong>

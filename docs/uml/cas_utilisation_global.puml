@@ -30,6 +30,7 @@ left to right direction
 actor "Nutritionniste" as N
 actor "Nutritionniste chef" as C
 actor "Patient" as P
+actor "Visiteur" as V
 
 ' Le chef est un nutritionniste avec des droits supplémentaires.
 ' (« -left- » place le chef sous le nutritionniste en mode
@@ -37,6 +38,11 @@ actor "Patient" as P
 C -left-|> N
 
 rectangle "Application Nutrition" {
+
+  package "Partie publique (phase 8B)" {
+    usecase "Consulter la page d'accueil" as UC_PU1
+    usecase "S'inscrire en ligne\n(RG21 à RG23)" as UC_PU2
+  }
 
   package "Authentification" {
     usecase "S'authentifier" as UC_AUTH
@@ -87,8 +93,13 @@ rectangle "Application Nutrition" {
     usecase "Faire une demande\nau responsable" as UC_DE1
     usecase "Consulter ses demandes" as UC_DE2
     usecase "Traiter les demandes" as UC_DE3
+    usecase "Valider une inscription" as UC_DE4
   }
 }
+
+' --- Visiteur (non connecté) : après son inscription, il devient un patient ---
+V -- UC_PU1
+V -- UC_PU2
 
 ' --- Authentification : commune aux trois acteurs ---
 N -- UC_AUTH
@@ -129,7 +140,9 @@ C -- UC_AD4
 C -- UC_AD5
 C -- UC_DE3
 UC_DE3 ..> UC_AD3 : <<include>>\n(changement accepté)
+UC_DE3 <.. UC_DE4 : <<extend>>
 
-note "Le chef hérite de tous les cas\nd'utilisation du nutritionniste.\nTous les cas (sauf S'authentifier)\nnécessitent d'être connecté." as NOTE1
+note "Le chef hérite de tous les cas\nd'utilisation du nutritionniste.\nTous les cas (sauf la partie publique\net S'authentifier) nécessitent\nd'être connecté." as NOTE1
+note "Un visiteur inscrit en ligne devient un\npatient SANS nutritionniste (RG22) :\nil n'accède qu'à sa page d'attente,\nà ses demandes et à son compte\njusqu'à la validation par le chef." as NOTE2
 
 @enduml

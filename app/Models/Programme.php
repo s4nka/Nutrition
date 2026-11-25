@@ -261,10 +261,17 @@ class Programme extends Model
      * Le contrôle d'accès est fait avant, par Nutritionniste::creerProgramme().
      *
      * @param array{titre: string, date_debut: string, date_fin: string, objectifs: array<string, ?float>, remarques: ?string} $donnees
-     * @throws \DomainException si les dates ne respectent pas RG08 ou si un objectif est invalide
+     * @throws \DomainException si les dates ne respectent pas RG08, si un objectif est invalide,
+     *                          ou si le patient n'a pas encore de nutritionniste (RG22)
      */
     public static function creer(Patient $patient, Nutritionniste $auteur, array $donnees): Programme
     {
+        // RG22 : même le chef (qui a accès à tout) ne crée pas de programme pour une personne
+        // inscrite en ligne tant qu'aucun nutritionniste ne lui a été attribué.
+        if ($patient->estEnAttenteAffectation()) {
+            throw new \DomainException('Ce patient n\'a pas encore de nutritionniste : '
+                . 'attribuez-lui d\'abord un nutritionniste, puis créez son programme.');
+        }
         $programme = new Programme();
         $programme->patientId = $patient->getId();
         $programme->patientNom = $patient->getNomComplet();

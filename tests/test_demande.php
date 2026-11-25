@@ -79,7 +79,8 @@ try {
     // ==================================================================
     section('Libellés');
     // ==================================================================
-    verifierEgal('3 types', ['changement_nutritionniste', 'signalement', 'autre'], array_keys(Demande::TYPES));
+    verifierEgal('4 types (phase 8B : inscription)', ['changement_nutritionniste', 'signalement', 'autre', 'inscription'], array_keys(Demande::TYPES));
+    verifierEgal('3 types au choix du patient', ['changement_nutritionniste', 'signalement', 'autre'], Demande::TYPES_PATIENT);
     verifierEgal('3 statuts', ['en_attente', 'acceptee', 'refusee'], array_keys(Demande::STATUTS));
 
     // ==================================================================
@@ -92,7 +93,8 @@ try {
     verifier('espaces autour non comptés (19 + espaces → refusé)', isset(Demande::valider($alice, Demande::TYPE_AUTRE, "   $dixNeuf   ", null)['motif']));
     verifier('motif vide → refusé', isset(Demande::valider($alice, Demande::TYPE_AUTRE, '', null)['motif']));
     verifier('motif de 2 001 caractères → refusé', isset(Demande::valider($alice, Demande::TYPE_AUTRE, str_repeat('b', 2001), null)['motif']));
-    verifier('type inconnu → refusé', isset(Demande::valider($alice, 'inscription', $motifValide, null)['type']));
+    verifier('type inconnu → refusé', isset(Demande::valider($alice, 'inconnu', $motifValide, null)['type']));
+    verifier('type « inscription » : jamais choisi par le patient → refusé', isset(Demande::valider($alice, Demande::TYPE_INSCRIPTION, $motifValide, null)['type']));
     verifier('nutritionniste souhaité = l\'actuel → refusé',
         isset(Demande::valider($alice, Demande::TYPE_CHANGEMENT, $motifValide, $karim->getId())['nutritionniste_souhaite_id']));
     verifier('nutritionniste souhaité = un patient → refusé',
@@ -289,7 +291,7 @@ try {
         [$bruno->getId(), $chef->getId()]);
     $refuse('demande en attente avec une date de traitement → refusée',
         "INSERT INTO demande (patient_id, type, motif, date_traitement) VALUES (?, 'autre', 'Motif de test assez long', NOW())", [$bruno->getId()]);
-    $refuse('type inconnu → refusé', "INSERT INTO demande (patient_id, type, motif) VALUES (?, 'inscription', 'Motif de test assez long')", [$bruno->getId()]);
+    $refuse('type inconnu → refusé', "INSERT INTO demande (patient_id, type, motif) VALUES (?, 'inconnu', 'Motif de test assez long')", [$bruno->getId()]);
     $refuse('demande d\'un patient inexistant → refusée (clé étrangère)',
         "INSERT INTO demande (patient_id, type, motif) VALUES (999999, 'autre', 'Motif de test assez long')", []);
     $refuse('deux affectations pour la même demande → refusé',

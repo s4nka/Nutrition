@@ -44,6 +44,10 @@ $colonneMotDePasse = $estPatient ? 'col-12' : 'col-lg-7';
                         <?= e($referent->getNomComplet()) ?><br>
                         <a href="mailto:<?= e($referent->getEmail()) ?>"><?= e($referent->getEmail()) ?></a>
                     </dd>
+                <?php elseif ($u instanceof Patient): ?>
+                    <dt>Mon nutritionniste</dt>
+                    <dd>Aucun pour l'instant <span class="d-block small text-body-secondary"><?= $u->estInscriptionRefusee()
+                        ? 'Inscription non acceptée : contactez la clinique.' : 'Inscription en cours de traitement.' ?></span></dd>
                 <?php endif; ?>
                 <dt>Compte créé le</dt>
                 <dd><?= e(Format::date(substr((string) $u->getDateCreation(), 0, 10))) ?></dd>
@@ -53,10 +57,14 @@ $colonneMotDePasse = $estPatient ? 'col-12' : 'col-lg-7';
             <?php if ($u->getRole() !== Utilisateur::ROLE_CHEF): ?>
                 <p class="small text-body-secondary mb-0">
                     Pour modifier ces informations, adressez-vous
-                    <?= $u instanceof Patient ? 'à votre nutritionniste.' : 'au nutritionniste chef.' ?>
+                    <?php if ($u instanceof Patient && $u->estEnAttenteAffectation()): ?>
+                        à la clinique (<?= e(CLINIQUE_TELEPHONE) ?>).
+                    <?php else: ?>
+                        <?= $u instanceof Patient ? 'à votre nutritionniste.' : 'au nutritionniste chef.' ?>
+                    <?php endif; ?>
                 </p>
             <?php endif; ?>
-            <?php if ($u instanceof Patient): ?>
+            <?php if ($u instanceof Patient && !$u->estEnAttenteAffectation()): ?>
                 <div class="bloc-message small mt-3">
                     <i class="bi bi-envelope me-1 text-primary" aria-hidden="true"></i>
                     Le suivi ne vous convient pas, ou vous avez un problème à signaler ?

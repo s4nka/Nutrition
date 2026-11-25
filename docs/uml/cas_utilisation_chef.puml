@@ -45,7 +45,7 @@ rectangle "Application Nutrition — Administration" {
   }
 
   package "Patients de la clinique" {
-    usecase "Consulter tous les patients\n(filtre par nutritionniste)" as AD5
+    usecase "Consulter tous les patients\n(filtre par nutritionniste,\nen attente d'affectation)" as AD5
     usecase "Réaffecter un patient\nà un autre nutritionniste" as AD6
     usecase "Consulter l'historique\ndes nutritionnistes" as AD9
   }
@@ -55,6 +55,7 @@ rectangle "Application Nutrition — Administration" {
     usecase "Accepter et réaffecter" as DM1a
     usecase "Accepter (signalement,\nautre demande)" as DM1b
     usecase "Refuser avec une réponse" as DM1c
+    usecase "Valider une inscription\n(choisir le nutritionniste)" as DM1d
   }
 
   package "Bibliothèque partagée" {
@@ -83,7 +84,19 @@ AD5 <.. AD9 : <<extend>>
 DM1 <.. DM1a : <<extend>>
 DM1 <.. DM1b : <<extend>>
 DM1 <.. DM1c : <<extend>>
+DM1 <.. DM1d : <<extend>>
 DM1a ..> AD6 : <<include>>
+
+note as NOTE_RG22
+  <b>Valider une inscription</b> (phase 8B)
+  RG22 : la personne inscrite en ligne n'a pas
+  de nutritionniste ; le chef en choisit un
+  (présélection : son souhait). L'affectation et
+  la première ligne d'historique sont écrites
+  avec la décision, dans une transaction.
+  Un refus exige une réponse (RG20).
+end note
+DM1d .. NOTE_RG22
 
 note as NOTE_RG15
   <b>Réaffecter un patient</b>

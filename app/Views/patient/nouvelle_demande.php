@@ -26,7 +26,8 @@ use App\Models\Demande;
     <fieldset class="mb-4">
         <legend class="form-label fs-6 fw-semibold">Objet de votre demande <span class="obligatoire" aria-hidden="true">*</span></legend>
         <div class="choix-type <?= isset($erreurs['type']) ? 'is-invalid' : '' ?>" <?= decritErreur($erreurs, 'type') ?>>
-            <?php foreach (Demande::TYPES as $code => $libelle): ?>
+            <?php foreach (Demande::TYPES_PATIENT as $code): ?>
+                <?php $libelle = Demande::TYPES[$code]; ?>
                 <?php $indisponible = $code === Demande::TYPE_CHANGEMENT && $changementEnAttente; ?>
                 <input type="radio" class="btn-check" name="type" id="type-<?= e($code) ?>" value="<?= e($code) ?>"
                        <?= $valeurs['type'] === $code ? 'checked' : '' ?> <?= $indisponible ? 'disabled' : '' ?> required>

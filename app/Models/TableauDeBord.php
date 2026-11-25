@@ -322,14 +322,16 @@ final class TableauDeBord extends Model
 
     /**
      * Condition SQL du périmètre, à ajouter après un WHERE qui a l'alias « pa » (table patient).
-     * Vide pour toute la clinique.
+     * Pour toute la clinique : les patients qui ONT un nutritionniste. Les personnes inscrites
+     * en ligne qui attendent une affectation (RG22) ne sont pas encore « suivies » : elles
+     * apparaissent dans l'indicateur des demandes en attente, pas dans les patients.
      *
      * @return array{0: string, 1: array}
      */
     private function filtrePerimetre(): array
     {
         if ($this->nutritionnisteId === null) {
-            return ['', []];
+            return ['AND pa.nutritionniste_id IS NOT NULL', []];
         }
         return ['AND pa.nutritionniste_id = :perimetre', ['perimetre' => $this->nutritionnisteId]];
     }

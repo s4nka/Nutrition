@@ -178,6 +178,6 @@ try {
 
 section('Nettoyage');
 verifierEgal('patients de test supprimés', 0, (int) $db->query("SELECT COUNT(*) FROM utilisateur WHERE email LIKE '%@http-patients.test'")->fetchColumn());
-verifierEgal('patients de démonstration intacts (5)', 5, (int) $db->query("SELECT COUNT(*) FROM utilisateur WHERE role = 'patient'")->fetchColumn());
+verifierEgal('patients de démonstration intacts (5 + 1 inscription en ligne)', 6, (int) $db->query("SELECT COUNT(*) FROM utilisateur WHERE role = 'patient'")->fetchColumn());
 
 resume();

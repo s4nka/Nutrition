@@ -27,9 +27,10 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 
 | Acteur | Description | Droits principaux |
 |---|---|---|
-| **Nutritionniste chef** (administrateur) | Responsable de la clinique ou du cabinet. C'est un nutritionniste, avec des droits supplémentaires. | Tout ce que fait un nutritionniste, et en plus : créer, modifier et désactiver les comptes des nutritionnistes ; gérer les catégories et les nutriments suivis ; voir l'ensemble des patients et les réaffecter à un autre nutritionniste ; modifier ou supprimer n'importe quel aliment ou recette ; tableau de bord global de la clinique. |
+| **Nutritionniste chef** (administrateur) | Responsable de la clinique ou du cabinet. C'est un nutritionniste, avec des droits supplémentaires. | Tout ce que fait un nutritionniste, et en plus : créer, modifier et désactiver les comptes des nutritionnistes ; gérer les catégories et les nutriments suivis ; voir l'ensemble des patients et les réaffecter à un autre nutritionniste ; modifier ou supprimer n'importe quel aliment ou recette ; tableau de bord global de la clinique ; valider ou refuser les inscriptions en ligne (§3.11). |
 | **Nutritionniste** | Membre de l'équipe, travaille sous la supervision du chef. | Ajouter des aliments ; créer et gérer ses recettes ; consulter toutes les recettes de la clinique ; gérer **ses** patients ; créer et attribuer des programmes à **ses** patients ; consulter leur suivi. |
-| **Patient** | Personne suivie par un nutritionniste. Son compte est créé par le nutritionniste. | Se connecter ; consulter son programme actif, ses repas recommandés, leurs ingrédients, quantités et apports ; indiquer les repas réalisés (avec un commentaire facultatif) ; consulter l'historique de ses programmes ; modifier son mot de passe ; écrire une demande confidentielle au nutritionniste chef (§3.10). |
+| **Patient** | Personne suivie par un nutritionniste. Son compte est créé par le nutritionniste, ou par la personne elle-même en s'inscrivant en ligne (§3.11). | Se connecter ; consulter son programme actif, ses repas recommandés, leurs ingrédients, quantités et apports ; indiquer les repas réalisés (avec un commentaire facultatif) ; consulter l'historique de ses programmes ; modifier son mot de passe ; écrire une demande confidentielle au nutritionniste chef (§3.10). Tant que son inscription en ligne n'est pas validée : page d'attente, « Mes demandes » et « Mon compte » seulement. |
+| **Visiteur** (phase 8B) | Personne non connectée. | Consulter la page d'accueil publique de la clinique ; s'inscrire en ligne (§3.11). |
 
 **Règles d'accès :**
 - Un nutritionniste ne voit **que ses propres patients**. Le chef voit tous les patients.
@@ -135,7 +136,7 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 | RG04 | Un aliment utilisé dans une recette ne peut pas être supprimé. |
 | RG05 | Une recette utilisée dans un programme ne peut pas être supprimée. |
 | RG06 | Les comptes (nutritionnistes, patients) ne sont jamais supprimés, seulement désactivés. Un compte désactivé ne peut plus se connecter. |
-| RG07 | Un patient est rattaché à un seul nutritionniste à la fois. |
+| RG07 | Un patient est rattaché à **au plus un** nutritionniste à la fois. Il n'en a aucun seulement pendant que son inscription en ligne est en attente ou après son refus (RG22). |
 | RG08 | La date de fin d'un programme est supérieure ou égale à sa date de début. Un repas planifié a une date comprise entre ces deux dates. |
 | RG09 | Un patient a au plus un programme `actif`. Activer un nouveau programme fait passer l'ancien à `terminé`, après confirmation. |
 | RG10 | Un programme dont la date de fin est dépassée passe automatiquement à `terminé`. |
@@ -150,16 +151,28 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 | RG19 | Un patient a au plus **une** demande de changement de nutritionniste en attente. Le motif d'une demande contient au moins 20 caractères (2 000 au plus). Le nutritionniste souhaité (facultatif, changement seulement) est actif et différent du nutritionniste actuel. |
 | RG20 | Refuser une demande exige une réponse au patient. Accepter une demande de changement réaffecte le patient (RG07, RG15) **dans la même transaction** que la mise à jour de la demande et l'écriture de l'historique ; le chef choisit le nouveau nutritionniste (présélection : le souhait du patient). Accepter un signalement ou une autre demande ne réaffecte pas (réponse facultative ; un signalement accepté s'affiche « Prise en compte »). |
 
+| RG21 | L'inscription en ligne est réservée aux personnes **majeures** (18 ans et plus le jour de l'inscription). Un mineur est inscrit à la clinique par un nutritionniste ; le formulaire l'explique et donne le téléphone de la clinique. |
+| RG22 | Une personne inscrite en ligne n'a **pas de nutritionniste** tant que le chef n'en a pas choisi un (`patient.nutritionniste_id` NULL). L'inscription crée, dans **une** transaction, les lignes `utilisateur` et `patient` (avec la date du consentement) et une `demande` de type `inscription` (nutritionniste souhaité facultatif, motif facultatif). Le chef la valide en choisissant le nutritionniste (présélection : le souhait), ce qui écrit la première ligne d'`affectation` avec la décision (logique de RG20), ou la refuse avec une réponse obligatoire (compte conservé, en consultation). Pendant l'attente : aucun nutritionniste ne voit le dossier (RG15 : `peutGererPatient()` faux), aucun programme ne peut être créé, le patient n'écrit pas de nouvelle demande, et l'affectation directe par le chef est remplacée par la validation de l'inscription. |
+| RG23 | Protections de l'inscription en ligne, sans serveur de courrier : champ piège invisible (rempli = refus) ; formulaire refusé s'il est envoyé moins de **3 secondes** après son affichage (heure gardée en session) ; au plus **3 inscriptions par heure** et par adresse IP (comptées sur `demande.adresse_ip`) ; e-mail unique, avec un message clair. |
+
 ### 3.10 Demandes des patients au nutritionniste chef (phase 8A, demande de l'encadrante)
 
 La confiance entre le patient et son nutritionniste compte beaucoup dans un suivi nutritionnel. Le patient peut donc écrire au chef, en toute confidentialité :
-- **Types** : changement de nutritionniste (avec un nutritionniste souhaité facultatif), signalement d'un problème, autre demande. Le type `inscription` sera ajouté en phase 8B.
+- **Types** : changement de nutritionniste (avec un nutritionniste souhaité facultatif), signalement d'un problème, autre demande. Le type `inscription` (phase 8B, §3.11) est écrit automatiquement par l'inscription en ligne ; le patient ne le choisit jamais.
 - **Statuts** : en attente, acceptée (« Prise en compte » pour un signalement), refusée.
 - **Espace patient** : entrée « Demandes » dans la navigation du bas (5 entrées, vérifiée à 375 et 320 px) et lien depuis « Mon compte » ; liste de ses demandes avec le statut et la réponse du chef ; formulaire « Nouvelle demande » (explication de la suite et de la confidentialité).
 - **Chef** : menu « Demandes » avec un badge (nombre en attente) ; liste filtrable (statut, type ; en attente d'abord, la plus ancienne en premier) ; page d'une demande (identité, nutritionniste actuel, motif, demandes précédentes, historique des nutritionnistes) avec « Accepter et réaffecter », « Accepter » et « Refuser », chacun confirmé dans une fenêtre ; indicateur « Demandes en attente » sur son tableau de bord.
 - **Historique des nutritionnistes** (table `affectation`) : une ligne à la création du patient, puis une ligne à **chaque** réaffectation (demande acceptée ou décision directe du chef), écrite dans la même transaction que la modification de `patient.nutritionniste_id`.
 - Une réaffectation directe pendant qu'une demande de changement est en attente laisse la demande en attente (le dossier et la fenêtre « Réaffecter » le signalent au chef).
 - Le patient ne peut pas annuler une demande (non demandé ; ajout possible plus tard).
+
+### 3.11 Page d'accueil publique et inscription en ligne (phase 8B, demande de l'encadrante)
+
+- **Page d'accueil** (`accueil/index`, publique ; `index.php` sans route l'affiche aux visiteurs et renvoie les utilisateurs connectés vers leur page d'accueil) : barre avec le logo, le nom de la clinique (`APP_NAME`) et les boutons « Se connecter » / « S'inscrire » ; présentation et promesse ; « Nos services » (4 cartes) ; « Comment ça marche » (3 étapes) ; « Notre équipe » (nutritionnistes **actifs** : nom, titre, spécialité — jamais d'e-mail ni de téléphone) ; « Horaires et contact » (constantes `CLINIQUE_*` de `config/config.php`, valeurs fictives) ; pied de page. Même identité visuelle, mobile d'abord, aucune ressource externe ni photo.
+- **Inscription** (`inscription/formulaire`, `inscription/enregistrer`, publiques) : nom, prénom, sexe, date de naissance, téléphone (**obligatoire** : seul moyen de contacter la personne sans serveur de courrier), e-mail, mot de passe et confirmation (mêmes règles que « Mon compte »), nutritionniste souhaité (facultatif, « Sans préférence » par défaut), motif de consultation (facultatif), case de consentement **obligatoire** (loi n° 18-07). Règles RG21 à RG23.
+- **Après l'inscription** : connexion automatique et page « Bienvenue » (`patient/bienvenue`) : inscription en cours de traitement, étapes suivantes, coordonnées de la clinique ; après un refus, la réponse du chef. La navigation du patient se limite à Bienvenue, Demandes et Mon compte ; « Aujourd'hui », « Mon programme », « Historique » et la fiche d'un repas renvoient vers cette page, le suivi JSON répond 403. Dès qu'un nutritionniste est attribué, l'espace patient habituel s'ouvre (état vide « Aucun programme pour l'instant »).
+- **Chef** : les inscriptions apparaissent dans « Demandes » (badge « Inscription », filtre par type, « dont N inscriptions » sur le tableau de bord) ; « Tous les patients » a un filtre « En attente d'affectation » (badges « Inscription en attente » / « Inscription refusée ») ; le dossier affiche « Traiter l'inscription », le consentement daté, et « À compléter lors de la première consultation » pour chaque information de santé vide (pour tous les dossiers). Après un refus, le chef peut encore affecter directement la personne.
+- **Tableaux de bord** : les patients en attente d'affectation ne sont pas des patients « suivis » (non comptés).
 
 ---
 
@@ -288,6 +301,7 @@ nutrition/
 - **`TableauDeBord`** (ajoutée en phase 7, non persistante) : indicateurs du tableau de bord pour un périmètre (les patients d'un nutritionniste, ou toute la clinique).
 - **`Demande`** (phase 8A) : type, motif, nutritionniste souhaité, statut, réponse, chef qui l'a traitée, dates. Méthodes : `valider()`, `creer()` (RG19), `enregistrerTraitement()`, `getLibelleStatut()`. Traitée par `NutritionnisteChef::accepterDemande()` / `refuserDemande()` (RG20).
 - **`Affectation`** (phase 8A) : une ligne de l'historique des nutritionnistes (ancien, nouveau, date, auteur, demande d'origine, note interne). Écrite par `Patient::creer()` et `Patient::reaffecter()`.
+- **`Inscription`** (phase 8B, non persistante) : données du formulaire public. Méthodes : `valider()` (RG21, RG23, champs, consentement), `enregistrer()` (RG22 : `Patient::inscrire()` + `Demande::creerInscription()` dans une transaction).
 
 **Conventions :**
 - Noms de classes, méthodes et attributs **en français**, pour qu'ils correspondent aux diagrammes UML et au mémoire.
@@ -300,7 +314,7 @@ nutrition/
 |---|---|
 | `utilisateur` | id, nom, prenom, email (unique), mot_de_passe, role (`chef`, `nutritionniste`, `patient`), actif, date_creation, derniere_connexion |
 | `nutritionniste` | utilisateur_id (PK, FK), telephone, specialite |
-| `patient` | utilisateur_id (PK, FK), nutritionniste_id (FK), sexe, date_naissance, telephone, taille_cm, poids_kg, niveau_activite, objectif, allergies, notes |
+| `patient` | utilisateur_id (PK, FK), nutritionniste_id (FK, NULL pendant une inscription en ligne : RG22), sexe, date_naissance, telephone, taille_cm, poids_kg, niveau_activite, objectif, allergies, notes, date_consentement (8B) |
 | `categorie_aliment` | id, nom |
 | `aliment` | id, nom, categorie_id, unite (`g`, `ml`), source (`ciqual`, `personnalise`), code_ciqual, remarque (origine des valeurs pour un aliment personnalisé), cree_par (FK utilisateur), date_creation |
 | `nutriment` | id, code, nom, unite, principal, ordre |
@@ -311,7 +325,7 @@ nutrition/
 | `programme` | id, patient_id, nutritionniste_id, titre, date_debut, date_fin, objectif_energie, objectif_proteines, objectif_glucides, objectif_lipides, statut, remarques, date_creation |
 | `repas_programme` | id, programme_id, date_repas, type_repas (`petit_dejeuner`, `dejeuner`, `collation`, `diner`), recette_id, nb_portions, remarque — UNIQUE(programme_id, date_repas, type_repas, recette_id) (RG16) |
 | `suivi_repas` | id, repas_programme_id (unique), statut (`realise`, `partiel`, `non_realise`), commentaire, date_saisie |
-| `demande` (8A) | id, patient_id, type (`changement_nutritionniste`, `signalement`, `autre`), motif, nutritionniste_souhaite_id, statut (`en_attente`, `acceptee`, `refusee`), reponse, traitee_par, date_creation, date_traitement |
+| `demande` (8A) | id, patient_id, type (`changement_nutritionniste`, `signalement`, `autre`, `inscription` en 8B), motif, nutritionniste_souhaite_id, statut (`en_attente`, `acceptee`, `refusee`), reponse, traitee_par, date_creation, date_traitement, adresse_ip (8B, inscriptions seulement : RG23) |
 | `affectation` (8A) | id, patient_id, ancien_nutritionniste_id (NULL à la création), nouveau_nutritionniste_id, date_affectation, effectuee_par, demande_id (NULL = décision directe), note (note interne du chef) |
 
 ---
@@ -374,7 +388,8 @@ Les recettes sont saisies avec des quantités standard estimées, **à faire val
 
 - Diagramme de **cas d'utilisation**, global et par acteur.
 - Diagramme de **classes**, cohérent avec la section 6.3 et le code.
-- Diagrammes de **séquence** : authentification, création d'une recette avec calcul des apports, élaboration d'un programme, marquage d'un repas comme réalisé, demande de changement de nutritionniste acceptée par le chef (phase 8A, avec la transaction).
+- Diagrammes de **séquence** : authentification, création d'une recette avec calcul des apports, élaboration d'un programme, marquage d'un repas comme réalisé, demande de changement de nutritionniste acceptée par le chef (phase 8A, avec la transaction), inscription en ligne puis validation par le chef (phase 8B, `sequence_inscription.puml`).
+- Phase 8B : acteur « Visiteur » (cas « Consulter la page d'accueil », « S'inscrire en ligne ») et cas « Valider une inscription » du chef.
 - Diagramme d'**activité** : calcul des apports d'une recette.
 - **Modèle relationnel** dérivé du diagramme de classes (section 6.4).
 

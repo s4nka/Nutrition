@@ -58,7 +58,7 @@ try {
     verifier('aucune ressource externe (pas de CDN)', !preg_match('/(src|href)="https?:\/\//', $r['corps']));
     verifier('page protégée → redirection vers la connexion', redirigeVers($visiteur->get('tableau-de-bord/index'), 'auth/connexion'));
     verifier('page du chef → redirection vers la connexion', redirigeVers($visiteur->get('nutritionnistes/liste'), 'auth/connexion'));
-    verifier('adresse de base → redirection vers la connexion', redirigeVers($visiteur->get(''), 'auth/connexion'));
+    verifier('adresse de base → page d\'accueil publique (phase 8B)', redirigeVers($visiteur->get(''), 'accueil/index'));
     verifierEgal('route inconnue → 404', 404, $visiteur->get('nimporte/quoi')['code']);
 
     section('Formulaire de connexion');

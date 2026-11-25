@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Core;
 
+use App\Controllers\AccueilController;
 use App\Controllers\AlimentController;
 use App\Controllers\AuthController;
+use App\Controllers\InscriptionController;
 use App\Controllers\CategorieAlimentController;
 use App\Controllers\CompteController;
 use App\Controllers\DemandeController;
@@ -40,6 +42,12 @@ final class Router
      * route => [classe du contrôleur, méthode, rôles autorisés (null = publique)]
      */
     private const ROUTES = [
+        // Pages publiques (phase 8B) : présentation de la clinique et inscription en ligne.
+        // Un utilisateur déjà connecté est renvoyé vers sa page d'accueil (dans le contrôleur).
+        'accueil/index' => [AccueilController::class, 'index', self::PUBLIQUE],
+        'inscription/formulaire' => [InscriptionController::class, 'formulaire', self::PUBLIQUE],
+        'inscription/enregistrer' => [InscriptionController::class, 'enregistrer', self::PUBLIQUE],
+
         // Authentification
         'auth/connexion' => [AuthController::class, 'connexion', self::PUBLIQUE],
         'auth/deconnexion' => [AuthController::class, 'deconnexion', [self::CHEF, self::NUTRITIONNISTE, self::PATIENT]],
@@ -131,7 +139,10 @@ final class Router
         'categories-aliments/renommer' => [CategorieAlimentController::class, 'renommer', [self::CHEF]],
         'categories-aliments/supprimer' => [CategorieAlimentController::class, 'supprimer', [self::CHEF]],
 
-        // Espace patient — chaque programme et chaque repas : ceux du patient connecté, jamais un brouillon
+        // Espace patient — chaque programme et chaque repas : ceux du patient connecté, jamais un brouillon.
+        // RG22 : un patient sans nutritionniste (inscription en ligne en attente ou refusée) est
+        // renvoyé vers « patient/bienvenue » par EspacePatientController et SuiviController.
+        'patient/bienvenue' => [EspacePatientController::class, 'bienvenue', [self::PATIENT]],
         'patient/aujourdhui' => [EspacePatientController::class, 'aujourdhui', [self::PATIENT]],
         'patient/programme' => [EspacePatientController::class, 'programme', [self::PATIENT]],
         'patient/repas' => [EspacePatientController::class, 'repas', [self::PATIENT]],
@@ -170,7 +181,8 @@ final class Router
             self::rediriger('auth/connexion');
         }
 
-        // Adresse de base (sans route) : page d'accueil selon le rôle.
+        // Adresse de base (sans route) : page d'accueil publique pour un visiteur,
+        // page d'accueil de son espace pour un utilisateur connecté.
         if ($route === '') {
             self::rediriger(Auth::routeAccueil());
         }

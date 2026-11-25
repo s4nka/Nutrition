@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Core;
 
+use App\Models\Patient;
 use App\Models\Utilisateur;
 
 /**
@@ -122,13 +123,22 @@ final class Auth
         return in_array(self::role(), $roles, true);
     }
 
-    /** Route de la page d'accueil selon le rôle. */
+    /**
+     * Route de la page d'accueil selon le rôle :
+     * - visiteur (non connecté) : la page d'accueil publique de la clinique ;
+     * - patient sans nutritionniste (inscription en ligne en attente ou refusée, RG22) : sa page d'attente ;
+     * - autre patient : « Aujourd'hui » ; équipe : le tableau de bord.
+     */
     public static function routeAccueil(): string
     {
+        $utilisateur = self::utilisateur();
+        if ($utilisateur instanceof Patient && $utilisateur->estEnAttenteAffectation()) {
+            return 'patient/bienvenue';
+        }
         return match (self::role()) {
             Utilisateur::ROLE_PATIENT => 'patient/aujourdhui',
             Utilisateur::ROLE_CHEF, Utilisateur::ROLE_NUTRITIONNISTE => 'tableau-de-bord/index',
-            default => 'auth/connexion',
+            default => 'accueil/index',
         };
     }
 }

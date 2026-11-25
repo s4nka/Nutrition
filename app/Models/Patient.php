@@ -14,9 +14,12 @@ use App\Core\Format;
  *
  * Règles :
  * - RG06 : un compte n'est jamais supprimé, seulement désactivé ;
- * - RG07 : un patient a un seul nutritionniste à la fois ;
+ * - RG07 : un patient a au plus un nutritionniste à la fois ;
  * - RG15 : l'accès au dossier dépend de son nutritionniste ACTUEL
- *   (Nutritionniste::peutGererPatient()).
+ *   (Nutritionniste::peutGererPatient()) ;
+ * - RG22 : une personne inscrite en ligne n'a PAS de nutritionniste (null) tant que le
+ *   chef n'a pas validé son inscription : elle n'accède alors qu'à sa page d'attente,
+ *   à « Mes demandes » et à « Mon compte » (estEnAttenteAffectation()).
  */
 class Patient extends Utilisateur
 {
@@ -55,15 +58,28 @@ class Patient extends Utilisateur
         'INF' => 'Obésité morbide (classe III)',
     ];
 
-    /** Colonnes lues pour un patient, avec le nom de son nutritionniste. */
+    /**
+     * Valeur du filtre « nutritionniste » de rechercher() pour les patients SANS nutritionniste
+     * (inscriptions en ligne en attente ou refusées). Réservée au chef : un nutritionniste
+     * passe toujours son propre identifiant (Nutritionniste::getPatients()).
+     */
+    public const SANS_NUTRITIONNISTE = 0;
+
+    /**
+     * Colonnes lues pour un patient, avec le nom de son nutritionniste.
+     * LEFT JOIN : une personne inscrite en ligne n'a pas encore de nutritionniste (RG22) ;
+     * avec un JOIN simple, elle disparaîtrait aussi de la liste du chef.
+     */
     private const SQL_SELECTION_PATIENT = "SELECT u.id, u.nom, u.prenom, u.email, u.mot_de_passe, u.role, u.actif,
             u.date_creation, u.derniere_connexion,
             p.nutritionniste_id, p.sexe, p.date_naissance, p.telephone AS patient_telephone, p.taille_cm, p.poids_kg,
-            p.niveau_activite, p.objectif, p.allergies, p.notes,
+            p.niveau_activite, p.objectif, p.allergies, p.notes, p.date_consentement,
+            (SELECT d.statut FROM demande d WHERE d.patient_id = u.id AND d.type = 'inscription'
+                ORDER BY d.id DESC LIMIT 1) AS statut_inscription,
             CONCAT(r.prenom, ' ', r.nom) AS nutritionniste_nom
         FROM utilisateur u
         JOIN patient p ON p.utilisateur_id = u.id
-        JOIN utilisateur r ON r.id = p.nutritionniste_id";
+        LEFT JOIN utilisateur r ON r.id = p.nutritionniste_id";
 
     protected ?int $nutritionnisteId = null;
     protected ?string $nutritionnisteNom = null;
@@ -76,6 +92,9 @@ class Patient extends Utilisateur
     protected ?string $objectif = null;
     protected ?string $allergies = null;
     protected ?string $notes = null;
+    protected ?string $dateConsentement = null;
+    /** Statut de la dernière demande d'inscription en ligne (null = dossier créé à la clinique). */
+    protected ?string $statutInscription = null;
 
     public function getRole(): string
     {
@@ -102,6 +121,8 @@ class Patient extends Utilisateur
         $this->objectif = $ligne['objectif'] ?? null;
         $this->allergies = $ligne['allergies'] ?? null;
         $this->notes = $ligne['notes'] ?? null;
+        $this->dateConsentement = $ligne['date_consentement'] ?? null;
+        $this->statutInscription = $ligne['statut_inscription'] ?? null;
     }
 
     // ------------------------------------------------------------------
@@ -113,7 +134,8 @@ class Patient extends Utilisateur
      * Cette méthode est appelée par Nutritionniste::getPatients(), qui impose son
      * propre identifiant : un nutritionniste ne reçoit ainsi jamais les patients d'un autre.
      *
-     * @param int|null $nutritionnisteId patients de ce nutritionniste seulement (null = tous, réservé au chef)
+     * @param int|null $nutritionnisteId patients de ce nutritionniste seulement (null = tous, réservé au chef ;
+     *                               SANS_NUTRITIONNISTE = ceux qui attendent une affectation, chef seulement)
      * @return Patient[]
      */
     public static function rechercher(string $texte, ?bool $actif, ?int $nutritionnisteId, int $page, int $parPage = ELEMENTS_PAR_PAGE): array
@@ -143,7 +165,9 @@ class Patient extends Utilisateur
     {
         $conditions = ['1 = 1'];
         $parametres = [];
-        if ($nutritionnisteId !== null) {
+        if ($nutritionnisteId === self::SANS_NUTRITIONNISTE) {
+            $conditions[] = 'p.nutritionniste_id IS NULL';
+        } elseif ($nutritionnisteId !== null) {
             $conditions[] = 'p.nutritionniste_id = :nutritionniste';
             $parametres['nutritionniste'] = $nutritionnisteId;
         }
@@ -192,6 +216,30 @@ class Patient extends Utilisateur
             // Historique : première affectation (pas d'ancien nutritionniste).
             Affectation::enregistrer($this->id, null, $this->nutritionnisteId, $creeParId);
         });
+    }
+
+    /**
+     * Crée le compte d'une personne qui s'inscrit EN LIGNE (RG22) : ligne « utilisateur » +
+     * ligne « patient » SANS nutritionniste, avec la date du consentement (loi 18-07).
+     * Aucune ligne d'historique : la première affectation sera écrite quand le chef
+     * validera l'inscription (NutritionnisteChef::accepterDemande()).
+     * Appelée par Inscription::enregistrer(), dans SA transaction (avec la demande d'inscription).
+     */
+    public function inscrire(string $motDePasse): void
+    {
+        if ($this->id !== null) {
+            throw new \LogicException('Ce patient existe déjà.');
+        }
+        self::enTransaction(function () use ($motDePasse): void {
+            $this->insererUtilisateur($motDePasse);
+            self::executer(
+                'INSERT INTO patient (utilisateur_id, nutritionniste_id, sexe, date_naissance, telephone, date_consentement)
+                 VALUES (?, NULL, ?, ?, ?, NOW())',
+                [$this->id, $this->sexe, $this->dateNaissance, $this->telephone]
+            );
+        });
+        $this->nutritionnisteId = null;
+        $this->dateConsentement = date('Y-m-d H:i:s');
     }
 
     /** Enregistre les modifications du dossier (identité et informations de santé), en une transaction. */
@@ -371,7 +419,35 @@ class Patient extends Utilisateur
         return Affectation::pourPatient($this->id);
     }
 
-    /** Nutritionniste qui suit ce patient. */
+    /**
+     * RG22 : le patient attend-il qu'on lui attribue un nutritionniste ? (inscription en ligne
+     * en attente ou refusée). Il n'accède alors qu'à sa page d'attente, « Mes demandes »
+     * et « Mon compte ».
+     */
+    public function estEnAttenteAffectation(): bool
+    {
+        return $this->nutritionnisteId === null;
+    }
+
+    /** L'inscription en ligne de ce patient attend-elle la décision du chef ? */
+    public function estInscriptionEnAttente(): bool
+    {
+        return $this->statutInscription === Demande::STATUT_EN_ATTENTE;
+    }
+
+    /** Le chef a-t-il refusé l'inscription en ligne de ce patient (sans l'affecter depuis) ? */
+    public function estInscriptionRefusee(): bool
+    {
+        return $this->estEnAttenteAffectation() && $this->statutInscription === Demande::STATUT_REFUSEE;
+    }
+
+    /** Dernière demande d'inscription en ligne du patient, ou null (dossier créé à la clinique). */
+    public function getDemandeInscription(): ?Demande
+    {
+        return Demande::trouverInscription($this->id);
+    }
+
+    /** Nutritionniste qui suit ce patient (null pendant une inscription en ligne, RG22). */
     public function getNutritionniste(): ?Nutritionniste
     {
         $nutritionniste = $this->nutritionnisteId === null ? null : Utilisateur::trouverParId($this->nutritionnisteId);
@@ -457,5 +533,17 @@ class Patient extends Utilisateur
     public function getNotes(): ?string
     {
         return $this->notes;
+    }
+
+    /** Date du consentement donné en ligne (loi 18-07), ou null (dossier créé à la clinique). */
+    public function getDateConsentement(): ?string
+    {
+        return $this->dateConsentement;
+    }
+
+    /** Statut de la dernière demande d'inscription en ligne, ou null. */
+    public function getStatutInscription(): ?string
+    {
+        return $this->statutInscription;
     }
 }

@@ -28,7 +28,14 @@ datés pour chaque patient, et de suivre leur application.
 
 ## Fonctionnalités
 
-Trois rôles : **nutritionniste chef** (administrateur), **nutritionniste** et **patient**.
+Trois rôles : **nutritionniste chef** (administrateur), **nutritionniste** et **patient**,
+plus le **visiteur** (non connecté) pour la partie publique.
+
+**Page d'accueil publique et inscription en ligne** (phase 8B) — `http://localhost/nutrition/`
+présente la clinique (services, fonctionnement, équipe active, horaires et contact) aux visiteurs.
+Un adulte peut **s'inscrire en ligne** (consentement loi n° 18-07, protections anti-robots) : il
+attend sur une page « Bienvenue » que le chef valide son inscription et lui attribue un
+nutritionniste. Les mineurs sont inscrits à la clinique.
 
 **Aliments** — table **Ciqual 2025 (ANSES)** préchargée (3 484 aliments, valeurs pour 100 g),
 recherche et filtres, ajout d'aliments locaux. Une valeur inconnue reste *inconnue* (jamais
@@ -65,7 +72,7 @@ programmes actifs, adhérence moyenne, commentaires récents, programmes se term
 patients sans programme) ; tableau de bord du chef pour toute la clinique, ventilé par
 nutritionniste avec un graphique.
 
-Règles de gestion RG01 à RG17 : voir le cahier des charges, §3.9.
+Règles de gestion RG01 à RG23 : voir le cahier des charges, §3.9.
 
 ## Technologies
 
@@ -119,6 +126,11 @@ define('DB_PASS', '');            // mot de passe MySQL
 define('ENV', 'dev');             // 'prod' : erreurs journalisées, page d'erreur en français
 ```
 
+Les **coordonnées de la clinique** affichées sur la page d'accueil, le formulaire d'inscription
+et la page d'attente (`CLINIQUE_ADRESSE`, `CLINIQUE_TELEPHONE`, `CLINIQUE_EMAIL`,
+`CLINIQUE_HORAIRES`) sont aussi dans `config/config.php`. Les valeurs fournies sont **fictives** :
+remplacez-les (ou redéfinissez-les dans `config.local.php`).
+
 ### 4. Créer la base et les comptes
 
 ```powershell
@@ -170,7 +182,9 @@ juste avant une démonstration.
 
 ### 8. Ouvrir l'application
 
-<http://localhost/nutrition/> — connectez-vous avec un des comptes ci-dessous.
+<http://localhost/nutrition/> — la **page d'accueil publique** s'affiche ; « Se connecter » mène au
+formulaire de connexion (comptes ci-dessous), « S'inscrire » à l'inscription en ligne.
+Un utilisateur déjà connecté est envoyé directement vers son espace.
 
 > **Ordre obligatoire** : installateur → import Ciqual → recettes → programmes. Chaque script a
 > besoin du précédent. `installer.php --force` vide toute la base : il faut ensuite relancer les
@@ -190,8 +204,13 @@ Mot de passe pour **tous** les comptes : `Demo@2026`
 | Patient (de Sarah Meziane) | Mohamed Cherif | `m.cherif@patient.dz` |
 | Patiente (de Sarah Meziane) | Lina Hamidi | `l.hamidi@patient.dz` |
 | Patiente (du chef) | Fatima Zohra Mansouri | `f.mansouri@patient.dz` |
+| Inscrite en ligne, **en attente** d'un nutritionniste | Nadia Saadi | `n.saadi@patient.dz` |
 
 Ces comptes sont fictifs et réservés à la démonstration.
+
+> **Inscription en ligne pendant une démonstration** : au plus **3 inscriptions par heure** depuis
+> un même ordinateur (protection anti-abus, RG23), et le formulaire doit rester affiché au moins
+> 3 secondes avant l'envoi.
 
 ## Structure du projet
 
@@ -207,7 +226,7 @@ nutrition/
 │   │                         Patient, Aliment, Nutriment, Recette, Ingredient, ApportsNutritionnels,
 │   │                         Programme, RepasProgramme, SuiviRepas, TableauDeBord…
 │   ├── Controllers/          Un contrôleur par module (RecetteController, ProgrammeController…)
-│   └── Views/                layouts/ (équipe, patient, connexion), partials/, une vue par module
+│   └── Views/                layouts/ (public, équipe, patient, connexion), partials/, une vue par module
 ├── assets/
 │   ├── css/app.css           Identité visuelle (variables CSS de Bootstrap), impression
 │   ├── js/                   Un fichier par écran interactif (sans bibliothèque)

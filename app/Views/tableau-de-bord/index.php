@@ -4,7 +4,8 @@
  * Variables : $estGlobal (chef : toute la clinique), $nbPatients, $nbProgrammes, $adhesionMoyenne (float|null),
  *             $nbCommentaires, $programmesSeTerminant, $commentaires, $patientsSansProgramme,
  *             $parNutritionniste et $graphique (chef seulement), $nbNutritionnistesActifs,
- *             $nbDemandesEnAttente (chef : demandes des patients en attente, calculé par Controller::render()).
+ *             $nbDemandesEnAttente (chef : demandes des patients en attente, calculé par Controller::render()),
+ *             $nbInscriptionsEnAttente (chef : dont les inscriptions en ligne, RG22).
  * Toutes les valeurs viennent de la base (TableauDeBord) : aucune donnée fictive.
  */
 use App\Core\Format;
@@ -87,6 +88,10 @@ $echeance = function (int $jours): string {
                 <span>
                     <span class="indicateur-valeur"><?= e((string) $nbDemandesEnAttente) ?></span>
                     <span class="indicateur-libelle"><?= $pluriel($nbDemandesEnAttente, 'Demande en attente', 'Demandes en attente') ?></span>
+                    <?php if ($nbInscriptionsEnAttente > 0): ?>
+                        <span class="d-block small text-body-secondary">dont <?= e((string) $nbInscriptionsEnAttente) ?>
+                            <?= $pluriel($nbInscriptionsEnAttente, 'inscription', 'inscriptions') ?></span>
+                    <?php endif; ?>
                 </span>
             </a>
         </div>

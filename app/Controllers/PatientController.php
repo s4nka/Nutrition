@@ -43,7 +43,14 @@ final class PatientController extends Controller
         if (!array_key_exists($etat, self::ETATS)) {
             $etat = 'actif';
         }
-        $filtre = $estChef ? (filter_var($_GET['nutritionniste'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null) : null;
+        // Filtre du chef : un nutritionniste, ou « aucun » = en attente d'affectation (inscriptions en ligne, RG22).
+        // Un nutritionniste n'a pas ce filtre : getPatients() impose son propre identifiant.
+        $filtre = null;
+        if ($estChef && ($_GET['nutritionniste'] ?? '') === 'aucun') {
+            $filtre = Patient::SANS_NUTRITIONNISTE;
+        } elseif ($estChef) {
+            $filtre = filter_var($_GET['nutritionniste'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: null;
+        }
 
         $total = $utilisateur->compterPatients($recherche, self::ETATS[$etat], $filtre);
         $nbPages = max(1, (int) ceil($total / ELEMENTS_PAR_PAGE));
@@ -67,7 +74,8 @@ final class PatientController extends Controller
                 'page' => $page,
                 'nbPages' => $nbPages,
                 'route' => 'patients/liste',
-                'parametres' => array_filter(['q' => $recherche, 'etat' => $etat === 'actif' ? null : $etat, 'nutritionniste' => $filtre]),
+                'parametres' => array_filter(['q' => $recherche, 'etat' => $etat === 'actif' ? null : $etat,
+                    'nutritionniste' => $filtre === Patient::SANS_NUTRITIONNISTE ? 'aucun' : $filtre]),
             ],
         ]);
     }
@@ -111,6 +119,8 @@ final class PatientController extends Controller
             'demandesPatient' => $utilisateur instanceof NutritionnisteChef ? $patient->getDemandes() : [],
             'changementEnAttente' => $utilisateur instanceof NutritionnisteChef
                 ? Demande::trouverChangementEnAttente($patient->getId()) : null,
+            // RG22 : inscription en ligne (seul le chef voit un patient sans nutritionniste).
+            'inscription' => $utilisateur instanceof NutritionnisteChef ? $patient->getDemandeInscription() : null,
         ]);
     }
 

@@ -36,7 +36,8 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 **Tests :** `C:\wamp64\bin\php\php8.3.28\php.exe tests/lancer_tests.php` (WAMP démarré, installation complète ci-dessus).
 
 **État : VERSION DE BASE TERMINÉE (v1.0, phase 7, 25/11/2026).** Installation pas à pas : `README.md`.
-**Phase 8A terminée (25/11/2026)** : demandes des patients au nutritionniste chef, historique des nutritionnistes. Prochaine : 8B (page d'accueil publique, inscription en ligne).
+**Phase 8A terminée (25/11/2026)** : demandes des patients au nutritionniste chef, historique des nutritionnistes.
+**Phase 8B terminée (25/11/2026)** : page d'accueil publique (`http://localhost/nutrition/`) et inscription en ligne des patients (RG21 à RG23).
 
 **Comptes de démonstration** (mot de passe pour tous : `Demo@2026`) :
 
@@ -46,7 +47,7 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 | Nutritionniste | Karim Haddad | k.haddad@nutrition.dz |
 | Nutritionniste | Sarah Meziane | s.meziane@nutrition.dz |
 
-Patients de démonstration (même mot de passe) : tableau de la phase 4. Leurs programmes : phase 5 ; leur suivi : phase 6. Leurs demandes et l'historique des nutritionnistes : phase 8A.
+Patients de démonstration (même mot de passe) : tableau de la phase 4. Leurs programmes : phase 5 ; leur suivi : phase 6. Leurs demandes et l'historique des nutritionnistes : phase 8A. Inscription en ligne en attente : Nadia Saadi, `n.saadi@patient.dz` (phase 8B).
 
 ---
 
@@ -581,5 +582,53 @@ Demande de l'encadrante. Conception validée par l'étudiant avant le code, avec
 **À tester manuellement par l'étudiant :** liste de contrôle donnée en fin de phase 8A.
 
 **Reste à faire / problèmes connus :**
-- Phase 8B : page d'accueil publique et inscription en ligne (type `inscription`, `patient.nutritionniste_id` NULL tant que l'inscription n'est pas validée).
+- Phase 8B : page d'accueil publique et inscription en ligne (type `inscription`, `patient.nutritionniste_id` NULL tant que l'inscription n'est pas validée). → faite, voir ci-dessous.
 - Une base créée avant la phase 8A doit être réinstallée (chaîne complète ci-dessus) : aucun script de migration.
+
+---
+
+## Phase 8B — Page d'accueil publique et inscription en ligne — 25/11/2026
+
+Demande de l'encadrante. Conception validée par l'étudiant avant le code, avec les choix par défaut : téléphone obligatoire à l'inscription (seul moyen de contacter la personne sans serveur de courrier) ; colonne `patient.date_consentement` (preuve du consentement, loi 18-07) ; une personne en attente (ou refusée) lit « Mes demandes » mais n'écrit pas de nouvelle demande ; adresse IP dans `demande.adresse_ip` plutôt qu'une table à part.
+
+**Fait :**
+- **Base** : `patient.nutritionniste_id` NULL permis (RG07 modifiée, RG22) ; `patient.date_consentement` ; `demande.type` + `inscription` ; `demande.adresse_ip` et index (`type`, `adresse_ip`, `date_creation`). Toujours 15 tables, 24 clés étrangères.
+- **Modèles** :
+  - Nouvelle classe non persistante `Inscription` : `valider()` (RG23 d'abord : champ piège, 3 s, 3 par heure et par IP ; puis champs, RG21, e-mail unique, mot de passe et confirmation, souhait, consentement) et `enregistrer()` (RG22 : `Patient::inscrire()` + `Demande::creerInscription()` dans une transaction ; exige une validation réussie).
+  - `Patient` : `LEFT JOIN` sur le nutritionniste (sinon les inscrits disparaissaient aussi chez le chef), statut de la dernière inscription lu avec le patient (sous-requête), `SANS_NUTRITIONNISTE` (filtre du chef), `inscrire()`, `estEnAttenteAffectation()`, `estInscriptionEnAttente()`, `estInscriptionRefusee()`, `getDemandeInscription()`.
+  - `Demande` : `TYPE_INSCRIPTION`, `TYPES_PATIENT` (les 3 types au choix du patient), `creerInscription()` (revérifie le souhait : garde-fou), `compterInscriptionsRecentes()`, `trouverInscription()`, `compterEnAttente(?type)`, `estInscription()`, `attribueUnNutritionniste()` ; `valider()` refuse toute demande d'un patient sans nutritionniste.
+  - `Nutritionniste::peutGererPatient()` : faux si le patient n'a pas de nutritionniste (le chef garde l'accès). `NutritionnisteChef::accepterDemande()` traite l'inscription comme un changement (affectation + historique + décision, une transaction) ; `reaffecterPatient()` refuse pendant une inscription en attente. `Programme::creer()` refuse un patient sans nutritionniste (même pour le chef). `TableauDeBord` (chef) ne compte que les patients qui ont un nutritionniste.
+- **Contrôleurs et routes** : `AccueilController` (`accueil/index`), `InscriptionController` (`inscription/formulaire`, `inscription/enregistrer`, heure d'affichage en session), `patient/bienvenue` ; `Auth::routeAccueil()` : visiteur → accueil, patient sans nutritionniste → page d'attente. `EspacePatientController` renvoie vers la page d'attente, `SuiviController` répond 403, `DemandeController` (nouvelle demande refusée, validation d'une inscription), `PatientController` (filtre « aucun »), `ProgrammeController::creer()` (renvoi vers le dossier), `TableauDeBordController` (« dont N inscriptions »).
+- **Écrans** : nouveau gabarit `layouts/public.php` (barre collante, ancres, pied de page) ; page d'accueil (hero avec illustration en formes CSS, 4 services, 3 étapes, équipe active, horaires et contact) ; formulaire d'inscription ; page « Bienvenue » (attente ou refus) ; navigation du patient réduite à 3 entrées pendant l'attente ; « Mes demandes » et « Mon compte » adaptés ; connexion : « Pas encore de compte ? S'inscrire » et « Retour à l'accueil » ; chef : badge « Inscription », page de la demande (« Valider l'inscription », motif, consentement), filtre « En attente d'affectation », dossier (« Traiter l'inscription » / « Affecter », « À compléter lors de la première consultation », consentement daté, pas de « Nouveau programme »). `head.php` : meta description facultative. `app.css` §16.
+- **Démonstration** : Nadia Saadi (`n.saadi@patient.dz`), inscrite la veille, en attente, souhait Sarah Meziane (créée par `Inscription::valider()` + `enregistrer()`, sans adresse IP).
+- **UML** : cas d'utilisation global (acteur « Visiteur », « Valider une inscription ») et chef ; diagramme de classes (`Inscription`, nouvelles méthodes, multiplicité 0..1 de « suit ») ; nouvelle séquence `sequence_inscription.puml` (avec le ROLLBACK). Images rendues de nouveau.
+- Cahier des charges (§2, §3.9 RG07 et RG21–RG23, §3.10, nouveau §3.11, §6.3, §6.4, §10), `modele_relationnel.md`, README.
+
+**Fichiers principaux :** `database/schema.sql`, `database/installer.php`, `config/config.php`, `app/Models/{Inscription,Patient,Utilisateur,Demande,Nutritionniste,NutritionnisteChef,Programme,TableauDeBord}.php`, `app/Controllers/{AccueilController,InscriptionController,EspacePatientController,SuiviController,DemandeController,PatientController,ProgrammeController,TableauDeBordController}.php`, `app/Core/{Auth,Router}.php`, `app/Views/layouts/{public,patient}.php`, `app/Views/accueil/index.php`, `app/Views/inscription/formulaire.php`, `app/Views/patient/{bienvenue,demandes,nouvelle_demande}.php`, `app/Views/{demandes,patients}/*`, `app/Views/compte/index.php`, `app/Views/auth/connexion.php`, `assets/css/app.css`, `tests/{test_inscription,test_http_inscription}.php`, `docs/uml/*`.
+
+**Décisions prises / écarts par rapport au cahier :**
+1. Colonnes ajoutées : `patient.date_consentement`, `demande.adresse_ip` (choix validés). Constantes ajoutées : `CLINIQUE_ADRESSE`, `CLINIQUE_TELEPHONE`, `CLINIQUE_EMAIL`, `CLINIQUE_HORAIRES` (valeurs fictives).
+2. Seules les inscriptions **réussies** comptent dans la limite RG23 (comptage sur `demande`). Les contrôles anti-abus passent avant les champs et donnent un message général (un robot n'apprend pas quel champ est faux).
+3. L'heure d'affichage du formulaire est gardée en **session** (un champ caché pourrait être modifié) ; elle est renouvelée à chaque réaffichage du formulaire.
+4. Après un refus, le chef peut encore affecter directement la personne (il revient sur sa décision) ; pendant l'attente, il doit passer par la demande d'inscription (sinon elle resterait ouverte).
+5. Dans l'historique des nutritionnistes, la première ligne d'un inscrit en ligne s'affiche « Inscription en ligne validée : suivi(e) par … » (au lieu de « Dossier créé »), y compris pour le nutritionniste : c'est la vérité du dossier ; ni le motif ni la réponse ne sont montrés (RG18 respectée sur le contenu).
+6. « À compléter lors de la première consultation » s'affiche pour toute information de santé vide (taille, poids, activité, objectif, allergies), dans tous les dossiers, pas seulement ceux des inscrits.
+7. Les tableaux de bord ne comptent pas les personnes en attente d'affectation comme patients ; le chef les voit dans l'indicateur des demandes (« dont N inscriptions »).
+8. Le flash « Bienvenue, … ! » après l'inscription s'ajoute au titre « Bienvenue, … ! » de la page d'attente (comme après une connexion) : redondance mineure gardée par cohérence.
+
+**Tests effectués :**
+- `php -l` sur les 128 fichiers PHP : aucune erreur.
+- Chaîne complète `installer.php --demo --force` → import Ciqual (0 avertissement) → 34 recettes → programmes de démonstration : OK (`schema.sql` exécuté sur une base neuve).
+- `tests/lancer_tests.php` : **1 463 OK, 0 ÉCHEC** (24 scripts ; 1 291 avant la phase), dont :
+  - `test_inscription.php` (86) : RG23 (piège, 2 s refusé / 3 s accepté, heure inconnue, 3 par heure et par IP, autre IP libre, inscription de plus d'une heure non comptée), RG21 (veille et jour des 18 ans, date future, 120 ans, 31/02), chaque champ obligatoire, téléphone, e-mail (y compris insensible à la casse), mot de passe, confirmation, consentement, souhait (patient, non numérique, chef accepté), motif, `getValeurs()` sans mot de passe, `enregistrer()` sans validation ; création (patient sans nutritionniste, consentement daté, demande avec souhait, motif et IP, aucune affectation) ; **ROLLBACK** (nutritionniste souhaité désactivé entre la validation et l'enregistrement : aucun compte) ; RG15 (Karim, Sarah, chef), pas de programme, pas de demande, pas d'affectation directe ; validation (historique lié à la demande, double validation refusée, programme possible ensuite) ; refus (réponse obligatoire, compte conservé, affectation directe possible ensuite) ; base (colonne NULL, ENUM).
+  - `test_http_inscription.php` (82) : accueil (200, titre, meta, un h1, 4 sections, équipe active seulement, aucun e-mail ni téléphone de l'équipe, coordonnées de la clinique, aucune ressource externe ni photo), redirection des connectés, liens de la page de connexion ; formulaire (405, sans jeton 403, trop vite, piège, RG21, consentement, saisie conservée sans mot de passe, e-mail déjà utilisé) ; inscription réussie (connexion automatique, page d'attente, navigation réduite, 5 adresses redirigées, suivi JSON 403, demande refusée, « Mes demandes », « Mon compte ») ; limite de 3 par heure ; chef (badge, filtre, tableau de bord, dossier, programme impossible, présélection du souhait) ; Karim et Sarah : 403 et absents des listes ; validation (le patient voit « Aujourd'hui » avec l'état vide, historique chez Sarah) ; refus (réponse obligatoire, page d'attente avec la réponse) ; XSS échappé.
+  - Tests existants adaptés : 4 types de demande (+ `TYPES_PATIENT`), adresse de base → accueil, 6 patients de démonstration (dont l'inscription en attente), tableau de bord du chef sans les inscriptions en attente.
+- Navigateur intégré : accueil à 1 280 px et 375 px (aucun défilement horizontal), page d'attente de Nadia Saadi à 375 px (3 entrées de navigation). Corrigé pendant le contrôle : titre des sections caché par la barre collante après un clic sur une ancre (`scroll-margin-top`).
+- Relecture du diff : toutes les valeurs affichées passent par `e()` (les autres `<?=` n'affichent que des textes fixes), le seul nouveau formulaire POST a son jeton et `requirePost()`, SQL uniquement avec des marqueurs, aucun texte anglais.
+
+**À tester manuellement par l'étudiant :** liste de contrôle donnée en fin de phase 8B.
+
+**Reste à faire / problèmes connus :**
+- Une base créée avant la phase 8B doit être réinstallée (chaîne complète ci-dessus) : aucun script de migration.
+- Pas de récupération de mot de passe en ligne (pas de serveur de courrier) : la personne appelle la clinique.
+- Pendant une démonstration, au plus 3 inscriptions par heure depuis le même ordinateur (RG23) ; pour en refaire, réinstaller la base ou attendre une heure.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Models\Demande;
 use App\Models\Nutritionniste;
 use App\Models\Programme;
 
@@ -54,6 +55,8 @@ final class TableauDeBordController extends Controller
             'graphique' => $graphique,
             'scripts' => $scripts,
             'nbNutritionnistesActifs' => $tableau->estGlobal() ? Nutritionniste::compterParEtat(true) : 0,
+            // Chef : parmi les demandes en attente, les inscriptions en ligne (RG22).
+            'nbInscriptionsEnAttente' => $tableau->estGlobal() ? Demande::compterEnAttente(Demande::TYPE_INSCRIPTION) : 0,
         ]);
     }
 }

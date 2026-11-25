@@ -45,10 +45,12 @@ class Nutritionniste extends Utilisateur
      * qui compte, jamais l'auteur d'un programme. Pour un programme, même passé,
      * on appelle donc peutGererPatient($programme->getPatient()). Après une
      * réaffectation, l'ancien nutritionniste n'a plus accès (403).
+     * RG22 : une personne inscrite en ligne qui n'a pas encore de nutritionniste (null)
+     * n'est accessible à AUCUN nutritionniste (seul le chef la voit).
      */
     public function peutGererPatient(Patient $patient): bool
     {
-        return $patient->getNutritionnisteId() === $this->id;
+        return $patient->getNutritionnisteId() !== null && $patient->getNutritionnisteId() === $this->id;
     }
 
     /** Un nutritionniste ne modifie que les aliments et recettes dont il est l'auteur. */

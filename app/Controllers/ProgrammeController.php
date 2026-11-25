@@ -86,6 +86,11 @@ final class ProgrammeController extends Controller
     public function creer(): void
     {
         $patient = $this->trouverPatientDeLUrl();
+        // RG22 : pas de programme pour une personne inscrite en ligne sans nutritionniste (seul le chef la voit).
+        if ($patient->estEnAttenteAffectation()) {
+            Flash::erreur('Ce patient n\'a pas encore de nutritionniste : attribuez-lui d\'abord un nutritionniste, puis créez son programme.');
+            $this->redirect('patients/voir', ['id' => $patient->getId()]);
+        }
         $aujourdhui = new \DateTimeImmutable('today');
         $this->afficherFormulaire($patient, null, [
             'titre' => '',

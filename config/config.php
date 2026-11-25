@@ -23,6 +23,18 @@ defined('FUSEAU_HORAIRE') || define('FUSEAU_HORAIRE', 'Africa/Algiers');
 defined('DUREE_INACTIVITE') || define('DUREE_INACTIVITE', 3600); // 60 minutes, en secondes
 defined('ELEMENTS_PAR_PAGE') || define('ELEMENTS_PAR_PAGE', 20);
 
+// --- Coordonnées de la clinique (page d'accueil, inscription, page d'attente) ---
+// Valeurs FICTIVES pour la démonstration : à remplacer par celles de la clinique réelle.
+defined('CLINIQUE_ADRESSE') || define('CLINIQUE_ADRESSE', '24, boulevard des Oliviers, Ben Aknoun, 16030 Alger');
+defined('CLINIQUE_TELEPHONE') || define('CLINIQUE_TELEPHONE', '023 45 67 89');
+defined('CLINIQUE_EMAIL') || define('CLINIQUE_EMAIL', 'contact@nutrition.dz');
+// Jours => horaires (le week-end algérien est le vendredi et le samedi).
+defined('CLINIQUE_HORAIRES') || define('CLINIQUE_HORAIRES', [
+    'Dimanche au jeudi' => '8 h 30 – 17 h 00',
+    'Samedi' => '9 h 00 – 13 h 00',
+    'Vendredi' => 'Fermé',
+]);
+
 // --- Base de données (WAMP : MySQL 8.4 sur le port 3306) ---
 defined('DB_HOST') || define('DB_HOST', '127.0.0.1');
 defined('DB_PORT') || define('DB_PORT', 3306);

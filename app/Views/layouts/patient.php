@@ -7,6 +7,7 @@
  */
 
 use App\Core\Csrf;
+use App\Models\Patient;
 
 $moduleActuel = (string) ($_GET['route'] ?? '');
 // La fiche d'un repas fait partie de « Mon programme » ; un programme terminé ouvert depuis l'historique, de « Historique ».
@@ -18,13 +19,24 @@ if ($moduleActuel === 'patient/repas') {
     $moduleActuel = 'patient/demandes';
 }
 
-$navigation = [
-    ['patient/aujourdhui', 'sun', "Aujourd'hui"],
-    ['patient/programme', 'calendar-week', 'Mon programme'],
-    ['patient/historique', 'clock-history', 'Historique'],
-    ['patient/demandes', 'envelope', 'Demandes'],
-    ['compte/index', 'person-circle', 'Mon compte'],
-];
+// RG22 : sans nutritionniste (inscription en ligne en attente ou refusée), le patient n'a ni
+// programme ni historique : sa navigation se limite à sa page d'attente, ses demandes et son compte.
+$enAttente = $utilisateurConnecte instanceof Patient && $utilisateurConnecte->estEnAttenteAffectation();
+if ($enAttente) {
+    $navigation = [
+        ['patient/bienvenue', 'house-heart', 'Bienvenue'],
+        ['patient/demandes', 'envelope', 'Demandes'],
+        ['compte/index', 'person-circle', 'Mon compte'],
+    ];
+} else {
+    $navigation = [
+        ['patient/aujourdhui', 'sun', "Aujourd'hui"],
+        ['patient/programme', 'calendar-week', 'Mon programme'],
+        ['patient/historique', 'clock-history', 'Historique'],
+        ['patient/demandes', 'envelope', 'Demandes'],
+        ['compte/index', 'person-circle', 'Mon compte'],
+    ];
+}
 ?>
 <!doctype html>
 <html lang="fr">
@@ -36,7 +48,7 @@ $navigation = [
 
 <header class="barre-patient">
     <div class="container-patient d-flex align-items-center">
-        <a class="marque marque-patient" href="<?= e(url('patient/aujourdhui')) ?>">
+        <a class="marque marque-patient" href="<?= e(url($enAttente ? 'patient/bienvenue' : 'patient/aujourdhui')) ?>">
             <img src="<?= e(asset('img/logo.svg')) ?>" alt="" width="32" height="32">
             <span><?= e(APP_NAME) ?></span>
         </a>

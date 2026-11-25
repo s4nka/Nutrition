@@ -1,0 +1,135 @@
+@startuml sequence_inscription
+' ============================================================
+' Séquence — Inscription en ligne d'un patient (phase 8B)
+'             le visiteur s'inscrit, le chef valide l'inscription
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 11
+skinparam ActorBorderColor #2E7D5B
+skinparam ActorBackgroundColor #EAF4EF
+skinparam ParticipantBackgroundColor #EAF4EF
+skinparam ParticipantBorderColor #2E7D5B
+skinparam DatabaseBackgroundColor #EAF4EF
+skinparam DatabaseBorderColor #2E7D5B
+skinparam SequenceLifeLineBorderColor #8FB9A6
+skinparam SequenceGroupBorderColor #8FB9A6
+skinparam SequenceGroupHeaderFontColor #2E7D5B
+skinparam SequenceBoxBorderColor #8FB9A6
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+autonumber "<b>0."
+hide footbox
+
+title Nutrition — Séquence : inscription en ligne et validation par le chef
+
+actor "Visiteur" as VI
+participant "Vue inscription/\nformulaire" as V <<View>>
+participant "InscriptionController" as C <<Controller>>
+participant "Inscription" as I <<Model>>
+participant "Patient" as P <<Model>>
+participant "Demande" as D <<Model>>
+database "MySQL" as DB <<Database>>
+participant "Auth" as AU <<Core>>
+participant "NutritionnisteChef\n(chef connecté)" as CH <<Model>>
+actor "Nutritionniste chef" as CHEF
+
+== 1. Le visiteur affiche le formulaire ==
+VI -> C : GET ?route=inscription/formulaire
+activate C
+C -> C : $_SESSION['inscription_affichee_a'] = time()
+C --> V : formulaire (champ piège caché, nutritionnistes actifs,\ncase de consentement loi 18-07)
+deactivate C
+
+== 2. Le visiteur envoie son inscription ==
+VI -> V : remplit le formulaire, coche le consentement
+V -> C : POST ?route=inscription/enregistrer (champs, csrf_jeton)
+activate C
+C -> C : requirePost() : POST + jeton CSRF
+C -> I : new Inscription($_POST)
+C -> I : valider(afficheeA, adresseIp)
+activate I
+note right of I
+  <b>RG23</b> : champ piège vide ; envoyé au moins 3 s
+  après l'affichage ; moins de 3 inscriptions
+  depuis cette adresse IP dans l'heure.
+  <b>RG21</b> : 18 ans et plus.
+  E-mail unique, mot de passe (8 caractères,
+  une lettre, un chiffre), consentement coché.
+end note
+I -> D : compterInscriptionsRecentes(adresseIp)
+D -> DB : SELECT COUNT(*) FROM demande WHERE type = 'inscription'\nAND adresse_ip = ? AND date_creation > NOW() - INTERVAL 1 HOUR
+alt erreurs
+  I --> C : erreurs (champ => message ; « general » pour RG23)
+  C --> V : formulaire réaffiché (422), saisie conservée\n(jamais le mot de passe)
+else saisie valide
+  I --> C : [] (aucune erreur)
+  deactivate I
+  C -> I : enregistrer(adresseIp)
+  activate I
+  I -> DB : START TRANSACTION
+  I -> P : inscrire(motDePasse)
+  activate P
+  P -> DB : INSERT INTO utilisateur (…, role = 'patient')
+  P -> DB : INSERT INTO patient (…, nutritionniste_id = NULL,\ndate_consentement = NOW())
+  deactivate P
+  note right of P
+    <b>RG22</b> : pas encore de nutritionniste,
+    donc pas de ligne d'historique (affectation).
+  end note
+  I -> D : creerInscription(patient, souhaiteId, motif, adresseIp)
+  activate D
+  alt le nutritionniste souhaité a été désactivé entre-temps
+    D --> I : DomainException
+    I -> DB : ROLLBACK (le compte n'est PAS créé)
+    I --> C : DomainException
+    C --> V : formulaire réaffiché avec le message
+  else
+    D -> DB : INSERT INTO demande (type = 'inscription', statut = 'en_attente',\nnutritionniste_souhaite_id, motif, adresse_ip)
+    deactivate D
+    I -> DB : COMMIT
+    I --> C : patient
+    deactivate I
+    C -> AU : connecter(patient) (session_regenerate_id)
+    C --> VI : redirection ?route=patient/bienvenue\n« Votre inscription est en cours de traitement… »
+  end
+end
+deactivate C
+
+note over VI, D
+  Tant qu'aucun nutritionniste n'est attribué, le patient n'accède qu'à
+  « Bienvenue », « Mes demandes » et « Mon compte » ; aucun nutritionniste
+  ne voit son dossier (Nutritionniste::peutGererPatient() → faux).
+end note
+
+== 3. Le chef valide l'inscription ==
+CHEF -> CH : « Demandes » → type « Inscription » → choisit le nutritionniste\n(présélection : le souhait) → « Valider l'inscription »
+activate CH
+CH -> CH : accepterDemande(demande, nouveau, reponse)\n(demande en attente ? nutritionniste actif ?)
+CH -> DB : START TRANSACTION
+CH -> P : reaffecter(nouveau, chef, demandeId)
+activate P
+P -> DB : UPDATE patient SET nutritionniste_id = ?
+P -> DB : INSERT INTO affectation (ancien = NULL, nouveau, demande_id)
+deactivate P
+CH -> D : enregistrerTraitement('acceptee', reponse, chef)
+activate D
+D -> DB : UPDATE demande SET statut = 'acceptee' …\nWHERE id = ? AND statut = 'en_attente'
+deactivate D
+CH -> DB : COMMIT (ou ROLLBACK si la demande était déjà traitée)
+CH --> CHEF : « Inscription validée : … est maintenant suivi(e) par … »
+deactivate CH
+
+note over CHEF, P
+  <b>Refus</b> : refuserDemande(demande, reponse) — réponse obligatoire (RG20).
+  Le compte est conservé ; le patient voit la réponse et le contact
+  de la clinique sur sa page d'attente.
+end note
+@enduml
