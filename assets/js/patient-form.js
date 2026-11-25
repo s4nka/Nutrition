@@ -13,6 +13,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     bouton.addEventListener('click', function () {
         bouton.disabled = true;
+        const indicateur = document.createElement('span');
+        indicateur.className = 'spinner-border spinner-border-sm me-1';
+        indicateur.setAttribute('aria-hidden', 'true');
+        bouton.prepend(indicateur);
         fetch(bouton.dataset.url, { headers: { 'Accept': 'application/json' } })
             .then(function (reponse) {
                 if (!reponse.ok) {
@@ -31,6 +35,7 @@ document.addEventListener('DOMContentLoaded', function () {
             })
             .finally(function () {
                 bouton.disabled = false;
+                indicateur.remove();
             });
     });
 });

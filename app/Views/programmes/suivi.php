@@ -88,12 +88,13 @@ $legende = [
             <div class="zone-graphique">
                 <canvas id="graphiqueSemaines" role="img" aria-label="Taux d'adhésion par semaine"></canvas>
             </div>
-            <table class="visually-hidden">
+            <?php // Le tableau est dans un div masqué : un <table> ignore la largeur de 1 px de .visually-hidden et ferait déborder la page sur mobile. ?>
+            <div class="visually-hidden"><table>
                 <caption>Taux d'adhésion par semaine</caption>
                 <?php foreach ($semaines as $s): ?>
                     <tr><th scope="row"><?= e($s['periode']) ?></th><td><?= $s['taux'] === null ? 'pas encore de repas' : e(Format::nombre($s['taux'], 0) . ' %') ?></td></tr>
                 <?php endforeach; ?>
-            </table>
+            </table></div>
         </section>
     </div>
 </div>

@@ -80,6 +80,7 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 - Combinables avec le nom, la catégorie et l'origine.
 - Tri par énergie, protéines ou nom.
 - Depuis les résultats : consultation de la fiche ou ajout direct au programme en cours d'édition.
+- Précisions de la phase 7 : bornes incluses (« ≤ 600 kcal » garde 600 kcal) ; une valeur **inconnue** (aucune valeur connue pour ce nutriment) ne satisfait aucun critère numérique ; une estimation incomplète est filtrée sur sa valeur partielle et marquée « * ». « Ajouter au programme… » propose les programmes **brouillons ou actifs** des patients du nutritionniste (tous pour le chef), une date comprise dans le programme et un type de repas ; la fenêtre « Ajouter une recette » de l'éditeur utilise la même recherche (`Recette::rechercherParCriteres()`).
 
 ### 3.5 Dossiers patients
 - Liste des patients du nutritionniste, avec recherche. Le chef voit tous les patients, avec un filtre par nutritionniste.
@@ -121,6 +122,7 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
   - Onglet « Suivi » du programme (phase 6) : taux global (anneau Chart.js), taux par semaine commencée (barres), calendrier jours × repas coloré par statut. Conformément à RG13, les repas du jour sans suivi comptent déjà comme non réalisés.
 - Tableau de bord du nutritionniste : nombre de patients, programmes actifs, programmes se terminant bientôt, derniers commentaires des patients.
 - Tableau de bord du chef : les mêmes indicateurs pour toute la clinique, ventilés par nutritionniste.
+- Précisions de la phase 7 : seuls les comptes patients **actifs** sont comptés ; l'**adhérence moyenne** est la moyenne des taux RG13 des programmes actifs, chaque programme comptant autant, en laissant de côté ceux qui n'ont encore aucun repas prévu jusqu'à aujourd'hui (« — » s'il n'y en a aucun) ; « commentaires des 7 derniers jours » = aujourd'hui et les 6 jours précédents ; « se terminant dans les 7 jours » = date de fin entre aujourd'hui et aujourd'hui + 7. Les indicateurs sont calculés par la classe `TableauDeBord`, obtenue par `Nutritionniste::getTableauDeBord()` (redéfinie dans `NutritionnisteChef` : toute la clinique).
 
 ### 3.9 Règles de gestion
 
@@ -268,6 +270,7 @@ nutrition/
 - **`Programme`** : patient, nutritionniste, dates, objectifs, statut. Méthodes : `getRepasDuJour()`, `calculerApportsJour()`, `calculerTauxAdhesion()`, `copierJour()`, `copierSemaine()`, `activer()`.
 - **`RepasProgramme`** : date, type de repas, recette, portions.
 - **`SuiviRepas`** : statut (réalisé, partiel, non réalisé), commentaire, date de saisie.
+- **`TableauDeBord`** (ajoutée en phase 7, non persistante) : indicateurs du tableau de bord pour un périmètre (les patients d'un nutritionniste, ou toute la clinique).
 
 **Conventions :**
 - Noms de classes, méthodes et attributs **en français**, pour qu'ils correspondent aux diagrammes UML et au mémoire.

@@ -61,6 +61,8 @@ class Nutritionniste {
   + compterProgrammes(recherche : string, statut : ?string, patientId : ?int) : int
   + peutGererPatient(patient : Patient) : bool
   + peutModifierContenuDe(auteurId : int) : bool
+  + getProgrammesModifiables() : Programme[]
+  + getTableauDeBord() : TableauDeBord
 }
 
 class NutritionnisteChef {
@@ -73,6 +75,23 @@ class NutritionnisteChef {
   + desactiverCompte(u : Utilisateur) : void
   + activerCompte(u : Utilisateur) : void
   + reaffecterPatient(p : Patient, n : Nutritionniste) : void
+  + getProgrammesModifiables() : Programme[]
+  + getTableauDeBord() : TableauDeBord
+}
+
+class TableauDeBord {
+  - nutritionnisteId : ?int
+  --
+  + estGlobal() : bool
+  + compterPatientsActifs() : int
+  + compterProgrammesActifs() : int
+  + calculerAdhesionMoyenne() : ?float
+  + compterCommentairesRecents() : int
+  + getProgrammesSeTerminant() : array
+  + getDerniersCommentaires() : array
+  + getPatientsSansProgrammeActif() : array
+  + getStatistiquesParNutritionniste() : array
+  + {static} moyenneDesTaux(adhesions : array) : ?float
 }
 
 class Patient {
@@ -181,8 +200,11 @@ class Recette {
   --
   + {static} trouverParId(id : int) : ?Recette
   + {static} trouverParIds(ids : int[]) : Recette[]
-  + {static} rechercherParApports(texte : string, categorieId : ?int, energieMax : ?float, proteinesMin : ?float) : Recette[]
-  + {static} rechercherParCriteres(criteres : array, tri : string, page : int) : Recette[]
+  + {static} CRITERES : array
+  + {static} TRIS : array
+  + {static} normaliserCriteres(saisie : array) : array
+  + {static} rechercherParCriteres(criteres : array, tri : string, page : int) : array
+  + {static} compterParCriteres(criteres : array) : int
   + getIngredients() : Ingredient[]
   + calculerApports() : ApportsNutritionnels
   + calculerApportsParPortion() : ApportsNutritionnels
@@ -326,6 +348,8 @@ Ingredient ..> ApportsNutritionnels : <<crée>>
 Recette ..> ApportsNutritionnels : <<utilise>>
 RepasProgramme ..> ApportsNutritionnels : <<utilise>>
 Programme ..> ApportsNutritionnels : <<utilise>>
+Nutritionniste ..> TableauDeBord : <<crée>>
+TableauDeBord ..> Programme : <<utilise>> (tauxAdhesion, RG13)
 
 note as NOTE_ACCESSEURS
   Les accesseurs (getX / setX) et les méthodes

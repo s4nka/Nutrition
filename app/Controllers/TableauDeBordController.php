@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Controller;
-use App\Core\Format;
 use App\Models\Nutritionniste;
 use App\Models\Programme;
 

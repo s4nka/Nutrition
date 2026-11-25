@@ -231,6 +231,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function calculer() {
         const numero = ++numeroCalcul;
+        // Pendant le calcul, l'ancien tableau est grisé (il n'est plus à jour).
+        tableau.classList.add('opacity-50');
+        tableau.setAttribute('aria-busy', 'true');
         fetch(urlCalcul, {
             method: 'POST',
             headers: { 'X-CSRF-Token': jeton, 'Accept': 'application/json' },
@@ -248,7 +251,13 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
             })
             .catch(function () {
-                resume.textContent = 'Le calcul a échoué (session expirée ?). Rechargez la page.';
+                resume.textContent = 'Le calcul a échoué (session expirée ou serveur arrêté). Rechargez la page.';
+            })
+            .finally(function () {
+                if (numero === numeroCalcul) {
+                    tableau.classList.remove('opacity-50');
+                    tableau.setAttribute('aria-busy', 'false');
+                }
             });
     }
 

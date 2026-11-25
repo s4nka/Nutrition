@@ -101,8 +101,36 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    /** Envoie une modification, puis affiche le message et la semaine mise à jour. */
-    async function modifier(url, champs) {
+    /**
+     * État « en cours » d'un bouton : désactivé, avec un indicateur de chargement
+     * (évite aussi un double clic qui enverrait deux fois la même modification).
+     */
+    function occuper(bouton, actif) {
+        if (!bouton) {
+            return;
+        }
+        bouton.disabled = actif;
+        const ancien = bouton.querySelector('.spinner-border');
+        if (actif && !ancien) {
+            const indicateur = element('span', 'spinner-border spinner-border-sm me-1');
+            indicateur.setAttribute('aria-hidden', 'true');
+            bouton.prepend(indicateur);
+        } else if (!actif && ancien) {
+            ancien.remove();
+        }
+    }
+
+    /** La grille est grisée et ne réagit plus pendant un appel au serveur. */
+    function grilleOccupee(actif) {
+        grille.classList.toggle('grille-occupee', actif);
+        grille.setAttribute('aria-busy', actif ? 'true' : 'false');
+    }
+
+    /**
+     * Envoie une modification, puis affiche le message et la semaine mise à jour.
+     * bouton (facultatif) : bouton qui a déclenché l'envoi, mis « en cours » pendant l'appel.
+     */
+    async function modifier(url, champs, bouton) {
         const donnees = new FormData();
         Object.keys(champs).forEach(function (nom) {
             const valeur = champs[nom];
@@ -113,7 +141,11 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         });
         donnees.append('semaine', semaine.numero);   // la réponse contient la semaine affichée
+        occuper(bouton, true);
+        grilleOccupee(true);
         const reponse = await appeler(url, donnees);
+        occuper(bouton, false);
+        grilleOccupee(false);
         if (reponse) {
             semaine = reponse.semaine;
             dessiner();
@@ -322,7 +354,12 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     async function allerSemaine(numero) {
+        grilleOccupee(true);
+        precedente.disabled = true;
+        suivante.disabled = true;
         const reponse = await appeler(urls.urlSemaine + '&semaine=' + encodeURIComponent(numero));
+        grilleOccupee(false);
+        mettreAJourNavigation();   // boutons réactivés (ou semaine inchangée si l'appel a échoué)
         if (reponse) {
             semaine = reponse.semaine;
             dessiner();
@@ -411,18 +448,12 @@ document.addEventListener('DOMContentLoaded', function () {
         bouton.appendChild(document.createTextNode(' Ajouter'));
         bouton.setAttribute('aria-label', 'Ajouter « ' + r.nom + ' »');
         bouton.addEventListener('click', async function () {
-            bouton.disabled = true;
-            const indicateur = element('span', 'spinner-border spinner-border-sm me-1');
-            indicateur.setAttribute('aria-hidden', 'true');
-            bouton.prepend(indicateur);
             const reponse = await modifier(urls.urlAjouter, {
                 date: caseCourante.date,
                 type: caseCourante.type,
                 recette_id: r.id,
                 nb_portions: document.getElementById('ajoutPortions').value
-            });
-            bouton.disabled = false;
-            indicateur.remove();
+            }, bouton);
             if (reponse) {
                 bootstrap.Modal.getOrCreateInstance(modalAjout).hide();
             }
@@ -454,7 +485,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const reponse = await modifier(urls.urlModifierRepas + '&repas=' + encodeURIComponent(repasCourant.id), {
                 nb_portions: document.getElementById('repasPortions').value,
                 remarque: document.getElementById('repasRemarque').value
-            });
+            }, e.submitter);
             if (reponse) {
                 bootstrap.Modal.getOrCreateInstance(modalRepas).hide();
             }
@@ -495,7 +526,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 source: jourCourant.date,
                 cibles: cibles,
                 mode: modalCopieJour.querySelector('input[name="mode"]:checked').value
-            });
+            }, e.submitter);
             if (reponse) {
                 bootstrap.Modal.getOrCreateInstance(modalCopieJour).hide();
             }
@@ -530,7 +561,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 semaine_source: semaine.numero,
                 semaine_cible: document.getElementById('semaineCible').value,
                 mode: modalCopieSemaine.querySelector('input[name="mode"]:checked').value
-            });
+            }, e.submitter);
             if (reponse) {
                 bootstrap.Modal.getOrCreateInstance(modalCopieSemaine).hide();
             }

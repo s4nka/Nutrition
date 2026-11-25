@@ -1794,3 +1794,20 @@ a.carte-historique:focus {
     text-transform: none;
     letter-spacing: 0;
 }
+
+/* Éditeur de programme : grille grisée pendant un appel au serveur (aria-busy) */
+.grille-occupee {
+    opacity: .55;
+    pointer-events: none;
+    cursor: progress;
+    transition: opacity .15s ease;
+}
+
+/*
+ * Les textes « visually-hidden » sont en position absolue : sans conteneur positionné,
+ * ceux d'un tableau défilant (boutons d'action) sortaient de la zone de défilement et
+ * élargissaient toute la page sur mobile. Le tableau défilant devient leur repère.
+ */
+.table-responsive {
+    position: relative;
+}

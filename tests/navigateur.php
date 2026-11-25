@@ -8,7 +8,9 @@
 
 declare(strict_types=1);
 
-const BASE = 'http://localhost/nutrition/';
+// Adresse de l'application : http://localhost/<nom du dossier du projet>/ (comme BASE_URL, elle suit
+// le nom du dossier ; une autre adresse peut être passée en premier argument).
+define('BASE', 'http://localhost/' . rawurlencode(basename(dirname(__DIR__))) . '/');
 $base = $argv[1] ?? BASE;
 
 /**

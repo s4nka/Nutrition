@@ -7,6 +7,10 @@
  *    bouton rouge avec data-confirmation-style="danger").
  * 2. Bouton « œil » pour afficher / masquer un mot de passe
  *    (attribut data-afficher-mot-de-passe="id-du-champ").
+ * 3. Fenêtre « Renommer » (catégories d'aliments).
+ * 4. Boutons « Copier ».
+ * 5. Boutons « Imprimer » (data-imprimer) : version imprimable de la page
+ *    (feuille de style d'impression, app.css §14).
  */
 'use strict';
 
@@ -15,7 +19,18 @@ document.addEventListener('DOMContentLoaded', function () {
     initialiserAffichageMotDePasse();
     initialiserRenommage();
     initialiserCopie();
+    initialiserImpression();
 });
+
+/*
+ * 5. Boutons « Imprimer » : ouvrent la boîte d'impression du navigateur. La mise en page
+ *    imprimée (sans menu ni boutons) est faite par la feuille de style @media print.
+ */
+function initialiserImpression() {
+    document.querySelectorAll('[data-imprimer]').forEach(function (bouton) {
+        bouton.addEventListener('click', function () { window.print(); });
+    });
+}
 
 /*
  * 4. Boutons « Copier » : data-copier="id-de-l-element" copie son texte dans le

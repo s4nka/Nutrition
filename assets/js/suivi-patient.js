@@ -46,8 +46,9 @@ document.addEventListener('DOMContentLoaded', function () {
     /**
      * Envoie le suivi d'un repas. « commentaire » vaut undefined pour un simple bouton
      * de statut : le champ n'est alors pas envoyé et le commentaire existant est conservé.
+     * « boutonClique » reçoit un indicateur de chargement pendant l'envoi.
      */
-    async function envoyer(carte, statut, commentaire) {
+    async function envoyer(carte, statut, commentaire, boutonClique) {
         const donnees = new FormData();
         donnees.append('statut', statut);
         if (commentaire !== undefined) {
@@ -55,6 +56,13 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         const boutons = carte.querySelectorAll('[data-statut]');
         boutons.forEach(function (b) { b.disabled = true; });   // pas de double envoi
+        const indicateur = document.createElement('span');
+        indicateur.className = 'spinner-border spinner-border-sm me-1';
+        indicateur.setAttribute('aria-hidden', 'true');
+        if (boutonClique) {
+            boutonClique.prepend(indicateur);
+        }
+        carte.setAttribute('aria-busy', 'true');
         try {
             const reponse = await fetch(config.dataset.url + '&repas=' + encodeURIComponent(carte.dataset.repas), {
                 method: 'POST',
@@ -75,6 +83,8 @@ document.addEventListener('DOMContentLoaded', function () {
             return false;
         } finally {
             boutons.forEach(function (b) { b.disabled = false; });
+            indicateur.remove();
+            carte.setAttribute('aria-busy', 'false');
         }
     }
 
@@ -121,7 +131,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Boutons de statut
     document.querySelectorAll('article[data-repas] [data-statut]').forEach(function (bouton) {
         bouton.addEventListener('click', function () {
-            envoyer(bouton.closest('article[data-repas]'), bouton.dataset.statut);
+            envoyer(bouton.closest('article[data-repas]'), bouton.dataset.statut, undefined, bouton);
         });
     });
 
@@ -149,7 +159,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         const bouton = formulaire.querySelector('button[type="submit"]');
         bouton.disabled = true;
-        const ok = await envoyer(carteCourante, choix.value, document.getElementById('commentaireTexte').value);
+        const ok = await envoyer(carteCourante, choix.value, document.getElementById('commentaireTexte').value, bouton);
         bouton.disabled = false;
         if (ok) {
             bootstrap.Modal.getOrCreateInstance(modal).hide();

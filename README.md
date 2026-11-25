@@ -1,0 +1,253 @@
+# Nutrition
+
+Application web de gestion et d'analyse nutritionnelle des repas, destinée aux
+nutritionnistes et à leurs patients.
+
+> Projet de fin de semestre (S5) — « Conception et réalisation d'une application web de
+> gestion et d'analyse nutritionnelle des repas alimentaires destinée aux nutritionnistes
+> et à leurs patients ». Version de base : **v1.0**.
+
+Les tables nutritionnelles donnent des valeurs pour 100 g d'aliment, alors que les patients
+mangent des **plats complets** : couscous, chorba, rechta, dolma… *Nutrition* calcule les
+apports de chaque plat et de chaque portion, permet de composer des programmes alimentaires
+datés pour chaque patient, et de suivre leur application.
+
+---
+
+## Sommaire
+
+1. [Fonctionnalités](#fonctionnalités)
+2. [Technologies](#technologies)
+3. [Installation sur un WAMP neuf](#installation-sur-un-wamp-neuf)
+4. [Comptes de démonstration](#comptes-de-démonstration)
+5. [Structure du projet](#structure-du-projet)
+6. [Lancer les tests](#lancer-les-tests)
+7. [Documentation](#documentation)
+
+---
+
+## Fonctionnalités
+
+Trois rôles : **nutritionniste chef** (administrateur), **nutritionniste** et **patient**.
+
+**Aliments** — table **Ciqual 2025 (ANSES)** préchargée (3 484 aliments, valeurs pour 100 g),
+recherche et filtres, ajout d'aliments locaux. Une valeur inconnue reste *inconnue* (jamais
+confondue avec 0) et signale une « estimation incomplète ».
+
+**Recettes** — bibliothèque partagée de **34 plats algériens** (chorba frik, couscous, rechta,
+chakhchoukha, msemen…), ingrédients saisis avec auto-complétion, **calcul automatique** des
+apports totaux, par portion et de chaque ingrédient, duplication, fiche **imprimable**.
+
+**Rechercher un repas** — recettes filtrées sur leurs apports **par portion** (énergie min. /
+max., protéines min., lipides max., glucides max., sucres max., sel max., fibres min.), avec
+nom, catégorie et origine ; tri par énergie, protéines ou nom ; ajout direct à un programme.
+
+**Patients** — dossiers (âge, IMC, objectif, allergies…), identifiants provisoires, cloisonnement
+strict : un nutritionniste ne voit que **ses** patients, le chef voit tout et peut réaffecter.
+
+**Programmes alimentaires** — grille *jours réels × repas* (petit-déjeuner, déjeuner, collation,
+dîner) semaine par semaine, portions par repas, totaux du jour comparés aux objectifs (barres
+vertes / orange / rouges), copie d'un jour ou d'une semaine, activation (un seul programme actif).
+
+**Espace patient** (pensé pour le téléphone) — « Aujourd'hui », « Mon programme », fiche de
+chaque repas avec les quantités **ajustées à sa portion**, suivi Réalisé / Partiellement /
+Non réalisé avec commentaire, historique.
+
+**Suivi et tableaux de bord** — taux d'adhésion par programme et par semaine (graphiques),
+repas non réalisés, commentaires ; tableau de bord du nutritionniste (patients actifs,
+programmes actifs, adhérence moyenne, commentaires récents, programmes se terminant,
+patients sans programme) ; tableau de bord du chef pour toute la clinique, ventilé par
+nutritionniste avec un graphique.
+
+Règles de gestion RG01 à RG17 : voir le cahier des charges, §3.9.
+
+## Technologies
+
+| Couche | Choix |
+|---|---|
+| Serveur local | WampServer (Apache 2.4, **PHP 8.3**, **MySQL 8.4**) |
+| Back-end | PHP orienté objet, architecture **MVC sans framework**, sans Composer |
+| Base de données | MySQL, InnoDB, `utf8mb4`, clés étrangères, requêtes préparées (PDO) |
+| Front-end | HTML5, CSS3, JavaScript sans bibliothèque, **Bootstrap 5.3**, Bootstrap Icons, **Chart.js 4** |
+| Hors ligne | Toutes les bibliothèques sont copiées dans `assets/vendor/` : **aucun CDN**, l'application fonctionne sans Internet |
+| Modélisation | UML (PlantUML, sources dans `docs/uml/`) |
+
+Sécurité : mots de passe hachés (`password_hash`), jeton CSRF sur toute action qui modifie des
+données (POST uniquement), échappement de tout affichage, session régénérée à la connexion et
+expirée après 60 minutes d'inactivité, contrôle du rôle **et** de la propriété des données.
+
+## Installation sur un WAMP neuf
+
+Les commandes ci-dessous utilisent le PHP de WAMP (le `php` du PATH peut être une autre
+version). Adaptez le numéro de version à votre installation (`dir C:\wamp64\bin\php`).
+
+### 1. Prérequis
+
+- WampServer installé et **démarré** (icône verte), avec PHP ≥ 8.1 et MySQL 8.
+- Extensions PHP `pdo_mysql` et `mbstring` activées (elles le sont par défaut dans WAMP).
+
+### 2. Créer le dossier du projet
+
+Copiez (ou clonez) le projet dans le dossier `www` de WAMP :
+
+```powershell
+cd C:\wamp64\www
+git clone <adresse-du-dépôt> nutrition
+cd nutrition
+```
+
+Le nom du dossier est libre : l'adresse de l'application le suit
+(`http://localhost/<nom-du-dossier>/`).
+
+### 3. Configuration
+
+Les paramètres par défaut sont dans `config/config.php` (MySQL sur `127.0.0.1:3306`, utilisateur
+`root` sans mot de passe, base `nutrition`). Pour en changer **sans modifier ce fichier**, créez
+`config/config.local.php` (ignoré par git), par exemple :
+
+```php
+<?php
+define('DB_NAME', 'nutrition');   // nom de la base
+define('DB_PORT', 3306);          // 3307 si vous utilisez MariaDB
+define('DB_PASS', '');            // mot de passe MySQL
+define('ENV', 'dev');             // 'prod' : erreurs journalisées, page d'erreur en français
+```
+
+### 4. Créer la base et les comptes
+
+```powershell
+C:\wamp64\bin\php\php8.3.28\php.exe database/installer.php --demo
+```
+
+L'installateur crée la base, toutes les tables (`database/schema.sql`), les 14 nutriments suivis,
+les 8 catégories de recettes, le compte du chef et (avec `--demo`) les comptes de démonstration.
+Il demande confirmation avant d'effacer une base existante (`--force` pour ne pas la demander,
+`--aide` pour toutes les options). Sans `--demo`, il demande l'identité du chef.
+
+### 5. Importer la table Ciqual
+
+1. Téléchargez la **table Ciqual 2025** (ANSES) : fichier `Table Ciqual 2025_FR_2025_11_03.xlsx`,
+   sur [ciqual.anses.fr](https://ciqual.anses.fr) ou sur recherche.data.gouv.fr
+   (DOI 10.57745/RDMHWY).
+2. Ouvrez-la dans Excel ou LibreOffice et enregistrez-la au format **CSV** (séparateur
+   point-virgule ou virgule, UTF-8 ou Windows) sous `database/data/ciqual.csv`.
+3. Vérifiez la lecture du fichier, sans rien écrire en base, puis importez :
+
+```powershell
+C:\wamp64\bin\php\php8.3.28\php.exe database/import_ciqual.php database/data/ciqual.csv --simulation
+```
+
+```powershell
+C:\wamp64\bin\php\php8.3.28\php.exe database/import_ciqual.php database/data/ciqual.csv
+```
+
+Résultat attendu : 3 484 aliments, 12 catégories, 0 avertissement (quelques secondes).
+
+### 6. Charger les recettes algériennes
+
+```powershell
+C:\wamp64\bin\php\php8.3.28\php.exe database/seed_recettes_algeriennes.php
+```
+
+34 recettes. Le script vérifie chaque aliment Ciqual utilisé (code et nom exact) et s'arrête
+si l'un d'eux manque. Il peut être relancé (les recettes sont mises à jour, sans doublon).
+
+### 7. Programmes et suivi de démonstration (facultatif)
+
+```powershell
+C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
+```
+
+Crée des programmes actifs, un brouillon et des programmes terminés, avec un suivi réaliste
+des jours passés. Les dates sont calculées à partir du jour où le script est lancé : relancez-le
+juste avant une démonstration.
+
+### 8. Ouvrir l'application
+
+<http://localhost/nutrition/> — connectez-vous avec un des comptes ci-dessous.
+
+> **Ordre obligatoire** : installateur → import Ciqual → recettes → programmes. Chaque script a
+> besoin du précédent. `installer.php --force` vide toute la base : il faut ensuite relancer les
+> étapes 5 à 7.
+
+## Comptes de démonstration
+
+Mot de passe pour **tous** les comptes : `Demo@2026`
+
+| Rôle | Nom | E-mail |
+|---|---|---|
+| Nutritionniste chef | Dr Amina Benali | `chef@nutrition.dz` |
+| Nutritionniste | Karim Haddad | `k.haddad@nutrition.dz` |
+| Nutritionniste | Sarah Meziane | `s.meziane@nutrition.dz` |
+| Patiente (de Karim Haddad) | Yasmine Boudiaf | `y.boudiaf@patient.dz` |
+| Patient (de Karim Haddad) | Rachid Belkacem | `r.belkacem@patient.dz` |
+| Patient (de Sarah Meziane) | Mohamed Cherif | `m.cherif@patient.dz` |
+| Patiente (de Sarah Meziane) | Lina Hamidi | `l.hamidi@patient.dz` |
+| Patiente (du chef) | Fatima Zohra Mansouri | `f.mansouri@patient.dz` |
+
+Ces comptes sont fictifs et réservés à la démonstration.
+
+## Structure du projet
+
+```
+nutrition/
+├── index.php                 Point d'entrée unique : session, configuration, Router::dispatch()
+├── config/config.php         Base de données, URL de base, nom de l'application, mode dev / prod
+├── app/
+│   ├── demarrage.php         Démarrage commun (web, installateur, tests)
+│   ├── Core/                 Noyau : Database (PDO), Router, Controller, Model, Auth, Csrf,
+│   │                         Validator, Flash, Format (nombres, unités, dates en français)
+│   ├── Models/               Classes métier : Utilisateur → Nutritionniste → NutritionnisteChef,
+│   │                         Patient, Aliment, Nutriment, Recette, Ingredient, ApportsNutritionnels,
+│   │                         Programme, RepasProgramme, SuiviRepas, TableauDeBord…
+│   ├── Controllers/          Un contrôleur par module (RecetteController, ProgrammeController…)
+│   └── Views/                layouts/ (équipe, patient, connexion), partials/, une vue par module
+├── assets/
+│   ├── css/app.css           Identité visuelle (variables CSS de Bootstrap), impression
+│   ├── js/                   Un fichier par écran interactif (sans bibliothèque)
+│   ├── img/logo.svg          Logo (assiette et feuille), aussi utilisé comme icône d'onglet
+│   └── vendor/               Bootstrap, Bootstrap Icons, Chart.js (copies locales)
+├── database/
+│   ├── schema.sql            Création des 13 tables (ré-exécutable)
+│   ├── installer.php         Installation en ligne de commande
+│   ├── import_ciqual.php     Import de la table Ciqual
+│   ├── seed_recettes_algeriennes.php
+│   └── seed_programmes_demo.php
+├── tests/                    Tests en ligne de commande (sans PHPUnit)
+└── docs/                     Cahier des charges, journal (PROGRESS.md), modèle relationnel, UML
+```
+
+Les URL ont la forme `index.php?route=module/action&id=…` ; chaque route et les rôles qui y ont
+droit sont écrits dans `app/Core/Router.php`. Les dossiers `app/`, `config/`, `database/`,
+`docs/`, `tests/` et `logs/` sont interdits au navigateur (`.htaccess`).
+
+## Lancer les tests
+
+WAMP démarré et installation complète faite (étapes 4 à 7) :
+
+```powershell
+C:\wamp64\bin\php\php8.3.28\php.exe tests/lancer_tests.php
+```
+
+Le lanceur exécute chaque script `tests/test_*.php` et affiche un bilan (`OK` / `ÉCHEC`) ;
+un script peut aussi être lancé seul. Les tests de modèles travaillent dans une transaction
+annulée ; les tests HTTP (`test_http_*.php`) interrogent l'application avec curl et suppriment
+leurs données de test. Ils couvrent notamment :
+
+- le calcul des apports (exemple du couscous de la fiche, calculé à la main) et les valeurs inconnues ;
+- les règles de gestion RG01 à RG17 ;
+- la recherche par critères (requête SQL comparée au calcul PHP sur toutes les recettes) ;
+- les tableaux de bord (comparés au calcul programme par programme) ;
+- la sécurité : jetons CSRF, accès refusés (403), cloisonnement entre nutritionnistes et entre
+  patients, échappement (XSS), aucune ressource externe ;
+- toutes les pages principales (titre, menu actif, fil d'Ariane, aucun texte anglais).
+
+## Documentation
+
+- `docs/CAHIER_DES_CHARGES.md` — spécification fonctionnelle et technique (référence).
+- `docs/PROGRESS.md` — journal de réalisation, phase par phase (décisions, tests).
+- `docs/modele_relationnel.md` — modèle relationnel et lieu de contrôle de chaque règle.
+- `docs/uml/` — diagrammes UML (sources PlantUML et images).
+
+Données : table de composition nutritionnelle **Ciqual 2025**, © ANSES. Les quantités des
+recettes sont des estimations standard, à faire valider par un professionnel.

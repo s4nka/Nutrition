@@ -38,6 +38,13 @@ $ligneApport = function ($n) use ($total, $parPortion): void {
     </tr>
 <?php };
 ?>
+<!-- En-tête visible seulement sur la version imprimée (feuille de style d'impression, app.css §14) -->
+<div class="entete-impression">
+    <img src="<?= e(asset('img/logo.svg')) ?>" alt="" width="28" height="28">
+    <span><?= e(APP_NAME) ?> — Fiche recette</span>
+    <span class="ms-auto small fw-normal">Imprimée le <?= e(Format::date(new DateTimeImmutable('today'))) ?></span>
+</div>
+
 <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
     <div>
         <h1 class="titre-page mb-2"><?= e($r->getNom()) ?></h1>
@@ -51,7 +58,10 @@ $ligneApport = function ($n) use ($total, $parPortion): void {
             <span>· Par <?= e($r->getAuteurNom()) ?></span>
         </div>
     </div>
-    <div class="d-flex flex-wrap gap-2">
+    <div class="d-flex flex-wrap gap-2 no-print">
+        <button type="button" class="btn btn-outline-secondary" data-imprimer>
+            <i class="bi bi-printer me-1" aria-hidden="true"></i> Imprimer
+        </button>
         <?php if ($peutModifier): ?>
             <a href="<?= e(url('recettes/modifier', ['id' => $r->getId()])) ?>" class="btn btn-outline-primary">
                 <i class="bi bi-pencil me-1" aria-hidden="true"></i> Modifier
@@ -190,7 +200,7 @@ $ligneApport = function ($n) use ($total, $parPortion): void {
             <p class="small text-body-secondary mt-3 mb-0">
                 Une portion = 1/<?= e((string) $r->getNbPortions()) ?> de la recette. Valeurs arrondies à l'affichage seulement.
                 <?php if ($nbUtilisations > 0): ?>
-                    <br><i class="bi bi-calendar-check me-1" aria-hidden="true"></i>Planifiée dans <?= e((string) $nbUtilisations) ?> repas de programmes alimentaires.
+                    <br class="no-print"><span class="no-print"><i class="bi bi-calendar-check me-1" aria-hidden="true"></i>Planifiée dans <?= e((string) $nbUtilisations) ?> repas de programmes alimentaires.</span>
                 <?php endif; ?>
             </p>
         </section>
