@@ -1127,6 +1127,49 @@ class Programme extends Model
     }
 
     /**
+     * RG27 (phase 8D) : repas planifiés de ce programme qui contiennent un aliment exclu par
+     * le patient (RG26 : une famille exclut tous ses aliments). Résumé affiché avant
+     * « Proposer au patient » et bilan des copies.
+     * 2 requêtes en tout : les repas (date, type, recette), puis les conflits de leurs recettes.
+     *
+     * @param string[]|null $dates seulement ces dates (null = tout le programme)
+     * @return array<int, array{repas_id: int, date: string, type: string, recette_nom: string, conflits: ConflitExclusion[]}>
+     */
+    public function getRepasEnConflit(?array $dates = null): array
+    {
+        $parametres = [$this->id];
+        $filtre = '';
+        if ($dates !== null) {
+            if ($dates === []) {
+                return [];
+            }
+            $filtre = ' AND rp.date_repas IN (' . implode(', ', array_fill(0, count($dates), '?')) . ')';
+            $parametres = array_merge($parametres, array_values($dates));
+        }
+        $repas = self::lireTout(
+            "SELECT rp.id, rp.date_repas, rp.type_repas, rp.recette_id, r.nom AS recette_nom
+             FROM repas_programme rp JOIN recette r ON r.id = rp.recette_id
+             WHERE rp.programme_id = ?$filtre
+             ORDER BY rp.date_repas, FIELD(rp.type_repas, 'petit_dejeuner', 'dejeuner', 'collation', 'diner'), r.nom",
+            $parametres
+        );
+        $conflits = PatientExclusion::conflitsDuPatient($this->patientId, array_column($repas, 'recette_id'));
+        $resultat = [];
+        foreach ($repas as $r) {
+            if (isset($conflits[(int) $r['recette_id']])) {
+                $resultat[] = [
+                    'repas_id' => (int) $r['id'],
+                    'date' => $r['date_repas'],
+                    'type' => $r['type_repas'],
+                    'recette_nom' => $r['recette_nom'],
+                    'conflits' => $conflits[(int) $r['recette_id']],
+                ];
+            }
+        }
+        return $resultat;
+    }
+
+    /**
      * Termine un programme actif avant sa date de fin. Il rejoint l'historique (non modifiable).
      * @throws \DomainException si le programme n'est pas actif
      */

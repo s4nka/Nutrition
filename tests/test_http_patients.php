@@ -126,7 +126,7 @@ try {
     $r = $karim->requete('POST', 'patients/mettre-a-jour&id=' . $nouveauId, formulaire($jeton, 'nouveau@http-patients.test', [
         'allergies' => 'Lactose', 'notes' => 'Test de modification.']));
     verifier('modification → dossier', redirigeVers($r, 'patients/voir&id=' . $nouveauId));
-    verifier('allergies mises en évidence dans le dossier', str_contains($karim->get('patients/voir&id=' . $nouveauId)['corps'], 'Allergies ou aliments à éviter'));
+    verifier('allergies mises en évidence dans le dossier (phase 8D : encadré « Allergies et aliments à éviter », texte libre en « Autres précisions »)', str_contains($k = $karim->get('patients/voir&id=' . $nouveauId)['corps'], 'Allergies et aliments à éviter') && str_contains($k, 'Autres précisions'));
     $r = $karim->requete('POST', 'patients/reinitialiser-mot-de-passe&id=' . $nouveauId, ['csrf_jeton' => $jeton]);
     verifier('réinitialisation → identifiants', redirigeVers($r, 'patients/identifiants&id=' . $nouveauId));
     preg_match('/id="motDePasseAffiche">([^<]+)</', $karim->get('patients/identifiants&id=' . $nouveauId)['corps'], $m);

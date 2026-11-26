@@ -2435,3 +2435,307 @@ a.carte-historique:focus {
 /* Onglet « Suivi » : repas avant l'acceptation du programme (RG24, non suivis). */
 .puce-suivi-avant { background: var(--hachures); border: 1px solid var(--suivi-sans); }
 .pastille-suivi-avant { background: #F3F5F4; border-color: var(--suivi-sans); color: var(--texte-doux); font-style: italic; }
+
+/* ---------- 18. Allergies et exclusions structurées (phase 8D) ---------- */
+:root {
+    --allergie: #B42318;
+    --allergie-fond: #FDECEA;
+    --allergie-bord: #F2B8B2;
+    --intolerance: #9A4A00;
+    --intolerance-fond: #FFF1E0;
+    --intolerance-bord: #F5C98F;
+    --aversion: #4F5B54;
+    --aversion-fond: #EEF1EF;
+    --aversion-bord: #C9D2CD;
+}
+
+/* Saisie : un cadre qui ressemble à un champ, avec les étiquettes et le texte. */
+.saisie-etiquettes {
+    position: relative;
+}
+.saisie-etiquettes-cadre {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .375rem;
+    min-height: 3rem;
+    padding: .375rem .5rem;
+    background: #fff;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    cursor: text;
+}
+.saisie-etiquettes-cadre:focus-within {
+    border-color: var(--vert-moyen);
+    box-shadow: 0 0 0 .25rem var(--bs-focus-ring-color);
+}
+.saisie-etiquettes.is-invalid .saisie-etiquettes-cadre {
+    border-color: var(--bs-form-invalid-border-color, #dc3545);
+}
+.saisie-etiquettes-liste {
+    display: contents;
+    margin: 0;
+}
+.saisie-etiquettes-champ {
+    flex: 1 1 10rem;
+    min-width: 8rem;
+    min-height: 2.25rem;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font-size: 1rem;
+}
+.saisie-etiquettes-suggestions {
+    position: absolute;
+    z-index: 1050;
+    left: 0;
+    right: 0;
+    max-height: 22rem;
+    overflow-y: auto;
+    margin-top: .25rem;
+    padding: .25rem;
+    background: #fff;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    box-shadow: var(--ombre);
+}
+.saisie-etiquettes-option,
+.saisie-etiquettes-vide {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: 2.75rem;          /* cible tactile confortable */
+    padding: .375rem .625rem;
+    border-radius: 8px;
+}
+.saisie-etiquettes-option {
+    cursor: pointer;
+}
+.saisie-etiquettes-option-nom {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.saisie-etiquettes-option:hover,
+.saisie-etiquettes-option.active {
+    background: var(--vert-clair);
+}
+.saisie-etiquettes-option.active {
+    outline: 2px solid var(--vert-moyen);
+}
+.saisie-etiquettes-vide {
+    color: var(--texte-doux);
+    font-style: italic;
+}
+.badge-allergene-majeur {
+    background: var(--allergie-fond);
+    color: var(--allergie);
+    border: 1px solid var(--allergie-bord);
+}
+.badge-allergene-famille {
+    background: var(--ambre-clair);
+    color: #7A4F12;
+    border: 1px solid #F0D3A2;
+}
+.badge-allergene-aliment {
+    background: var(--vert-clair);
+    color: var(--vert-fonce);
+    border: 1px solid var(--vert-moyen);
+}
+
+/* Étiquettes : couleur = niveau. */
+.etiquette {
+    display: inline-flex;
+    align-items: stretch;
+    max-width: 100%;
+    border: 1px solid;
+    border-radius: 999px;
+    font-size: .875rem;
+    line-height: 1.2;
+}
+.etiquette-allergie { background: var(--allergie-fond); color: var(--allergie); border-color: var(--allergie-bord); }
+.etiquette-intolerance { background: var(--intolerance-fond); color: var(--intolerance); border-color: var(--intolerance-bord); }
+.etiquette-aversion { background: var(--aversion-fond); color: var(--aversion); border-color: var(--aversion-bord); }
+.etiquette-corps {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .3rem;
+    min-height: 2.25rem;
+    padding: .25rem .5rem .25rem .7rem;
+    background: transparent;
+    border: 0;
+    border-radius: 999px;
+    color: inherit;
+    text-align: left;
+}
+button.etiquette-corps:hover {
+    text-decoration: underline;
+}
+.etiquette-lecture .etiquette-corps {
+    min-height: 0;
+    padding: .2rem .65rem;
+}
+.etiquette-nom {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.etiquette-niveau {
+    font-size: .75rem;
+    text-transform: uppercase;
+    letter-spacing: .02em;
+    opacity: .85;
+}
+.etiquette-precision,
+.etiquette-declarant {
+    font-size: .8rem;
+}
+.etiquette-declarant {
+    color: var(--texte-doux);
+}
+.etiquette-retirer {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    padding: 0 .5rem;
+    background: transparent;
+    border: 0;
+    border-left: 1px solid currentColor;
+    border-radius: 0 999px 999px 0;
+    color: inherit;
+}
+.etiquette-retirer:hover {
+    background: rgba(0, 0, 0, .06);
+}
+.etiquette-verrouillee .etiquette-corps {
+    padding-right: .7rem;
+}
+.etiquette :focus-visible {
+    outline: 3px solid var(--vert);
+    outline-offset: 2px;
+}
+
+/* Petite fenêtre « niveau et précision ». */
+.etiquette-fenetre {
+    position: absolute;
+    z-index: 1060;
+    width: min(20rem, 100%);
+    padding: .75rem;
+    background: #fff;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--rayon);
+}
+.etiquette-fenetre-niveaux {
+    display: flex;
+    gap: .375rem;
+}
+.etiquette-choix {
+    flex: 1 1 0;
+    min-height: 2.75rem;
+    padding: .375rem .25rem;
+    font-size: .85rem;
+    border: 1px solid var(--bs-border-color);
+    background: #fff;
+}
+.btn-check:checked + .etiquette-choix-allergie { background: var(--allergie); border-color: var(--allergie); color: #fff; }
+.btn-check:checked + .etiquette-choix-intolerance { background: var(--intolerance); border-color: var(--intolerance); color: #fff; }
+.btn-check:checked + .etiquette-choix-aversion { background: var(--aversion); border-color: var(--aversion); color: #fff; }
+.btn-check:focus-visible + .etiquette-choix {
+    outline: 3px solid var(--vert);
+    outline-offset: 2px;
+}
+.saisie-etiquettes-bandeau {
+    margin-top: .375rem;
+    padding: .375rem .75rem;
+    background: var(--texte);
+    color: #fff;
+    border-radius: 8px;
+    font-size: .875rem;
+}
+.saisie-etiquettes-bandeau .btn-link {
+    color: #fff;
+    font-weight: 600;
+}
+.legende-niveaux {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: .25rem .75rem;
+    margin-left: .25rem;
+}
+.pastille-niveau {
+    display: inline-block;
+    width: .7rem;
+    height: .7rem;
+    margin-right: .25rem;
+    border-radius: 50%;
+    vertical-align: -.05rem;
+}
+.pastille-allergie { background: var(--allergie); }
+.pastille-intolerance { background: var(--intolerance); }
+.pastille-aversion { background: var(--aversion); }
+
+/* Lecture : groupes par niveau (encadré du dossier, « Mon compte »). */
+.groupe-exclusions + .groupe-exclusions {
+    margin-top: .375rem;
+}
+.groupe-exclusions-titre {
+    font-weight: 600;
+    margin-right: .375rem;
+}
+
+/* Avertissements RG27 : badges dans les listes de recettes et la grille. */
+.badge-conflit {
+    display: inline-flex;
+    align-items: center;
+    gap: .25rem;
+    white-space: normal;
+    text-align: left;
+    font-weight: 600;
+    border: 1px solid;
+}
+.badge-conflit-allergie { background: var(--allergie-fond); color: var(--allergie); border-color: var(--allergie-bord); }
+.badge-conflit-intolerance { background: var(--intolerance-fond); color: var(--intolerance); border-color: var(--intolerance-bord); }
+.badge-conflit-aversion { background: var(--aversion-fond); color: var(--aversion); border-color: var(--aversion-bord); }
+.alerte-conflit {
+    border-left: 4px solid var(--allergie);
+}
+.alerte-conflit-intolerance { border-left-color: var(--intolerance); }
+.alerte-conflit-aversion { border-left-color: var(--aversion); }
+.modal-allergie .modal-header {
+    background: var(--allergie);
+    color: #fff;
+}
+.modal-allergie .modal-header .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+}
+.repas-conflit {
+    box-shadow: inset 3px 0 0 var(--allergie);
+}
+.repas-conflit-intolerance { box-shadow: inset 3px 0 0 var(--intolerance); }
+.repas-conflit-aversion { box-shadow: inset 3px 0 0 var(--aversion); }
+
+@media (max-width: 575.98px) {
+    .saisie-etiquettes-option,
+    .saisie-etiquettes-vide {
+        min-height: 3rem;
+    }
+    .etiquette-corps {
+        min-height: 2.75rem;
+    }
+    .etiquette-retirer {
+        min-width: 2.75rem;
+    }
+}
+.liste-suggestions-famille {
+    z-index: 1050;
+    max-height: 18rem;
+    overflow-y: auto;
+}
+.liste-suggestions-famille .list-group-item {
+    cursor: pointer;
+}
+.liste-apercu {
+    max-height: 22rem;
+    overflow-y: auto;
+    background: #fff;
+}

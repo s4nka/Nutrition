@@ -12,6 +12,7 @@ use App\Models\Demande;
 use App\Models\Nutritionniste;
 use App\Models\NutritionnisteChef;
 use App\Models\Patient;
+use App\Models\PatientExclusion;
 use App\Models\Programme;
 use App\Models\SuiviRepas;
 use App\Models\Utilisateur;
@@ -65,6 +66,8 @@ final class PatientController extends Controller
             'programmesActifs' => Programme::actifsParPatient(array_map(fn (Patient $p) => $p->getId(), $patients)),
             // Date du dernier suivi saisi par chaque patient de la page, en une seule requête.
             'derniersSuivis' => SuiviRepas::derniersParPatient(array_map(fn (Patient $p) => $p->getId(), $patients)),
+            // Phase 8D : patients de la page qui ont des allergies ou exclusions, en une seule requête.
+            'patientsAvecExclusions' => PatientExclusion::patientsAvecExclusions(array_map(fn (Patient $p) => $p->getId(), $patients)),
             'nutritionnistes' => $estChef ? Nutritionniste::trouverActifs() : [],
             'recherche' => $recherche,
             'etat' => $etat,
@@ -129,7 +132,7 @@ final class PatientController extends Controller
 
     public function creer(): void
     {
-        $this->afficherFormulaire(null, ['referent_id' => (string) $this->nutritionniste()->getId()], []);
+        $this->afficherFormulaire(null, ['referent_id' => (string) $this->nutritionniste()->getId()], [], []);
     }
 
     /** Crée le patient (POST) puis affiche ses identifiants une seule fois. */
@@ -143,6 +146,10 @@ final class PatientController extends Controller
 
         $validation = $this->valider($donnees, null)
             ->obligatoire('mot_de_passe', 'Le mot de passe provisoire')->motDePasse('mot_de_passe');
+        [$exclusions, $erreursExclusions] = $this->lireExclusions();
+        if ($erreursExclusions !== []) {
+            $validation->ajouterErreur('exclusions', implode(' ', $erreursExclusions));
+        }
         $referent = null;
         if ($utilisateur instanceof NutritionnisteChef) {
             $referent = $this->trouverReferentActif($donnees['referent_id']);
@@ -152,11 +159,11 @@ final class PatientController extends Controller
         }
         if (!$validation->estValide()) {
             unset($donnees['mot_de_passe']);   // jamais réaffiché
-            $this->afficherFormulaire(null, $donnees, $validation->getErreurs());
+            $this->afficherFormulaire(null, $donnees, $validation->getErreurs(), $this->etiquettes($exclusions ?? []));
             return;
         }
 
-        $patient = $utilisateur->creerPatient($this->donneesModele($donnees), $donnees['mot_de_passe'], $referent);
+        $patient = $utilisateur->creerPatient($this->donneesModele($donnees), $donnees['mot_de_passe'], $referent, $exclusions);
         $_SESSION[self::CLE_IDENTIFIANTS] = ['id' => $patient->getId(), 'mot_de_passe' => $donnees['mot_de_passe'], 'creation' => true];
         $this->redirect('patients/identifiants', ['id' => $patient->getId()]);
     }
@@ -200,7 +207,7 @@ final class PatientController extends Controller
             'objectif' => (string) $patient->getObjectif(),
             'allergies' => (string) $patient->getAllergies(),
             'notes' => (string) $patient->getNotes(),
-        ], []);
+        ], [], $this->etiquettes($patient->getExclusions()));
     }
 
     /** Enregistre les modifications du dossier (POST). */
@@ -210,11 +217,20 @@ final class PatientController extends Controller
         $patient = $this->trouverPatient();
         $donnees = $this->lireFormulaire();
         $validation = $this->valider($donnees, $patient->getId());
+        [$exclusions, $erreursExclusions] = $this->lireExclusions();
+        if ($erreursExclusions !== []) {
+            $validation->ajouterErreur('exclusions', implode(' ', $erreursExclusions));
+        }
         if (!$validation->estValide()) {
-            $this->afficherFormulaire($patient, $donnees, $validation->getErreurs());
+            $this->afficherFormulaire($patient, $donnees, $validation->getErreurs(),
+                $this->etiquettes($exclusions ?? $patient->getExclusions()));
             return;
         }
         $patient->modifierInformations($this->donneesModele($donnees));
+        if ($exclusions !== null) {
+            // Phase 8D : écrites dans la même transaction que le dossier (Patient::modifier()).
+            $patient->definirExclusions($exclusions, $this->nutritionniste());
+        }
         $patient->modifier();
         Flash::succes('Le dossier de ' . $patient->getNomComplet() . ' a été enregistré.');
         $this->redirect('patients/voir', ['id' => $patient->getId()]);
@@ -375,10 +391,30 @@ final class PatientController extends Controller
         return $donnees;
     }
 
-    private function afficherFormulaire(?Patient $patient, array $valeurs, array $erreurs): void
+    /**
+     * Phase 8D : allergies et exclusions envoyées par la saisie par étiquettes.
+     * Null si le formulaire ne contenait pas le composant (rien n'est alors modifié).
+     * @return array{0: PatientExclusion[]|null, 1: string[]}
+     */
+    private function lireExclusions(): array
+    {
+        if (($_POST['exclusions_envoyees'] ?? '') !== '1') {
+            return [null, []];
+        }
+        return PatientExclusion::depuisSaisie($_POST['exclusions'] ?? []);
+    }
+
+    /** @param PatientExclusion[] $exclusions @return array[] données des étiquettes pour la vue */
+    private function etiquettes(array $exclusions): array
+    {
+        return array_map(fn (PatientExclusion $e) => $e->versEtiquette(), $exclusions);
+    }
+
+    private function afficherFormulaire(?Patient $patient, array $valeurs, array $erreurs, array $etiquettes): void
     {
         $utilisateur = $this->nutritionniste();
         $this->render('patients/formulaire', [
+            'etiquettes' => $etiquettes,
             'titre' => $patient === null ? 'Nouveau patient' : 'Modifier le dossier de ' . $patient->getNomComplet(),
             'patient' => $patient,
             'valeurs' => $valeurs,

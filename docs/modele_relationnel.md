@@ -55,6 +55,16 @@ RETOUR_PROGRAMME (#id, patient_id* [patient], programme_id?* [programme], numero
 AVIS_REPAS (#id, retour_id* [retour_programme], repas_programme_id?* [repas_programme],
             recette_id?* [recette], recette_nom, date_repas, type_repas, motif, precision_motif?)
             UNIQUE (retour_id, repas_programme_id)
+
+ALLERGENE (#id, nom, synonymes?, type, date_creation)
+          UNIQUE (nom)
+
+ALLERGENE_ALIMENT (#allergene_id* [allergene], #aliment_id* [aliment])
+
+PATIENT_EXCLUSION (#id, patient_id* [patient], allergene_id?* [allergene], aliment_id?* [aliment],
+                   niveau, precision_exclusion?, declaree_par* [utilisateur], date_ajout)
+                   UNIQUE (patient_id, allergene_id), UNIQUE (patient_id, aliment_id)
+                   CHECK : exactement un de allergene_id / aliment_id
 ```
 
 ## 2. Explication des tables
@@ -78,6 +88,10 @@ AVIS_REPAS (#id, retour_id* [retour_programme], repas_programme_id?* [repas_prog
 | `retour_programme` (8C) | Réponse du patient à une proposition de programme (un « tour ») : accepté, ou modifications demandées avec un commentaire. | `UNIQUE(programme_id, numero_tour)` : une réponse par tour (RG25). `patient_id` (RESTRICT) : la réponse est une information sur le patient ; `programme_id` en **ON DELETE SET NULL** : elle survit à la suppression d'un programme jamais accepté (RG11). Écrite dans la même transaction que le changement de statut (`Programme::accepter()` / `demanderModifications()`). |
 | `avis_repas` (8C) | « Ce plat ne me convient pas » : plat signalé dans une réponse, avec son motif. | **Instantané** du repas (`recette_id`, `recette_nom`, `date_repas`, `type_repas`) : `repas_programme_id` passe à NULL (SET NULL) si le nutritionniste retire le repas, sans perdre l'avis ; `recette_id` passe à NULL si la recette est supprimée (un avis ne bloque jamais RG05). `retour_id` en CASCADE (ligne enfant pure). CHECK : précision obligatoire pour le motif `autre`. Colonne `precision_motif` : « precision » est un mot réservé de MySQL. |
 | `affectation` (8A) | Historique « qui suit ce patient ? » : une ligne à la création du patient (`ancien_nutritionniste_id` NULL), puis une à chaque réaffectation. | Écrite dans la **même transaction** que `UPDATE patient SET nutritionniste_id` (`Patient::reaffecter()`). `demande_id` unique : une demande acceptée produit au plus une réaffectation. `note` = note interne du chef (RG18 : jamais montrée aux nutritionnistes). « ancien ≠ nouveau » est vérifié en PHP : MySQL interdit un CHECK sur une colonne de clé étrangère « ON UPDATE CASCADE ». |
+
+| `allergene` (8D) | Famille d'allergènes : les 14 allergènes majeurs du règlement (UE) n° 1169/2011 (`majeur`) et des familles courantes (`courant`). | `nom` UNIQUE (insensible à la casse et aux accents : « lait » = « Lait »). `synonymes` : liste séparée par des virgules, utilisée seulement par la recherche de suggestions. |
+| `allergene_aliment` (8D) | Aliments d'une famille (RG26). | Clé primaire composée ; les deux FK en CASCADE (ligne de liaison pure). Pré-remplie par `database/seed_allergenes.php` (mots-clés appliqués une fois), puis corrigée par le chef : l'application n'utilise jamais de mots-clés à l'exécution. Index sur `aliment_id` (requête des conflits). |
+| `patient_exclusion` (8D) | Allergie, intolérance ou aversion d'un patient : une famille OU un aliment seul. | CHECK « exactement un des deux » (`chk_patient_exclusion_un_element`) : possible parce que les FK `allergene_id` et `aliment_id` sont en ON UPDATE RESTRICT (un identifiant ne change jamais), MySQL refusant un CHECK sur une colonne « ON UPDATE CASCADE ». Deux clés UNIQUE (patient, famille) et (patient, aliment) : les NULL sont distincts pour MySQL. ON DELETE RESTRICT : une famille ou un aliment déclaré par un patient n'est pas supprimé (message clair). `declaree_par` : le patient lui-même ou un membre de l'équipe (« déclarée par le patient » / « par Dr … »). `precision_exclusion` : « precision » est un mot réservé. |
 
 Les apports nutritionnels (par ingrédient, recette, portion, repas, jour) **ne sont pas stockés** : ils sont calculés à la volée (cahier §5).
 
@@ -112,6 +126,9 @@ Les apports nutritionnels (par ingrédient, recette, portion, repas, jour) **ne 
 | RG23 | Anti-abus : champ piège, ≥ 3 s après l'affichage, ≤ 3 inscriptions par heure et par IP, e-mail unique. | `utilisateur.email` UNIQUE ; index `idx_demande_inscription_ip` | `Inscription::valider()`, `Demande::compterInscriptionsRecentes()` ; heure d'affichage en session (`InscriptionController`). |
 | RG24 | Date d'acceptation enregistrée ; les repas antérieurs ne sont ni suivis ni comptés dans l'adhésion. | `programme.date_acceptation` ; `chk_programme_acceptation` | `Programme::getDebutSuivi()` (max(début, acceptation)), utilisée par `getStatistiquesSuivi()`, `getRepasNonRealises()`, `RepasProgramme::raisonNonSaisissable()` ; requête de `TableauDeBord`. |
 | RG25 | Une seule proposition à la fois par patient ; réponse au tour lu seulement ; une réponse par tour. | `uq_retour_programme_tour` ; `chk_programme_tour` | `Programme::raisonNonProposable()` (verrou `FOR UPDATE`), `verifierReponsePossible()`, UPDATE … `WHERE statut = 'propose' AND numero_tour = ?` dans la transaction. |
+| RG26 | Une exclusion de famille s'applique à tous les aliments liés à la famille. | `allergene_aliment` ; jointure `COALESCE(e.aliment_id, aa.aliment_id)` | `PatientExclusion::conflitsPourRecettes()` (une requête) et `SQL_RECETTES_EXCLUES` (même jointure, filtre de `Recette::rechercherParCriteres()`). |
+| RG27 | Avertir sans jamais bloquer en silence ; pour une allergie, confirmation explicite avant l'ajout et avant la proposition. | — | `ProgrammeController::ajouterRepasJson()` (409 sans `confirmer_allergie`), `proposer()` (`confirmer_conflits`), `conflitsJson()` ; `Programme::getRepasEnConflit()` ; badges (grille, fenêtre d'ajout, recherche, fiche recette, espace patient). |
+| RG28 | Exclusions = données de santé : patient lui-même, son nutritionniste actuel, le chef. | — | `Nutritionniste::peutGererPatient()` avant tout accès (dossier, éditeur, fiche recette avec `patient=`) ; « Mon compte » : identifiant pris dans la session, `PatientExclusion::synchroniser(…, seulementLesSiennes: true)`. |
 
 ## 4. Remarques techniques
 

@@ -29,6 +29,7 @@ Vérifié le 20/11/2026 (phase 0).
 C:\wamp64\bin\php\php8.3.28\php.exe database/installer.php --demo --force
 C:\wamp64\bin\php\php8.3.28\php.exe database/import_ciqual.php database/data/ciqual.csv
 C:\wamp64\bin\php\php8.3.28\php.exe database/seed_recettes_algeriennes.php
+C:\wamp64\bin\php\php8.3.28\php.exe database/seed_allergenes.php
 C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 ```
 (sans `--demo`, l'installateur demande l'identité du chef ou la lit dans `--chef-nom=… --chef-prenom=… --chef-email=… --chef-mdp=…`)
@@ -39,6 +40,7 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 **Phase 8A terminée (25/11/2026)** : demandes des patients au nutritionniste chef, historique des nutritionnistes.
 **Phase 8B terminée (25/11/2026)** : page d'accueil publique (`http://localhost/nutrition/`) et inscription en ligne des patients (RG21 à RG23).
 **Phase 8C terminée (26/11/2026) — v1.1** : le nutritionniste propose, le patient examine, signale des plats et accepte (seul chemin vers « actif ») ou demande des modifications (RG24, RG25).
+**Phase 8D terminée (26/11/2026) — v1.2** : allergies et exclusions structurées (familles d'allergènes ou aliments, saisie par étiquettes, avertissements RG26 à RG28). Chaîne d'installation : installateur → Ciqual → recettes → **`seed_allergenes.php`** → programmes.
 
 **Comptes de démonstration** (mot de passe pour tous : `Demo@2026`) :
 
@@ -48,7 +50,7 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 | Nutritionniste | Karim Haddad | k.haddad@nutrition.dz |
 | Nutritionniste | Sarah Meziane | s.meziane@nutrition.dz |
 
-Patients de démonstration (même mot de passe) : tableau de la phase 4. Leurs programmes : phase 5 ; leur suivi : phase 6. Leurs demandes et l'historique des nutritionnistes : phase 8A. Inscription en ligne en attente : Nadia Saadi, `n.saadi@patient.dz` (phase 8B). Phase 8C : Rachid a un programme **proposé**, Lina un programme **à revoir**.
+Patients de démonstration (même mot de passe) : tableau de la phase 4. Leurs programmes : phase 5 ; leur suivi : phase 6. Leurs demandes et l'historique des nutritionnistes : phase 8A. Inscription en ligne en attente : Nadia Saadi, `n.saadi@patient.dz` (phase 8B). Phase 8C : Rachid a un programme **proposé**, Lina un programme **à revoir**. Phase 8D : Lina = allergie arachides + allergie fruits à coque (« réaction sévère »), M. Cherif = intolérance lait (déclarée par lui-même), Rachid = aversion « Navet, pelé, cru ».
 
 ---
 
@@ -683,3 +685,79 @@ Demande de l'encadrante : le nutritionniste **propose** le programme, le patient
 **Reste à faire / problèmes connus :**
 - Une base créée avant la phase 8C doit être réinstallée (chaîne complète) : aucun script de migration.
 - Les signalements en cours sont gardés en session : ils sont perdus si le patient se déconnecte ou après 60 minutes d'inactivité avant d'avoir répondu (choix validé).
+
+---
+
+## Phase 8D — Allergies et exclusions structurées — 26/11/2026 — v1.2
+
+Évolution n° 3 du cahier §9, étendue à la demande de l'étudiant. Conception (tables, classes, points d'accès, écrans, règles, UML) validée avant le code, avec les choix par défaut : règles numérotées **RG26–RG28** (RG25 existait déjà) ; colonne `precision_exclusion` (« precision » est un mot réservé) ; le patient ne modifie dans « Mon compte » que les exclusions qu'il a déclarées ; démonstration Lina / M. Cherif / Rachid, plus une 35e recette « Collation dattes, lben et amandes » (aucune recette ne contenait de fruits à coque ni d'arachides) ; le filtre « Exclure… » écarte les trois niveaux ; une copie n'est jamais bloquée (le bilan l'annonce) ; avant une proposition avec une allergie, case « J'ai vérifié ces repas » obligatoire.
+
+**Fait :**
+- **Base** (20 tables) : `allergene` (nom unique, synonymes, type `majeur` / `courant`), `allergene_aliment` (liaison, CASCADE), `patient_exclusion` (famille OU aliment : CHECK `chk_patient_exclusion_un_element` ; UNIQUE par patient et par élément ; niveau ; précision ; déclarant ; date). Les FK vers `allergene` et `aliment` sont en ON UPDATE RESTRICT pour que MySQL accepte le CHECK. `patient.allergies` reste (« Autres précisions (texte libre) »).
+- **Modèles** :
+  - `Allergene` : liste, validation (nom unique sans tenir compte de la casse ni des accents), enregistrement, aliments paginés et filtrés, ajout (un ou plusieurs, `INSERT … SELECT` : identifiant inconnu ignoré), retrait, aperçu par mot-clé (rien n'est écrit), suppression refusée si un patient l'a déclarée.
+  - `PatientExclusion` : `suggestions()` (familles par nom ou synonyme, puis aliments, 10 au plus, éléments choisis exclus), `depuisSaisie()` (champs cachés vérifiés, noms relus en base), `synchroniser()` (ajout / modification / retrait dans une transaction ; mode « seulement les siennes » pour le patient), **`conflitsPourRecettes(patients, recettes)` en une requête** et la constante `SQL_RECETTES_EXCLUES` (même jointure, pour le filtre), `patientsAvecExclusions()` (liste des patients, une requête).
+  - `ConflitExclusion` (non persistante) : textes équipe (« Contient : Amande, émondée, sans sel ajouté (Fruits à coque) — allergie de Lina (réaction sévère) ») et patient (« Ce plat contient « Lait » (…) : parlez-en à votre nutritionniste. »), niveau le plus grave.
+  - `Patient::getExclusions()`, `definirExclusions()` (écrites dans la transaction de `creer()` / `modifier()`), `Programme::getRepasEnConflit()` (2 requêtes), `Recette::rechercherParCriteres()` (critère `exclure_patient_id`, posé par le contrôleur après le contrôle d'accès), `Inscription` (exclusions et « Autres précisions » dans la transaction de RG22), `Aliment::supprimer()` (refus si un patient l'exclut).
+- **Composant** `assets/js/saisie-etiquettes.js` (combobox / listbox ARIA, `aria-activedescendant`, ↑ ↓ Entrée Échap, Retour arrière, petite fenêtre niveau + précision, ✕ avec « Annuler » 5 s, champs cachés ; textes en `textContent`). Fragments `partials/saisie_etiquettes.php` (champs cachés écrits aussi par le serveur : sans JavaScript, rien n'est supprimé), `partials/exclusions_lecture.php`, `partials/modal_allergie.php`.
+- **Routes** : `exclusions/suggestions-json` (connecté, ou visiteur qui a ouvert l'inscription), `compte/exclusions` (patient, POST), `programmes/conflits-json`, `allergenes/*` (11 routes, chef).
+- **Écrans** : formulaire et dossier du patient, liste des patients (icône), formulaire et éditeur de programme (encadré), inscription en ligne (section facultative), « Mon compte » du patient (étiquettes du nutritionniste verrouillées), Administration → Allergènes (liste avec recherche, formulaire, fiche avec ajout par auto-complétion, aperçu par mot-clé à cocher, liste paginée). `assets/js/allergene-famille.js`.
+- **RG27** : badges dans la grille et la fenêtre d'ajout ; case « Exclure les recettes contenant les exclusions de ce patient » (cochée par défaut) ; **409** de `programmes/ajouter-repas-json` pour une allergie sans `confirmer_allergie=1`, fenêtre rouge (`assets/js/confirmation-allergie.js`) ; « Rechercher un repas » (filtre et badge quand un programme est choisi, avertissement et fenêtre rouge dans « Ajouter au programme… ») ; fiche recette `recettes/voir&id=…&patient=…` (ingrédients en cause) ; bilan des copies ; fenêtre de proposition avec le tableau des repas en conflit (`assets/js/programme-proposition.js`), contrôle serveur de `confirmer_conflits` ; côté patient, avertissement sur les cartes et la fiche d'un repas, et dans un programme proposé.
+- `Controller::json()` encode désormais avec `JSON_HEX_TAG | JSON_HEX_AMP` (défense en profondeur).
+- **UML** : diagramme de classes (3 classes, associations, note RG26–RG28) ; cas d'utilisation chef, patient, nutritionniste et global ; nouvelle séquence `sequence_ajout_repas_allergie.puml`. Images rendues (kroki.io) et relues.
+- **Documents** : cahier des charges v1.2 (§2, §3.5, §3.9 RG26–RG28, nouveau §3.12, §6.3, §6.4, §8.2, §8.3, §9, §10), `modele_relationnel.md`, README.
+
+**Fichiers principaux :** `database/schema.sql`, `database/seed_allergenes.php` (nouveau), `database/seed_recettes_algeriennes.php`, `database/installer.php`, `app/Models/{Allergene,PatientExclusion,ConflitExclusion}.php` (nouveaux), `app/Models/{Patient,Programme,Recette,Aliment,Inscription,Nutritionniste,NutritionnisteChef}.php`, `app/Controllers/{AllergeneController,ExclusionController}.php` (nouveaux), `app/Controllers/{PatientController,CompteController,InscriptionController,ProgrammeController,RechercheController,RecetteController,EspacePatientController,PropositionController}.php`, `app/Core/{Router,Controller}.php`, `app/Views/allergenes/*`, `app/Views/partials/{saisie_etiquettes,exclusions_lecture,modal_allergie}.php`, vues patients, programmes, recherche, recettes, compte, inscription, patient, layouts, `assets/js/{saisie-etiquettes,allergene-famille,confirmation-allergie,programme-proposition}.js` (nouveaux), `assets/js/{programme-editeur,recherche-repas}.js`, `assets/css/app.css` (§18), `tests/{test_exclusion,test_http_exclusions}.php` (nouveaux), `docs/uml/*`.
+
+**Décisions prises / écarts par rapport à la demande :**
+1. Règles RG26 (famille → aliments), RG27 (avertir, confirmer une allergie), RG28 (données de santé) au lieu de RG25–RG27 (déjà pris).
+2. La confirmation d'allergie est vérifiée par le **serveur** (409), pas seulement par le JavaScript ; idem pour la proposition (`confirmer_conflits`). Une intolérance ou une aversion n'exige pas de confirmation : le message est un avertissement.
+3. Le point d'accès des suggestions est « public » pour le routeur (le formulaire d'inscription l'utilise), mais le contrôleur exige une session connectée ou l'ouverture du formulaire d'inscription (heure d'affichage en session, RG23) ; sinon 401. Les données renvoyées (noms d'aliments et de familles) ne sont pas personnelles.
+4. Le patient ne peut ni retirer ni modifier une exclusion déclarée par l'équipe (verrouillée dans « Mon compte ») ; l'équipe peut modifier celles du patient (le déclarant d'origine est conservé).
+5. Les liens famille → aliments du seed ne sont recalculés qu'avec `--reinitialiser` : relancé sans option, le script garde les corrections du chef.
+6. Lina : son texte libre devient « Lire les étiquettes : traces possibles dans les pâtisseries et les biscuits. » (les allergies elles-mêmes sont désormais structurées).
+7. Le lien vers une fiche recette depuis la grille porte `&patient=…` : la fiche montre alors les exclusions du patient (403 si le nutritionniste ne le suit pas).
+8. Pendant le contrôle du seed, corrigés : la suppression des accents par `iconv` ne fonctionnait pas sous Windows (0 aliment pour le céleri) → table de correspondance explicite ; « maigre » (poisson) attirait l'agneau maigre, « martini » la Martinique, « coque » les « fruits à coque » (mollusques), « sauf tomate » la tomate, « Gressin (sans sésame) » le sésame ; un mot de céréale à gluten explicite (« pané soja et **blé** ») l'emporte sur les exclusions (riz, soja…), sauf « blé noir ».
+
+**Relecture du seed (`seed_allergenes.php`, base complète, 3 492 aliments) — à vérifier par l'étudiant :**
+
+| Famille | Aliments | Exemples | Douteux gardés (à vérifier) | Rejetés par une règle |
+|---|---|---|---|---|
+| Gluten (majeur) | 588 | Semoule de blé dur ; Graine de couscous ; Frik ; Farine T55 ; Feuille de brick ; Rechta, Tlitli, Berkoukes, Vermicelle, Rougag (personnalisés) | 85 : avoine, bières, malt, mueslis, céréales du petit déjeuner | 42 : riz, maïs, pomme de terre, pois chiche, soja, « sans gluten », pâtés, pâtes de fruits |
+| Crustacés (majeur) | 48 | crevettes, crabe, homard, langouste | 16 : « fruits de mer », surimi, paella | — |
+| Œufs (majeur) | 149 | Oeuf cru, dur, poché ; omelettes ; mayonnaise ; brioches | 56 : brioches, madeleines, gaufres, crêpes, financiers | 5 : œufs de poisson (lompe, saumon, cabillaud, truite), tarama |
+| Poissons (majeur) | 283 | anchois, sardine, thon, saumon, cabillaud | 6 : surimi, nuoc-mâm | — |
+| Arachides (majeur) | 15 | cacahuètes, beurre de cacahuète | 2 : huile d'arachide, sardine à l'huile d'arachide | — |
+| Soja (majeur) | 68 | boissons au soja, tofu, desserts au soja | — | 1 : huile de soja (raffinée, exemptée par l'annexe II) |
+| Lait (majeur) | 555 | lait, beurre, fromages, yaourts, crèmes, smen, lben | 61 : glaces, gratins, pizzas, fromages « bleus », cordons bleus exclus mais « bleu » à revoir | 11 : laitue, lait de coco, beurre de cacao / de cacahuète / de karité, glace à l'eau, sucre glace, cordon bleu |
+| Fruits à coque (majeur) | 92 | amandes, noisettes, noix, pistaches, cajou, baklava | 7 : nougats, praliné, pâtes à tartiner, financier | 15 : noix de coco, muscade, noix de Saint-Jacques |
+| Céleri (majeur) | 11 | céleri branche, céleri-rave, rémoulade | — | — |
+| Moutarde (majeur) | 7 | moutarde, sauces à la moutarde | — | — |
+| Graines de sésame (majeur) | 10 | sésame, tahin, houmous, gressins au sésame | 1 : halva | 1 : gressin « sans sésame » |
+| Sulfites (majeur) | 46 | vins, vinaigre, champagne, câpres au vinaigre, raisin sec | 18 : cidres, cornichons, fruits confits, raisins secs | — |
+| Lupin (majeur) | 1 | Lupin, graine, sec | — | — |
+| Mollusques (majeur) | 50 | moules, huîtres, calmars, bulots, escargots | 12 : « fruits de mer », paella | 20 : « fruits à coque », œuf à la coque |
+| Noix de coco (courante) | 18 | chair, lait, eau, huile de coco | — | 1 : haricot coco |
+| Kiwi (courante) | 1 | Kiwi, chair sans peau, cru | — | — |
+| Fraise (courante) | 12 | fraise crue, confiture, coulis de fruits rouges | — | — |
+| Tomate (courante) | 62 | tomates, concentré, ketchup, sauces tomate | 2 : ratatouilles | 1 : « Légumes farcis (sauf tomate) » |
+
+Les 72 aliments utilisés par les 35 recettes ont été contrôlés un par un : semoule, couscous, frik, farine, brick, pâtes personnalisées → Gluten ; lait, beurre, smen, lben → Lait ; œuf → Œufs ; sardine, thon → Poissons ; amande → Fruits à coque ; céleri → Céleri ; raisin sec, vinaigre → Sulfites ; tomates → Tomate ; aucun lien pour les légumes, viandes, épices, légumineuses et la farine de pois chiche. Les catégories « douteuses » restent dans les familles : c'est la solution prudente pour une allergie. Le chef les retire dans « Allergènes » si besoin.
+
+**Tests effectués :**
+- `php -l` sur tous les fichiers PHP créés ou modifiés : aucune erreur ; syntaxe des 15 fichiers JavaScript vérifiée (node).
+- `schema.sql` exécuté deux fois sur une base neuve (20 tables) ; **chaîne complète sur une base réinstallée** : `installer.php --demo --force` → import Ciqual (0 avertissement) → 35 recettes → 18 familles et exclusions de démonstration → programmes.
+- `tests/lancer_tests.php` : **1 838 OK, 0 ÉCHEC** (28 scripts ; 1 645 avant la phase), dont :
+  - `test_exclusion.php` (105) : données de démonstration (faux amis écartés), suggestions (accents, majuscules, synonymes, « oeuf » → « Œufs », familles d'abord, 10 au plus, 1 lettre, éléments choisis, clés invalides, champs renvoyés, « % »), RG26 (Lina × collation : amande par « Fruits à coque » ; Cherif × café au lait et couscous ; Rachid × couscous : navet seul ; textes exacts), **une requête** pour 4 patients × 35 recettes, **filtre SQL = calcul PHP pour chaque patient**, saisie (8 cas refusés, 150 / 151 caractères, 61 éléments), liens enregistrés (retirer l'amande supprime le conflit, ajouter la datte en crée un), familles (validation, aperçu, ajout, pagination, suppression), contraintes (CHECK ×2, UNIQUE, ENUM, RESTRICT), synchronisation et droits du patient, `getRepasEnConflit()` (2 requêtes), dossier créé avec ses exclusions, inscription avec exclusions et **ROLLBACK** (ni compte ni exclusion).
+  - `test_http_exclusions.php` (88) : suggestions (401 visiteur, 200 après le formulaire d'inscription, patient, nutritionniste, paramètres piégés, aucune donnée de patient ni nutritionnelle), formulaire du dossier (champs cachés, enregistrement, sans composant → intact, erreur → message, faux jeton → 403), XSS dans la précision et le nom d'une famille (dossier, formulaire, liste, JSON), **RG28** (Karim sur Lina : dossier, POST, fiche recette → 403 ; chef autorisé), « Mon compte » (ajout, exclusions du nutritionniste conservées et non modifiables, 422, CSRF, 405, nutritionniste → 403), éditeur (badge, filtre, **409 sans confirmation**, ajout confirmé, grille, Karim → 403, résumé, proposition refusée sans la case puis acceptée), fiche recette en contexte, recherche (case cochée par défaut, badge, `data-conflits`), côté patient, familles par le chef (rôles, CSRF, 422, aperçu, ajout, retrait, renommage, suppression refusée / acceptée), inscription en ligne avec allergie.
+  - Tests existants adaptés : `test_schema` (20 tables, 2 CASCADE de plus), `test_http_patients` (encadré « Allergies et aliments à éviter » + « Autres précisions »).
+- **Navigateur intégré** : « Mon compte » de Lina à **375 px** — suggestions « lai » (badges, option active), ↓ + Entrée (étiquette, champs cachés, niveau allergie, focus rendu au champ), clic sur l'étiquette (fenêtre dans l'écran), Intolérance + précision + Échap (champs cachés à jour, focus sur l'étiquette), ✕ puis « Annuler » (rétablie avec son niveau), Retour arrière (retire la dernière étiquette non verrouillée), Échap ferme la liste ; étiquettes de Sarah verrouillées ; aucun défilement horizontal, aucune erreur dans la console ; rien n'a été enregistré. Éditeur de Sarah (programme de Lina) : case décochée → collation aux amandes avec badge rouge et bouton rouge ; « Ajouter » → **fenêtre rouge** (plat, aliment, allergie) ; « Ne pas ajouter » → retour à la fenêtre d'ajout, aucun repas ajouté (vérifié en base).
+- Relecture du diff : toutes les valeurs affichées passent par `e()` (les autres `<?=` n'affichent que des textes fixes ou des entiers), JavaScript en `textContent`, tous les nouveaux formulaires POST ont leur jeton et `requirePost()`, SQL uniquement avec des marqueurs, aucun texte anglais.
+
+**À tester manuellement par l'étudiant :** liste de contrôle donnée en fin de phase 8D.
+
+**Reste à faire / problèmes connus :**
+- Relire le tableau du seed ci-dessus (surtout les « douteux » du gluten et du lait) et corriger dans Administration → Allergènes si besoin.
+- Une base créée avant la phase 8D doit être réinstallée (chaîne complète, avec `seed_allergenes.php`) : aucun script de migration.
+- Le composant d'étiquettes a été vérifié dans le navigateur intégré (Chromium) ; les autres navigateurs n'ont pas été testés.
+- Phase 8E (design vivant et animations) : restylera aussi les étiquettes.

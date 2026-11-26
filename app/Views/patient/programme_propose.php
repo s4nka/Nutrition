@@ -131,6 +131,11 @@ if ($resume !== []) {
                     <?php if ($carte['remarque'] !== null): ?>
                         <p class="repas-patient-remarque mb-1"><i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>Conseil : <?= e($carte['remarque']) ?></p>
                     <?php endif; ?>
+                    <?php if ($carte['alerte'] !== null): ?>
+                        <p class="alert <?= $carte['alerte_niveau'] === 'allergie' ? 'alert-danger' : 'alert-warning' ?> alerte-conflit alerte-conflit-<?= e($carte['alerte_niveau']) ?> small py-2 px-3 mb-2" role="note">
+                            <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i><?= e($carte['alerte']) ?>
+                        </p>
+                    <?php endif; ?>
                     <p class="texte-signalement small mb-1<?= $signale ? '' : ' d-none' ?>" data-texte-signalement>
                         <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i><span data-texte><?= e($carte['signalement']) ?></span>
                     </p>

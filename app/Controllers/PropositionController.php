@@ -8,8 +8,10 @@ use App\Core\Controller;
 use App\Core\Flash;
 use App\Core\Format;
 use App\Models\AvisRepas;
+use App\Models\ConflitExclusion;
 use App\Models\Nutriment;
 use App\Models\Patient;
+use App\Models\PatientExclusion;
 use App\Models\Programme;
 use App\Models\RepasProgramme;
 
@@ -74,14 +76,20 @@ final class PropositionController extends Controller
             $numero = $programme->contientDate($aujourdhui) ? $programme->numeroSemaineDe($aujourdhui) : 1;
         }
         $parJour = [];
-        foreach ($programme->getRepasSemaine($numero) as $repas) {
+        $repasSemaine = $programme->getRepasSemaine($numero);
+        foreach ($repasSemaine as $repas) {
             $parJour[$repas->getDateRepas()][] = $repas;
         }
+        // Phase 8D (RG27) : plats qui contiennent une allergie ou exclusion déclarée (une requête).
+        $conflits = PatientExclusion::conflitsDuPatient(
+            $patient->getId(),
+            array_map(fn (RepasProgramme $r) => $r->getRecette()->getId(), $repasSemaine)
+        );
         $unites = $this->unites();
         $jours = [];
         foreach ($programme->getJoursSemaine($numero) as $date) {
             if ($programme->contientDate($date)) {
-                $jours[] = $this->donneesJour($date, $parJour[$date] ?? [], $unites, $signalements);
+                $jours[] = $this->donneesJour($date, $parJour[$date] ?? [], $unites, $signalements, $conflits);
             }
         }
 
@@ -270,7 +278,7 @@ final class PropositionController extends Controller
      * @param RepasProgramme[] $repasDuJour
      * @param array<int, string> $signalements identifiant du repas => texte du signalement
      */
-    private function donneesJour(string $date, array $repasDuJour, array $unites, array $signalements): array
+    private function donneesJour(string $date, array $repasDuJour, array $unites, array $signalements, array $conflits = []): array
     {
         $parType = [];
         foreach ($repasDuJour as $repas) {
@@ -288,6 +296,12 @@ final class PropositionController extends Controller
                 'macros' => implode(' · ', $macros),
                 'remarque' => $repas->getRemarque(),
                 'signalement' => $signalements[$repas->getId()] ?? null,
+                // Phase 8D (RG27) : « Ce plat contient « Lait » : parlez-en à votre nutritionniste. »
+                'alerte' => ($conflits[$repas->getRecette()->getId()] ?? []) === [] ? null : implode(' ', array_unique(array_map(
+                    fn (ConflitExclusion $c) => $c->getTextePatient(),
+                    $conflits[$repas->getRecette()->getId()]
+                ))),
+                'alerte_niveau' => ConflitExclusion::niveauLePlusGrave($conflits[$repas->getRecette()->getId()] ?? []),
             ];
         }
         $types = [];

@@ -158,6 +158,9 @@ class Patient {
   + peutConsulterProgramme(p : Programme) : bool
   + getRecettesRefusees() : array
   + getPlatsRefuses() : array
+  + getExclusions() : PatientExclusion[]
+  + getExclusionsParNiveau() : array
+  + definirExclusions(e : PatientExclusion[], auteur : Utilisateur) : void
 }
 
 Utilisateur <|-- Nutritionniste
@@ -456,6 +459,55 @@ class Affectation {
   + estPremiereAffectation() : bool
 }
 
+' ================= Allergies et exclusions (phase 8D) =================
+class Allergene {
+  + {static} TYPES : array
+  - id : int
+  - nom : string
+  - synonymes : ?string
+  - type : string
+  --
+  + {static} lister() : Allergene[]
+  + valider() : array
+  + enregistrer() : void
+  + getAliments(texte : string, page : ?int) : array
+  + ajouterAliment(alimentId : int) : bool
+  + ajouterAliments(ids : int[]) : int
+  + retirerAliment(alimentId : int) : void
+  + proposerAlimentsParMotCle(mots : string) : array
+  + supprimer() : void
+}
+
+class PatientExclusion {
+  + {static} NIVEAUX : array
+  + {static} SQL_RECETTES_EXCLUES : string
+  - id : int
+  - niveau : string
+  - precision : ?string
+  - dateAjout : DateTime
+  --
+  + {static} pourPatient(patientId : int) : PatientExclusion[]
+  + {static} suggestions(texte : string, exclus : string[]) : array
+  + {static} depuisSaisie(saisie : array) : array
+  + {static} synchroniser(patientId : int, e : PatientExclusion[], auteur : Utilisateur, seulementLesSiennes : bool) : array
+  + {static} conflitsPourRecettes(patientIds : int[], recetteIds : int[]) : array
+  + estFamille() : bool
+  + versEtiquette(patientConnecteId : ?int) : array
+  + getTexteDeclaration() : string
+}
+
+class ConflitExclusion <<non persistante>> {
+  - alimentNom : string
+  - exclusionNom : string
+  - parFamille : bool
+  - niveau : string
+  --
+  + getTexte() : string
+  + getTextePatient() : string
+  + estAllergie() : bool
+  + {static} niveauLePlusGrave(c : ConflitExclusion[]) : ?string
+}
+
 ' ================= Associations =================
 Nutritionniste "0..1" -- "0..*" Patient : suit >
 note on link
@@ -506,6 +558,26 @@ Programme "0..1" -- "0..*" RetourProgramme : reçoit >
 RetourProgramme "1" *-- "0..*" AvisRepas : contient >
 AvisRepas "0..*" -- "0..1" RepasProgramme : signale >
 AvisRepas "0..*" -- "0..1" Recette : instantané de >
+
+' --- Phase 8D : allergies et exclusions structurées ---
+Patient "1" *-- "0..*" PatientExclusion : déclare >
+PatientExclusion "0..*" -- "0..1" Allergene : famille >
+PatientExclusion "0..*" -- "0..1" Aliment : aliment seul >
+PatientExclusion "0..*" -- "1" Utilisateur : déclarée par >
+Allergene "0..*" -- "0..*" Aliment : regroupe >
+PatientExclusion ..> ConflitExclusion : <<crée>> (conflitsPourRecettes)
+Programme ..> PatientExclusion : <<utilise>> (getRepasEnConflit)
+Recette ..> PatientExclusion : <<utilise>> (filtre « Exclure… »)
+
+note bottom of PatientExclusion
+  Exactement UNE famille OU UN aliment (CHECK).
+  <b>RG26</b> : une famille exclut tous ses aliments
+  (liens enregistrés dans allergene_aliment).
+  <b>RG27</b> : conflitsPourRecettes() = UNE requête
+  pour un ensemble de patients et de recettes ;
+  allergie → confirmation explicite avant l'ajout.
+  <b>RG28</b> : données de santé (accès = dossier).
+end note
 
 note as NOTE_ACCESSEURS
   Les accesseurs (getX / setX) et les méthodes

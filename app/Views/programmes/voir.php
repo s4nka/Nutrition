@@ -56,10 +56,13 @@ $messageProposition = ($statut === Programme::STATUT_A_REVOIR ? 'Proposer de nou
         <div class="d-flex flex-wrap gap-2">
             <?php if ($statut === Programme::STATUT_BROUILLON || $statut === Programme::STATUT_A_REVOIR): ?>
                 <?php if ($raisonNonProposable === null): ?>
-                    <form method="post" action="<?= e(url('programmes/proposer', ['id' => $id])) ?>" class="m-0"
-                          data-confirmation="<?= e($messageProposition) ?>"
-                          data-confirmation-bouton="<?= $statut === Programme::STATUT_A_REVOIR ? 'Proposer à nouveau' : 'Proposer au patient' ?>">
+                    <?php // Phase 8D : la confirmation (avec le résumé des repas en conflit, RG27) est affichée par programme-proposition.js. ?>
+                    <form method="post" action="<?= e(url('programmes/proposer', ['id' => $id])) ?>" class="m-0" id="formProposer"
+                          data-message="<?= e($messageProposition) ?>"
+                          data-url-conflits="<?= e(url('programmes/conflits-json', ['id' => $id])) ?>"
+                          data-bouton="<?= $statut === Programme::STATUT_A_REVOIR ? 'Proposer à nouveau' : 'Proposer au patient' ?>">
                         <?= Csrf::champ() ?>
+                        <input type="hidden" name="confirmer_conflits" value="0" id="confirmerConflits">
                         <button type="submit" class="btn btn-primary">
                             <i class="bi bi-send me-1" aria-hidden="true"></i> <?= $statut === Programme::STATUT_A_REVOIR ? 'Proposer à nouveau' : 'Proposer au patient' ?>
                         </button>
@@ -117,8 +120,19 @@ $messageProposition = ($statut === Programme::STATUT_A_REVOIR ? 'Proposer de nou
     <?php if ($pr->getRemarques() !== null): ?>
         <p class="small mb-0 mt-2 texte-multiligne"><i class="bi bi-chat-left-text text-primary me-1" aria-hidden="true"></i><?= e($pr->getRemarques()) ?></p>
     <?php endif; ?>
-    <?php if ($patient->getAllergies() !== null): ?>
-        <p class="small mb-0 mt-2 text-warning-emphasis"><i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i><strong>Allergies ou aliments à éviter :</strong> <?= e($patient->getAllergies()) ?></p>
+    <?php if ($patient->aDesExclusions()): ?>
+        <div class="small mt-2 text-warning-emphasis">
+            <i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i><strong>Allergies et aliments à éviter</strong>
+            <span class="text-body">— les recettes qui en contiennent sont signalées dans la grille.</span>
+            <div class="mt-1">
+                <?php
+                $exclusions = $patient->getExclusions();
+                $avecDeclarant = false;
+                $autresPrecisions = $patient->getAllergies();
+                require RACINE . '/app/Views/partials/exclusions_lecture.php';
+                ?>
+            </div>
+        </div>
     <?php endif; ?>
     <?php if ($statut === Programme::STATUT_TERMINE): ?>
         <p class="small mb-0 mt-2 text-body-secondary"><i class="bi bi-lock me-1" aria-hidden="true"></i>Programme terminé : affiché en lecture seule (historique).</p>
@@ -316,6 +330,16 @@ $messageProposition = ($statut === Programme::STATUT_A_REVOIR ? 'Proposer de nou
                                 <?php endforeach; ?>
                             </select>
                         </div>
+                        <?php if ($patient->getExclusions() !== []): ?>
+                            <div class="col-12">
+                                <div class="form-check">
+                                    <input class="form-check-input" type="checkbox" id="rechercheExclure" data-critere="exclure" value="1" checked>
+                                    <label class="form-check-label" for="rechercheExclure">
+                                        Exclure les recettes contenant les exclusions de <?= e($patient->getPrenom()) ?>
+                                    </label>
+                                </div>
+                            </div>
+                        <?php endif; ?>
                         <div class="col-12">
                             <button class="btn btn-link btn-sm px-0" type="button" data-bs-toggle="collapse" data-bs-target="#criteresSupplementaires"
                                     aria-expanded="false" aria-controls="criteresSupplementaires">
@@ -461,6 +485,47 @@ $messageProposition = ($statut === Programme::STATUT_A_REVOIR ? 'Proposer de nou
         </div>
     </div>
 <?php endif; ?>
+
+<?php
+// Phase 8D (RG27) : fenêtre rouge de confirmation pour une recette qui contient un allergène du patient,
+// et fenêtre de proposition avec le résumé des repas en conflit. Les textes sont remplis par
+// le JavaScript avec textContent.
+require RACINE . '/app/Views/partials/modal_allergie.php';
+?>
+<div class="modal fade" id="modalProposition" tabindex="-1" aria-labelledby="modalPropositionTitre" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title fs-5" id="modalPropositionTitre">
+                    <i class="bi bi-send me-1" aria-hidden="true"></i> Proposer au patient
+                </h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+            </div>
+            <div class="modal-body">
+                <p id="propositionMessage"></p>
+                <div id="propositionConflits" hidden>
+                    <p class="fw-semibold mb-2" id="propositionConflitsTitre"></p>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle small mb-2">
+                            <thead>
+                            <tr><th scope="col">Date</th><th scope="col">Repas</th><th scope="col">Plat</th><th scope="col">Aliment exclu</th></tr>
+                            </thead>
+                            <tbody id="propositionConflitsLignes"></tbody>
+                        </table>
+                    </div>
+                    <div class="form-check" id="propositionVerification" hidden>
+                        <input class="form-check-input" type="checkbox" id="propositionVerifie">
+                        <label class="form-check-label fw-semibold" for="propositionVerifie">J'ai vérifié ces repas : je propose quand même ce programme.</label>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" id="propositionValider">Proposer au patient</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <!-- Messages de l'éditeur (toasts Bootstrap) -->
 <div class="toast-container position-fixed bottom-0 end-0 p-3" id="zoneToasts" aria-live="polite" aria-atomic="false"></div>

@@ -5,7 +5,7 @@ nutritionnistes et à leurs patients.
 
 > Projet de fin de semestre (S5) — « Conception et réalisation d'une application web de
 > gestion et d'analyse nutritionnelle des repas alimentaires destinée aux nutritionnistes
-> et à leurs patients ». Version de base : **v1.0** ; version actuelle : **v1.1** (phases 8A à 8C).
+> et à leurs patients ». Version de base : **v1.0** ; version actuelle : **v1.2** (phases 8A à 8D).
 
 Les tables nutritionnelles donnent des valeurs pour 100 g d'aliment, alors que les patients
 mangent des **plats complets** : couscous, chorba, rechta, dolma… *Nutrition* calcule les
@@ -81,7 +81,16 @@ programmes actifs, adhérence moyenne, commentaires récents, programmes se term
 patients sans programme, programmes en attente de réponse et à revoir) ; tableau de bord du chef
 pour toute la clinique, ventilé par nutritionniste avec un graphique.
 
-Règles de gestion RG01 à RG25 : voir le cahier des charges, §3.9 (cycle de vie d'un programme :
+**Allergies et exclusions structurées** (phase 8D) — saisie par **étiquettes** avec suggestions
+dès 2 lettres (« Arach… » → « Arachides (allergène majeur) », « Beurre de cacahuète »…) : une
+**famille d'allergènes** (les 14 allergènes majeurs du règlement UE n° 1169/2011 et quelques familles
+courantes) ou un **aliment** seul, au niveau allergie (rouge), intolérance (orange) ou aversion (gris).
+Dans le dossier, l'inscription en ligne et « Mon compte » du patient. Une recette qui contient une
+exclusion est signalée partout (grille, fenêtre d'ajout, recherche, fiche recette, proposition,
+espace patient) ; pour une **allergie**, l'ajout demande une confirmation dans une fenêtre rouge.
+Le chef gère les familles et leurs aliments (Administration → Allergènes).
+
+Règles de gestion RG01 à RG28 : voir le cahier des charges, §3.9 (cycle de vie d'un programme :
 §3.6 bis et diagramme d'états `docs/uml/etats_programme.puml`).
 
 ## Technologies
@@ -177,10 +186,21 @@ Résultat attendu : 3 484 aliments, 12 catégories, 0 avertissement (quelques se
 C:\wamp64\bin\php\php8.3.28\php.exe database/seed_recettes_algeriennes.php
 ```
 
-34 recettes. Le script vérifie chaque aliment Ciqual utilisé (code et nom exact) et s'arrête
+35 recettes. Le script vérifie chaque aliment Ciqual utilisé (code et nom exact) et s'arrête
 si l'un d'eux manque. Il peut être relancé (les recettes sont mises à jour, sans doublon).
 
-### 7. Programmes et suivi de démonstration (facultatif)
+### 7. Familles d'allergènes
+
+```powershell
+C:\wamp64\bin\php\php8.3.28\php.exe database/seed_allergenes.php
+```
+
+Crée les 18 familles d'allergènes et relie chacune à ses aliments (règles de mots-clés appliquées une
+seule fois ; le rapport affiché liste les correspondances douteuses à relire). Avec les comptes de
+démonstration, ajoute aussi leurs allergies (Lina, M. Cherif, Rachid). Relançable ; `--reinitialiser`
+recalcule les liens (sinon, les corrections faites par le chef sont conservées).
+
+### 8. Programmes et suivi de démonstration (facultatif)
 
 ```powershell
 C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
@@ -191,13 +211,13 @@ Rachid (en attente de sa réponse), un programme **à revoir** pour Lina (2 plat
 commentaire) et des programmes terminés, avec un suivi réaliste des jours passés. Les dates sont
 calculées à partir du jour où le script est lancé : relancez-le juste avant une démonstration.
 
-### 8. Ouvrir l'application
+### 9. Ouvrir l'application
 
 <http://localhost/nutrition/> — la **page d'accueil publique** s'affiche ; « Se connecter » mène au
 formulaire de connexion (comptes ci-dessous), « S'inscrire » à l'inscription en ligne.
 Un utilisateur déjà connecté est envoyé directement vers son espace.
 
-> **Ordre obligatoire** : installateur → import Ciqual → recettes → programmes. Chaque script a
+> **Ordre obligatoire** : installateur → import Ciqual → recettes → allergènes → programmes. Chaque script a
 > besoin du précédent. `installer.php --force` vide toute la base : il faut ensuite relancer les
 > étapes 5 à 7.
 
@@ -244,10 +264,11 @@ nutrition/
 │   ├── img/logo.svg          Logo (assiette et feuille), aussi utilisé comme icône d'onglet
 │   └── vendor/               Bootstrap, Bootstrap Icons, Chart.js (copies locales)
 ├── database/
-│   ├── schema.sql            Création des 13 tables (ré-exécutable)
+│   ├── schema.sql            Création des 20 tables (ré-exécutable)
 │   ├── installer.php         Installation en ligne de commande
 │   ├── import_ciqual.php     Import de la table Ciqual
 │   ├── seed_recettes_algeriennes.php
+│   ├── seed_allergenes.php   Familles d'allergènes et leurs aliments (phase 8D)
 │   └── seed_programmes_demo.php
 ├── tests/                    Tests en ligne de commande (sans PHPUnit)
 └── docs/                     Cahier des charges, journal (PROGRESS.md), modèle relationnel, UML
@@ -259,7 +280,7 @@ droit sont écrits dans `app/Core/Router.php`. Les dossiers `app/`, `config/`, `
 
 ## Lancer les tests
 
-WAMP démarré et installation complète faite (étapes 4 à 7) :
+WAMP démarré et installation complète faite (étapes 4 à 8) :
 
 ```powershell
 C:\wamp64\bin\php\php8.3.28\php.exe tests/lancer_tests.php
@@ -271,7 +292,9 @@ annulée ; les tests HTTP (`test_http_*.php`) interrogent l'application avec cur
 leurs données de test. Ils couvrent notamment :
 
 - le calcul des apports (exemple du couscous de la fiche, calculé à la main) et les valeurs inconnues ;
-- les règles de gestion RG01 à RG25, dont toutes les transitions permises et interdites du cycle
+- les allergies et exclusions (phase 8D) : suggestions, RG26 à RG28, filtre de la recherche
+  comparé au calcul PHP, confirmation obligatoire pour une allergie ;
+- les règles de gestion RG01 à RG28, dont toutes les transitions permises et interdites du cycle
   de vie d'un programme (phase 8C) ;
 - la recherche par critères (requête SQL comparée au calcul PHP sur toutes les recettes) ;
 - les tableaux de bord (comparés au calcul programme par programme) ;

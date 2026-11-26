@@ -2,7 +2,8 @@
 /**
  * Formulaire public « S'inscrire » (phase 8B, RG21 à RG23).
  * Variables : $valeurs (saisie à réafficher, sans les mots de passe), $erreurs (champ => message ;
- *             « general » = refus anti-abus), $nutritionnistes (Nutritionniste[] actifs, chef compris).
+ *             « general » = refus anti-abus), $nutritionnistes (Nutritionniste[] actifs, chef compris),
+ *             $etiquettes (phase 8D : allergies déjà choisies, réaffichées après une erreur).
  * Le champ « site_web » est le piège à robots (RG23) : caché aux personnes, il doit rester vide.
  */
 use App\Core\Csrf;
@@ -11,6 +12,7 @@ use App\Models\Inscription;
 use App\Models\Patient;
 
 $valeur = fn (string $champ): string => (string) ($valeurs[$champ] ?? '');
+$scripts = ['js/saisie-etiquettes.js'];
 $dateMax = (new DateTimeImmutable('today'))->modify('-' . Inscription::AGE_MINIMUM . ' years')->format('Y-m-d');
 ?>
 <section class="section-publique pt-3">
@@ -137,6 +139,25 @@ $dateMax = (new DateTimeImmutable('today'))->modify('-' . Inscription::AGE_MINIM
                                   placeholder="Par exemple : perdre du poids, mieux équilibrer mes repas, diabète…" <?= decritErreur($erreurs, 'motif') ?>><?= e($valeur('motif')) ?></textarea>
                         <?= erreurChamp($erreurs, 'motif') ?>
                     </div>
+                </div>
+            </section>
+
+            <?php // Phase 8D : section facultative, enregistrée dans la même transaction que le compte. ?>
+            <section class="carte mb-4">
+                <h2 class="h5 mb-1">Allergies ou intolérances connues <span class="small text-body-secondary fw-normal">(facultatif)</span></h2>
+                <p class="small text-body-secondary">Votre nutritionniste les vérifiera avec vous lors de la première consultation.</p>
+                <?php
+                $idChamp = 'saisie-exclusions-inscription';
+                $libelle = 'Allergies, intolérances ou aliments que vous ne mangez pas';
+                $aide = 'Tapez au moins 2 lettres (par exemple « arachide » ou « lait »), puis choisissez dans la liste.';
+                $erreurEtiquettes = $erreurs['exclusions'] ?? null;
+                require RACINE . '/app/Views/partials/saisie_etiquettes.php';
+                ?>
+                <div class="mt-3">
+                    <label for="allergies" class="form-label">Autres précisions <span class="small text-body-secondary">(facultatif)</span></label>
+                    <textarea class="<?= classeChamp($erreurs, 'allergies') ?>" id="allergies" name="allergies" rows="2" maxlength="2000"
+                              placeholder="Par exemple : réaction forte même à l'odeur" <?= decritErreur($erreurs, 'allergies') ?>><?= e($valeur('allergies')) ?></textarea>
+                    <?= erreurChamp($erreurs, 'allergies') ?>
                 </div>
             </section>
 

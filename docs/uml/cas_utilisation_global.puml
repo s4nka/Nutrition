@@ -67,6 +67,7 @@ rectangle "Application Nutrition" {
   package "Patients" {
     usecase "Gérer ses patients" as UC_PA1
     usecase "Consulter un dossier patient" as UC_PA2
+    usecase "Déclarer ses allergies\n(phase 8D)" as UC_PA3
   }
 
   package "Programmes" {
@@ -87,6 +88,7 @@ rectangle "Application Nutrition" {
   package "Administration" {
     usecase "Gérer les nutritionnistes" as UC_AD1
     usecase "Gérer les catégories\net les nutriments" as UC_AD2
+    usecase "Gérer les familles\nd'allergènes" as UC_AD6
     usecase "Voir tous les patients\net les réaffecter" as UC_AD3
     usecase "Modifier / supprimer\ntout aliment ou recette" as UC_AD4
     usecase "Tableau de bord\nde la clinique" as UC_AD5
@@ -137,6 +139,8 @@ UC_SU3 -- P
 UC_SU4 -- P
 UC_DE1 -- P
 UC_DE2 -- P
+UC_PA3 -- P
+UC_PU2 <.. UC_PA3 : <<extend>>\n(section facultative)
 
 ' --- Nutritionniste chef (en plus de tout ce qu'il hérite) ---
 C -- UC_AD1
@@ -144,6 +148,7 @@ C -- UC_AD2
 C -- UC_AD3
 C -- UC_AD4
 C -- UC_AD5
+C -- UC_AD6
 C -- UC_DE3
 UC_DE3 ..> UC_AD3 : <<include>>\n(changement accepté)
 UC_DE3 <.. UC_DE4 : <<extend>>

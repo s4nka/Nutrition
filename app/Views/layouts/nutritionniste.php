@@ -29,6 +29,7 @@ $menu = [
     ['nutritionnistes/liste', 'nutritionnistes', 'people', 'Nutritionnistes', true],
     ['nutriments/liste', 'nutriments', 'list-check', 'Nutriments suivis', true],
     ['categories-aliments/liste', 'categories-aliments', 'tags', 'Catégories d\'aliments', true],
+    ['allergenes/liste', 'allergenes', 'shield-exclamation', 'Allergènes', true],
     'Mon espace',
     ['compte/index', 'compte', 'person-gear', 'Mon compte', false],
 ];

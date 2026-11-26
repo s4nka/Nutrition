@@ -305,6 +305,15 @@ class Aliment extends Model
                 . ($plusieurs ? 'les recettes ' : 'la recette ') . $noms
                 . '. Retirez-le de ' . ($plusieurs ? 'ces recettes' : 'cette recette') . ' avant de le supprimer.');
         }
+        // Phase 8D : un aliment exclu par un patient (allergie, intolérance, aversion) est conservé,
+        // sinon l'exclusion disparaîtrait sans que personne ne le sache. Le nom du patient n'est pas
+        // donné (RG28 : la personne qui supprime ne suit peut-être pas ce patient).
+        $nbPatients = (int) self::lireValeur('SELECT COUNT(*) FROM patient_exclusion WHERE aliment_id = ?', [$this->id]);
+        if ($nbPatients > 0) {
+            throw new \DomainException('Impossible de supprimer « ' . $this->nom . ' » : '
+                . ($nbPatients > 1 ? $nbPatients . ' patients l\'ont déclaré' : 'un patient l\'a déclaré')
+                . ' dans ses allergies ou exclusions.');
+        }
         self::executer('DELETE FROM aliment WHERE id = ?', [$this->id]);
     }
 

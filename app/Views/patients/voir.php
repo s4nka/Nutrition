@@ -116,12 +116,18 @@ $aCompleter = 'À compléter lors de la première consultation';
     </div>
 <?php endif; ?>
 
-<?php if ($p->getAllergies() !== null): ?>
-    <div class="alert alert-warning d-flex gap-2" role="note">
+<?php if ($p->aDesExclusions()): ?>
+    <?php // Phase 8D : étiquettes regroupées par niveau (RG28 : l'accès au dossier a été vérifié). ?>
+    <div class="alert alert-warning d-flex gap-2" role="note" id="allergies-patient">
         <i class="bi bi-exclamation-triangle-fill fs-5" aria-hidden="true"></i>
-        <div>
-            <strong>Allergies ou aliments à éviter</strong>
-            <div class="texte-multiligne"><?= e($p->getAllergies()) ?></div>
+        <div class="flex-grow-1">
+            <strong class="d-block mb-1">Allergies et aliments à éviter</strong>
+            <?php
+            $exclusions = $p->getExclusions();
+            $avecDeclarant = true;
+            $autresPrecisions = $p->getAllergies();
+            require RACINE . '/app/Views/partials/exclusions_lecture.php';
+            ?>
         </div>
     </div>
 <?php endif; ?>
@@ -173,7 +179,7 @@ $aCompleter = 'À compléter lors de la première consultation';
                 <dt>Objectif</dt>
                 <dd><?= $p->getObjectif() === null ? '<span class="a-completer">' . e($aCompleter) . '</span>' : e(Patient::OBJECTIFS[$p->getObjectif()]) ?></dd>
                 <dt>Allergies</dt>
-                <dd><?= $p->getAllergies() === null ? '<span class="a-completer">' . e($aCompleter) . '</span>' : 'Voir l\'encadré en haut du dossier' ?></dd>
+                <dd><?= !$p->aDesExclusions() ? '<span class="a-completer">' . e($aCompleter) . '</span>' : 'Voir l\'encadré en haut du dossier' ?></dd>
             </dl>
         </section>
     </div>

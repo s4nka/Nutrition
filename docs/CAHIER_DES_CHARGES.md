@@ -4,7 +4,7 @@
 >
 > **Nom provisoire de l'application :** Nutrition
 > **Contexte de présentation :** Projet de fin de semestre (S5), soutenance en Algérie — rendu prévu vers février 2027.
-> **Statut du document :** version 1.1 (phase 8C) — référence pour toutes les sessions de développement. Toute décision nouvelle doit y être reportée.
+> **Statut du document :** version 1.2 (phase 8D) — référence pour toutes les sessions de développement. Toute décision nouvelle doit y être reportée.
 
 ---
 
@@ -27,9 +27,9 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 
 | Acteur | Description | Droits principaux |
 |---|---|---|
-| **Nutritionniste chef** (administrateur) | Responsable de la clinique ou du cabinet. C'est un nutritionniste, avec des droits supplémentaires. | Tout ce que fait un nutritionniste, et en plus : créer, modifier et désactiver les comptes des nutritionnistes ; gérer les catégories et les nutriments suivis ; voir l'ensemble des patients et les réaffecter à un autre nutritionniste ; modifier ou supprimer n'importe quel aliment ou recette ; tableau de bord global de la clinique ; valider ou refuser les inscriptions en ligne (§3.11). |
+| **Nutritionniste chef** (administrateur) | Responsable de la clinique ou du cabinet. C'est un nutritionniste, avec des droits supplémentaires. | Tout ce que fait un nutritionniste, et en plus : créer, modifier et désactiver les comptes des nutritionnistes ; gérer les catégories et les nutriments suivis ; voir l'ensemble des patients et les réaffecter à un autre nutritionniste ; modifier ou supprimer n'importe quel aliment ou recette ; tableau de bord global de la clinique ; valider ou refuser les inscriptions en ligne (§3.11) ; gérer les familles d'allergènes et leurs aliments (§3.12). |
 | **Nutritionniste** | Membre de l'équipe, travaille sous la supervision du chef. | Ajouter des aliments ; créer et gérer ses recettes ; consulter toutes les recettes de la clinique ; gérer **ses** patients ; élaborer des programmes pour **ses** patients et les leur **proposer** (phase 8C : il ne peut jamais les rendre actifs lui-même) ; traiter leurs retours ; consulter leur suivi. |
-| **Patient** | Personne suivie par un nutritionniste. Son compte est créé par le nutritionniste, ou par la personne elle-même en s'inscrivant en ligne (§3.11). | Se connecter ; examiner un programme proposé, signaler les plats qui ne lui conviennent pas, puis **l'accepter** (il devient actif) ou demander des modifications (phase 8C) ; consulter son programme actif, ses repas recommandés, leurs ingrédients, quantités et apports ; indiquer les repas réalisés (avec un commentaire facultatif) ; consulter l'historique de ses programmes ; modifier son mot de passe ; écrire une demande confidentielle au nutritionniste chef (§3.10). Tant que son inscription en ligne n'est pas validée : page d'attente, « Mes demandes » et « Mon compte » seulement. |
+| **Patient** | Personne suivie par un nutritionniste. Son compte est créé par le nutritionniste, ou par la personne elle-même en s'inscrivant en ligne (§3.11). | Se connecter ; examiner un programme proposé, signaler les plats qui ne lui conviennent pas, puis **l'accepter** (il devient actif) ou demander des modifications (phase 8C) ; consulter son programme actif, ses repas recommandés, leurs ingrédients, quantités et apports ; indiquer les repas réalisés (avec un commentaire facultatif) ; consulter l'historique de ses programmes ; modifier son mot de passe ; déclarer ses allergies et exclusions dans « Mon compte » (§3.12) ; écrire une demande confidentielle au nutritionniste chef (§3.10). Tant que son inscription en ligne n'est pas validée : page d'attente, « Mes demandes » et « Mon compte » seulement. |
 | **Visiteur** (phase 8B) | Personne non connectée. | Consulter la page d'accueil publique de la clinique ; s'inscrire en ligne (§3.11). |
 
 **Règles d'accès :**
@@ -86,7 +86,7 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 
 ### 3.5 Dossiers patients
 - Liste des patients du nutritionniste, avec recherche. Le chef voit tous les patients, avec un filtre par nutritionniste.
-- Dossier : nom, prénom, sexe, date de naissance (l'âge est calculé), téléphone, e-mail, taille, poids, niveau d'activité, objectif (perte de poids, prise de masse, maintien, rééquilibrage, autre), allergies ou aliments à éviter (texte libre), notes du nutritionniste.
+- Dossier : nom, prénom, sexe, date de naissance (l'âge est calculé), téléphone, e-mail, taille, poids, niveau d'activité, objectif (perte de poids, prise de masse, maintien, rééquilibrage, autre), allergies et exclusions **structurées** (phase 8D, §3.12) complétées par « Autres précisions » (texte libre), notes du nutritionniste.
 - Vue dossier : informations, programme actif, programmes en préparation (brouillon, proposé, à revoir), historique des programmes, taux de suivi, et (phase 8C) « Plats refusés par le patient » : chaque plat signalé, sa raison et la date, toutes propositions confondues (conservés même si le programme, jamais accepté, a été supprimé).
 - Le chef peut réaffecter un patient à un autre nutritionniste. Le nouveau nutritionniste accède alors à tout le dossier, y compris les programmes passés ; l'ancien n'y a plus accès (RG15).
 - Phase 8A : la réaffectation directe demande une **note interne** facultative (visible par le chef seulement). Le dossier (chef et nutritionniste actuel) affiche l'**historique des nutritionnistes** : date, ancien → nouveau, par qui ; jamais le motif d'une demande (RG18).
@@ -178,6 +178,9 @@ Le nutritionniste **propose** le programme ; le patient l'examine, peut signaler
 | RG23 | Protections de l'inscription en ligne, sans serveur de courrier : champ piège invisible (rempli = refus) ; formulaire refusé s'il est envoyé moins de **3 secondes** après son affichage (heure gardée en session) ; au plus **3 inscriptions par heure** et par adresse IP (comptées sur `demande.adresse_ip`) ; e-mail unique, avec un message clair. |
 | RG24 | La **date d'acceptation** du programme par le patient est enregistrée (`programme.date_acceptation`). Les repas datés d'**avant** ce jour ne comptent pas dans l'adhésion (RG13) et ne peuvent pas être suivis (RG12) ; ils sont affichés « Avant l'acceptation ». La base refuse un programme `actif` ou `terminé` sans date d'acceptation (contrainte CHECK). |
 | RG25 | Un patient a au plus **un** programme `propose` à la fois. Le patient répond au tour qu'il a lu : une réponse à un tour périmé (proposition retirée ou reproposée entre-temps) est refusée. Une réponse par tour (`UNIQUE(programme_id, numero_tour)`). |
+| RG26 | (phase 8D) Une exclusion d'une **famille** d'allergènes s'applique à **chaque aliment lié à la famille** (table `allergene_aliment`). Les liens sont enregistrés : aucun mot-clé n'est utilisé pendant le fonctionnement de l'application. |
+| RG27 | (phase 8D) Le nutritionniste est **averti**, jamais bloqué en silence, quand une recette contient un aliment exclu pour le patient (grille, fenêtre d'ajout, « Ajouter au programme… », fiche recette, copies, proposition). Pour le niveau `allergie`, l'ajout d'un repas exige une **confirmation explicite** dans une fenêtre rouge qui nomme l'aliment et l'allergie, et la proposition du programme exige la case « J'ai vérifié ces repas » ; ces deux confirmations sont vérifiées par le serveur. |
+| RG28 | (phase 8D) Les exclusions sont des **données de santé** : mêmes règles d'accès que le dossier du patient (le patient lui-même, son nutritionniste actuel, le chef ; sinon 403). Dans « Mon compte », le patient ne modifie que les exclusions qu'il a déclarées ; celles déclarées par l'équipe lui sont montrées verrouillées. |
 
 ### 3.10 Demandes des patients au nutritionniste chef (phase 8A, demande de l'encadrante)
 
@@ -197,6 +200,18 @@ La confiance entre le patient et son nutritionniste compte beaucoup dans un suiv
 - **Après l'inscription** : connexion automatique et page « Bienvenue » (`patient/bienvenue`) : inscription en cours de traitement, étapes suivantes, coordonnées de la clinique ; après un refus, la réponse du chef. La navigation du patient se limite à Bienvenue, Demandes et Mon compte ; « Aujourd'hui », « Mon programme », « Historique » et la fiche d'un repas renvoient vers cette page, le suivi JSON répond 403. Dès qu'un nutritionniste est attribué, l'espace patient habituel s'ouvre (état vide « Aucun programme pour l'instant »).
 - **Chef** : les inscriptions apparaissent dans « Demandes » (badge « Inscription », filtre par type, « dont N inscriptions » sur le tableau de bord) ; « Tous les patients » a un filtre « En attente d'affectation » (badges « Inscription en attente » / « Inscription refusée ») ; le dossier affiche « Traiter l'inscription », le consentement daté, et « À compléter lors de la première consultation » pour chaque information de santé vide (pour tous les dossiers). Après un refus, le chef peut encore affecter directement la personne.
 - **Tableaux de bord** : les patients en attente d'affectation ne sont pas des patients « suivis » (non comptés).
+
+### 3.12 Allergies et exclusions structurées (phase 8D, évolution n° 3 du §9, étendue)
+
+- **Ce qu'on peut exclure** : une **famille d'allergènes** (table `allergene` : les 14 allergènes majeurs du règlement (UE) n° 1169/2011, annexe II, marqués « majeur » — gluten, crustacés, œufs, poissons, arachides, soja, lait, fruits à coque, céleri, moutarde, graines de sésame, anhydride sulfureux et sulfites, lupin, mollusques — et des familles « courantes » : noix de coco, kiwi, fraise, tomate), ou un **aliment** seul (Ciqual ou personnalisé).
+- **Niveaux** : `allergie` (rouge), `intolerance` (orange), `aversion` (gris), avec une précision facultative (150 caractères, ex. « réaction sévère »).
+- **Saisie par étiquettes** (`assets/js/saisie-etiquettes.js`, composant réutilisable) : suggestions après 2 lettres (200 ms), insensibles aux accents et à la casse, familles d'abord (badge « Allergène majeur » ou « Famille », recherche aussi sur leurs synonymes) puis aliments, 10 au plus, sans les éléments déjà choisis. Une suggestion choisie devient une étiquette (niveau « allergie » par défaut) ; un clic ouvre une petite fenêtre (niveau, précision) ; ✕ la retire avec « Annuler » pendant 5 s. Clavier : ↑ ↓, Entrée, Échap, Retour arrière (dernière étiquette). Rien n'est enregistré avant l'envoi du formulaire (champs cachés, jeton CSRF, validation serveur). Point d'accès `exclusions/suggestions-json` : utilisateurs connectés et visiteur ayant ouvert le formulaire d'inscription ; il ne renvoie que l'identifiant, le type, le nom et le badge.
+- **Où** : formulaire du dossier (nutritionniste) ; dossier (étiquettes groupées par niveau dans l'encadré d'alerte, « déclarée par le patient » / « par Dr … ») ; inscription en ligne (section facultative « Allergies ou intolérances connues », enregistrée dans la transaction de l'inscription) ; « Mon compte » du patient. Le texte libre `patient.allergies` reste, sous le nom « Autres précisions (texte libre) ».
+- **Familles (chef, Administration → Allergènes)** : liste, ajout, renommage, synonymes, type ; aliments de la famille (liste paginée et filtrable, ajout par auto-complétion, retrait) ; « Proposer des aliments par mot-clé » : aperçu des aliments trouvés, que le chef coche avant de les ajouter. Une famille déclarée par un patient ne peut pas être supprimée ; un aliment exclu par un patient non plus (extension de RG04).
+- **Pré-remplissage** : `database/seed_allergenes.php` relie chaque famille à ses aliments par des règles de mots-clés (inclusion, exclusion des faux amis comme « laitue » ou « noix de coco », correspondances douteuses signalées) et affiche un rapport à relire (journal PROGRESS.md, phase 8D).
+- **Avertissements (RG27)** : badge « Contient : Amande (Fruits à coque) — allergie de Lina » dans la grille et la fenêtre d'ajout ; fenêtre rouge pour une allergie ; avertissement dans « Ajouter au programme… » ; fiche recette ouverte depuis la grille (`recettes/voir&id=…&patient=…`) avec les ingrédients concernés ; bilan des copies (« N repas contiennent une exclusion du patient ») ; avant « Proposer au patient », tableau des repas en conflit (date, repas, plat, aliment, niveau). Côté patient : avertissement sur la carte et la fiche d'un repas (« Ce plat contient « Lait » : parlez-en à votre nutritionniste »), y compris dans un programme proposé.
+- **Filtre** : « Exclure les recettes contenant les exclusions de ce patient » dans la fenêtre d'ajout de l'éditeur et dans « Rechercher un repas » quand un programme est choisi (cochée par défaut ; tous les niveaux).
+- **Performance** : `PatientExclusion::conflitsPourRecettes(patients, recettes)` calcule en **une requête** les aliments exclus contenus dans un ensemble de recettes, pour un ou plusieurs patients ; le filtre de la recherche utilise la même jointure.
 
 ---
 
@@ -296,6 +311,7 @@ nutrition/
 │   ├── nutrition_demo.sql     # Sauvegarde complète pour la soutenance (phase 9)
 │   ├── import_ciqual.php      # Script d'import de la table Ciqual
 │   ├── seed_recettes_algeriennes.php
+│   ├── seed_allergenes.php        # Familles d'allergènes et leurs aliments (phase 8D)
 │   └── seed_programmes_demo.php   # Programmes de démonstration (après les recettes)
 ├── tests/                     # Scripts de test en ligne de commande
 └── docs/
@@ -326,6 +342,9 @@ nutrition/
 - **`SuiviRepas`** : statut (réalisé, partiel, non réalisé), commentaire, date de saisie.
 - **`TableauDeBord`** (ajoutée en phase 7, non persistante) : indicateurs du tableau de bord pour un périmètre (les patients d'un nutritionniste, ou toute la clinique).
 - **`Demande`** (phase 8A) : type, motif, nutritionniste souhaité, statut, réponse, chef qui l'a traitée, dates. Méthodes : `valider()`, `creer()` (RG19), `enregistrerTraitement()`, `getLibelleStatut()`. Traitée par `NutritionnisteChef::accepterDemande()` / `refuserDemande()` (RG20).
+- **`Allergene`** (phase 8D) : famille d'allergènes (nom, synonymes, type). Méthodes : `lister()`, `valider()`, `enregistrer()`, `getAliments()`, `ajouterAliment()`, `ajouterAliments()`, `retirerAliment()`, `proposerAlimentsParMotCle()`, `supprimer()`.
+- **`PatientExclusion`** (phase 8D) : exclusion d'un patient (famille ou aliment, niveau, précision, déclarant). Méthodes : `pourPatient()`, `suggestions()`, `depuisSaisie()`, `synchroniser()`, `conflitsPourRecettes()` (une requête), `versEtiquette()`. Utilisée par `Patient::getExclusions()`, `Programme::getRepasEnConflit()` et le filtre de `Recette::rechercherParCriteres()`.
+- **`ConflitExclusion`** (phase 8D, non persistante) : une recette contient un aliment exclu par un patient. Méthodes : `getTexte()`, `getTextePatient()`, `niveauLePlusGrave()`, `contientAllergie()`.
 - **`Affectation`** (phase 8A) : une ligne de l'historique des nutritionnistes (ancien, nouveau, date, auteur, demande d'origine, note interne). Écrite par `Patient::creer()` et `Patient::reaffecter()`.
 - **`Inscription`** (phase 8B, non persistante) : données du formulaire public. Méthodes : `valider()` (RG21, RG23, champs, consentement), `enregistrer()` (RG22 : `Patient::inscrire()` + `Demande::creerInscription()` dans une transaction).
 
@@ -340,7 +359,7 @@ nutrition/
 |---|---|
 | `utilisateur` | id, nom, prenom, email (unique), mot_de_passe, role (`chef`, `nutritionniste`, `patient`), actif, date_creation, derniere_connexion |
 | `nutritionniste` | utilisateur_id (PK, FK), telephone, specialite |
-| `patient` | utilisateur_id (PK, FK), nutritionniste_id (FK, NULL pendant une inscription en ligne : RG22), sexe, date_naissance, telephone, taille_cm, poids_kg, niveau_activite, objectif, allergies, notes, date_consentement (8B) |
+| `patient` | utilisateur_id (PK, FK), nutritionniste_id (FK, NULL pendant une inscription en ligne : RG22), sexe, date_naissance, telephone, taille_cm, poids_kg, niveau_activite, objectif, allergies (« Autres précisions », texte libre), notes, date_consentement (8B) |
 | `categorie_aliment` | id, nom |
 | `aliment` | id, nom, categorie_id, unite (`g`, `ml`), source (`ciqual`, `personnalise`), code_ciqual, remarque (origine des valeurs pour un aliment personnalisé), cree_par (FK utilisateur), date_creation |
 | `nutriment` | id, code, nom, unite, principal, ordre |
@@ -354,6 +373,9 @@ nutrition/
 | `demande` (8A) | id, patient_id, type (`changement_nutritionniste`, `signalement`, `autre`, `inscription` en 8B), motif, nutritionniste_souhaite_id, statut (`en_attente`, `acceptee`, `refusee`), reponse, traitee_par, date_creation, date_traitement, adresse_ip (8B, inscriptions seulement : RG23) |
 | `affectation` (8A) | id, patient_id, ancien_nutritionniste_id (NULL à la création), nouveau_nutritionniste_id, date_affectation, effectuee_par, demande_id (NULL = décision directe), note (note interne du chef) |
 | `retour_programme` (8C) | id, patient_id, programme_id (NULL si le programme a été supprimé : ON DELETE SET NULL), numero_tour, decision (`accepte`, `modifications_demandees`), commentaire, date_retour — UNIQUE(programme_id, numero_tour) |
+| `allergene` (8D) | id, nom (unique), synonymes, type (`majeur`, `courant`), date_creation |
+| `allergene_aliment` (8D) | allergene_id, aliment_id (PK composée, CASCADE des deux côtés) |
+| `patient_exclusion` (8D) | id, patient_id, allergene_id (NULL), aliment_id (NULL) — exactement un des deux (CHECK), niveau (`allergie`, `intolerance`, `aversion`), precision_exclusion (« precision » est un mot réservé), declaree_par (FK utilisateur), date_ajout — UNIQUE(patient_id, allergene_id) et UNIQUE(patient_id, aliment_id) |
 | `avis_repas` (8C) | id, retour_id (CASCADE), repas_programme_id (NULL, ON DELETE SET NULL), recette_id (NULL, SET NULL), recette_nom, date_repas, type_repas (instantané), motif, precision_motif (obligatoire pour `autre` ; « precision » est un mot réservé de MySQL) |
 
 ---
@@ -387,10 +409,11 @@ Les recettes sont saisies avec des quantités standard estimées, **à faire val
 - **Pains et galettes :** kesra (matlouâ), mhadjeb, msemen, baghrir.
 - **Petit-déjeuner et collations :** lben et dattes, café au lait et kesra, mesfouf, fruits de saison.
 - **Plats modernes de référence :** omelette aux légumes, salade composée au thon, riz et poulet grillé.
+- **Phase 8D :** collation dattes, lben et amandes (la seule recette avec des fruits à coque : elle montre l'avertissement d'allergie).
 
 ### 8.3 Données de démonstration
 - 1 nutritionniste chef, 2 nutritionnistes, 4 à 5 patients.
-- Des programmes actifs et terminés, avec un historique de suivi réaliste. Ils sont créés par `database/seed_programmes_demo.php`, lancé en dernier (il a besoin des recettes) : `installer.php --demo` → `import_ciqual.php` → `seed_recettes_algeriennes.php` → `seed_programmes_demo.php`. Les dates sont calculées à partir du jour où le script est lancé. Le même script enregistre le suivi des jours passés (tirage reproductible : surtout « Réalisé », quelques « Partiellement », « Non réalisé » et oublis, commentaires en français) ; aujourd'hui, seul le petit-déjeuner est renseigné.
+- Des programmes actifs et terminés, avec un historique de suivi réaliste. Ils sont créés par `database/seed_programmes_demo.php`, lancé en dernier (il a besoin des recettes) : `installer.php --demo` → `import_ciqual.php` → `seed_recettes_algeriennes.php` → `seed_allergenes.php` (phase 8D : familles d'allergènes et allergies de démonstration de Lina, M. Cherif et Rachid) → `seed_programmes_demo.php`. Les dates sont calculées à partir du jour où le script est lancé. Le même script enregistre le suivi des jours passés (tirage reproductible : surtout « Réalisé », quelques « Partiellement », « Non réalisé » et oublis, commentaires en français) ; aujourd'hui, seul le petit-déjeuner est renseigné.
 - Les identifiants de démonstration sont listés dans le README.
 
 ---
@@ -401,7 +424,7 @@ Les recettes sont saisies avec des quantités standard estimées, **à faire val
 
 1. **Calcul automatique des besoins** du patient (formule de Mifflin-St Jeor et niveau d'activité), proposé comme objectifs du programme.
 2. **Suivi du poids**, avec graphique d'évolution (Chart.js).
-3. **Allergies et exclusions structurées** : un aliment exclu pour un patient déclenche une alerte quand on ajoute une recette qui le contient.
+3. **Allergies et exclusions structurées** : un aliment exclu pour un patient déclenche une alerte quand on ajoute une recette qui le contient. → **Réalisée en phase 8D** (§3.12, RG26 à RG28).
 4. **Graphiques** de répartition des macronutriments et d'adhésion (Chart.js).
 5. **Export PDF / impression** du programme (feuille de style d'impression, ou FPDF).
 6. **Liste de courses** générée à partir d'une semaine de programme.
@@ -419,6 +442,7 @@ Les recettes sont saisies avec des quantités standard estimées, **à faire val
 - Diagrammes de **séquence** : authentification, création d'une recette avec calcul des apports, élaboration d'un programme, marquage d'un repas comme réalisé, demande de changement de nutritionniste acceptée par le chef (phase 8A, avec la transaction), inscription en ligne puis validation par le chef (phase 8B, `sequence_inscription.puml`).
 - Phase 8B : acteur « Visiteur » (cas « Consulter la page d'accueil », « S'inscrire en ligne ») et cas « Valider une inscription » du chef.
 - Phase 8C : diagramme d'**états-transitions** d'un programme (`etats_programme.puml`, avec les gardes et l'acteur de chaque transition) ; séquence `sequence_acceptation_programme.puml` ; la séquence d'élaboration se termine par la proposition (plus d'activation) ; cas d'utilisation « Examiner un programme proposé », « Accepter le programme », « Demander des modifications » (patient), « Proposer un programme », « Traiter les retours du patient » (nutritionniste).
+- Phase 8D : classes `Allergene`, `PatientExclusion`, `ConflitExclusion` et leurs associations ; cas d'utilisation « Gérer les familles d'allergènes » (chef), « Déclarer ses allergies » (patient, et extension de l'inscription en ligne), « Saisir les allergies et exclusions » (nutritionniste) ; séquence `sequence_ajout_repas_allergie.puml` (409 → confirmation → ajout ; résumé avant la proposition).
 - Diagramme d'**activité** : calcul des apports d'une recette.
 - **Modèle relationnel** dérivé du diagramme de classes (section 6.4).
 

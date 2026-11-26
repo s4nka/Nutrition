@@ -84,10 +84,14 @@ class NutritionnisteChef extends Nutritionniste
     }
 
     /** Le chef peut créer un patient pour lui-même ou le rattacher directement à un autre nutritionniste. */
-    public function creerPatient(array $donnees, string $motDePasseProvisoire, ?Nutritionniste $referent = null): Patient
+    public function creerPatient(array $donnees, string $motDePasseProvisoire, ?Nutritionniste $referent = null, ?array $exclusions = null): Patient
     {
         $patient = new Patient();
         $patient->modifierInformations($donnees);
+        if ($exclusions !== null) {
+            // Phase 8D : allergies et exclusions enregistrées dans la même transaction que le dossier.
+            $patient->definirExclusions($exclusions, $this);
+        }
         $patient->setNutritionnisteId(($referent ?? $this)->getId());
         $patient->creer($motDePasseProvisoire, $this->id);
         return $patient;

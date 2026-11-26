@@ -9,10 +9,12 @@ use App\Core\Flash;
 use App\Core\Format;
 use App\Core\Validator;
 use App\Models\CategorieRecette;
+use App\Models\ConflitExclusion;
 use App\Models\Nutriment;
 use App\Models\Nutritionniste;
 use App\Models\NutritionnisteChef;
 use App\Models\Patient;
+use App\Models\PatientExclusion;
 use App\Models\Programme;
 use App\Models\Recette;
 use App\Models\RepasProgramme;
@@ -196,7 +198,7 @@ final class ProgrammeController extends Controller
             'categories' => CategorieRecette::trouverToutes(),
             'choixPortions' => RepasProgramme::choixPortions(),
             'estChef' => $this->nutritionniste() instanceof NutritionnisteChef,
-            'scripts' => ['js/programme-editeur.js'],
+            'scripts' => ['js/confirmation-allergie.js', 'js/programme-editeur.js', 'js/programme-proposition.js'],
         ]);
     }
 
@@ -280,6 +282,15 @@ final class ProgrammeController extends Controller
         $this->requirePost();
         $programme = $this->trouverProgramme();
         $nouveauTour = $programme->getStatut() === Programme::STATUT_A_REVOIR;
+        // Phase 8D, RG27 : si des repas contiennent un aliment auquel le patient est allergique,
+        // la proposition exige la case « J'ai vérifié ces repas » (contrôlée ici, côté serveur).
+        $enConflit = $programme->getRepasEnConflit();
+        $allergie = array_filter($enConflit, fn (array $r) => ConflitExclusion::contientAllergie($r['conflits'])) !== [];
+        if ($allergie && ($_POST['confirmer_conflits'] ?? '') !== '1') {
+            Flash::erreur('Des repas contiennent un aliment auquel le patient est allergique : vérifiez-les, puis cochez '
+                . '« J\'ai vérifié ces repas » dans la fenêtre de proposition.');
+            $this->redirect('programmes/voir', ['id' => $programme->getId()]);
+        }
         try {
             $programme->proposer();
             Flash::succes('Le programme « ' . $programme->getTitre() . ' » est ' . ($nouveauTour ? 'de nouveau ' : '') . 'proposé à '
@@ -358,9 +369,16 @@ final class ProgrammeController extends Controller
         if ($lecture['erreurs'] !== []) {
             $this->erreurJson('Les critères doivent être des nombres positifs (ex. : 12,5), et l\'énergie minimale ne doit pas dépasser l\'énergie maximale.');
         }
+        // Phase 8D : « Exclure les recettes contenant les exclusions de ce patient » (case cochée par défaut).
+        // Le patient est celui du programme, dont l'accès vient d'être vérifié (RG15, RG28).
+        if (($_GET['exclure'] ?? '0') === '1') {
+            $lecture['criteres']['exclure_patient_id'] = $programme->getPatientId();
+        }
         $limite = 30;
         // Une recette de plus que la limite : elle indique seulement qu'il en reste d'autres.
         $recettes = Recette::rechercherParCriteres($lecture['criteres'], 'nom', 1, $limite + 1);
+        // Phase 8D (RG27) : aliments exclus contenus dans ces recettes, en une requête.
+        $conflits = PatientExclusion::conflitsDuPatient($programme->getPatientId(), array_column(array_slice($recettes, 0, $limite), 'id'));
 
         $unites = $this->unites();
         $resultats = [];
@@ -376,6 +394,8 @@ final class ProgrammeController extends Controller
                 'valeurs' => $valeurs,
                 'incomplet' => in_array('energie', $recette['incomplets'], true),
                 'refus' => $refusees[$recette['id']] ?? null,
+                'conflits' => ConflitExclusion::listeVersTableau($conflits[$recette['id']] ?? []),
+                'conflit_niveau' => ConflitExclusion::niveauLePlusGrave($conflits[$recette['id']] ?? []),
             ];
         }
         $this->json(['recettes' => $resultats, 'plus' => count($recettes) > $limite]);
@@ -396,6 +416,19 @@ final class ProgrammeController extends Controller
         }
         $date = (string) ($_POST['date'] ?? '');
         $type = (string) ($_POST['type'] ?? '');
+        // Phase 8D, RG27 : une recette qui contient un aliment auquel le patient est ALLERGIQUE
+        // n'est ajoutée qu'après une confirmation explicite (fenêtre rouge). Le contrôle est fait
+        // ici, par le serveur : un appel direct sans confirmer_allergie=1 reçoit 409.
+        $conflits = PatientExclusion::conflitsDuPatient($programme->getPatientId(), [$recette->getId()])[$recette->getId()] ?? [];
+        if (ConflitExclusion::contientAllergie($conflits) && ($_POST['confirmer_allergie'] ?? '') !== '1') {
+            $this->json([
+                'confirmation_requise' => true,
+                'erreur' => '« ' . $recette->getNom() . ' » contient un aliment auquel ' . $programme->getPatient()->getPrenom()
+                    . ' est allergique : confirmez l\'ajout.',
+                'recette' => $recette->getNom(),
+                'conflits' => ConflitExclusion::listeVersTableau($conflits),
+            ], 409);
+        }
         try {
             $resultat = $programme->ajouterRepas($date, $type, $recette, $portions);
         } catch (\DomainException $e) {
@@ -410,7 +443,11 @@ final class ProgrammeController extends Controller
             $message = '« ' . $recette->getNom() . ' » ajouté(e) : ' . mb_strtolower(RepasProgramme::TYPES[$type]) . ' du '
                 . Format::dateLongue($date) . ', ' . Format::portions($portions) . '.';
         }
-        $this->repondreAvecSemaine($programme, $message, $resultat['plafonne'] ? 'avertissement' : 'succes');
+        if ($conflits !== []) {
+            // RG27 : jamais en silence (intolérance, aversion, ou allergie confirmée).
+            $message .= ' Attention : ' . implode(' ; ', array_unique(array_map(fn (ConflitExclusion $c) => $c->getTexte(), $conflits))) . '.';
+        }
+        $this->repondreAvecSemaine($programme, $message, $resultat['plafonne'] || $conflits !== [] ? 'avertissement' : 'succes');
     }
 
     /** Modifie les portions et la remarque d'un repas planifié (POST). RG17 : refusé (422) si le repas est déjà suivi. */
@@ -462,6 +499,7 @@ final class ProgrammeController extends Controller
         } catch (\DomainException $e) {
             $this->erreurJson($e->getMessage());
         }
+        $bilan['conflits'] = count($programme->getRepasEnConflit($cibles));
         $this->repondreAvecSemaine($programme, $this->messageBilan($bilan), $this->typeMessageBilan($bilan));
     }
 
@@ -475,6 +513,7 @@ final class ProgrammeController extends Controller
         } catch (\DomainException $e) {
             $this->erreurJson($e->getMessage());
         }
+        $bilan['conflits'] = count($programme->getRepasEnConflit($programme->getJoursSemaine((int) $_POST['semaine_cible'])));
         $this->repondreAvecSemaine($programme, $this->messageBilan($bilan), $this->typeMessageBilan($bilan));
     }
 
@@ -509,9 +548,15 @@ final class ProgrammeController extends Controller
     private function donneesSemaine(Programme $programme, int $numero): array
     {
         $parJour = [];
-        foreach ($programme->getRepasSemaine($numero) as $repas) {
+        $repasSemaine = $programme->getRepasSemaine($numero);
+        foreach ($repasSemaine as $repas) {
             $parJour[$repas->getDateRepas()][] = $repas;
         }
+        // Phase 8D (RG27) : recettes de la semaine qui contiennent une exclusion du patient (une requête).
+        $conflits = PatientExclusion::conflitsDuPatient(
+            $programme->getPatientId(),
+            array_map(fn (RepasProgramme $r) => $r->getRecette()->getId(), $repasSemaine)
+        );
         $semaines = $programme->getSemaines();
         $unites = $this->unites();
         $noms = $this->nomsNutriments();
@@ -533,7 +578,8 @@ final class ProgrammeController extends Controller
                 $cases[$repas->getTypeRepas()][] = [
                     'id' => $repas->getId(),
                     'nom' => $repas->getRecette()->getNom(),
-                    'url' => url('recettes/voir', ['id' => $repas->getRecette()->getId()]),
+                    // Fiche ouverte dans le contexte du patient (phase 8D : ses exclusions y sont signalées).
+                    'url' => url('recettes/voir', ['id' => $repas->getRecette()->getId(), 'patient' => $programme->getPatientId()]),
                     'portions' => $repas->getNbPortions(),
                     'portions_texte' => Format::portions($repas->getNbPortions()),
                     'energie' => Format::valeur($repas->calculerApports()->get('energie'), $unites['energie']),
@@ -544,6 +590,9 @@ final class ProgrammeController extends Controller
                     'suivi_libelle' => $suivi?->getLibelleStatut(),
                     // Phase 8C : « Ce plat ne me convient pas » (icône + raison en info-bulle).
                     'avis' => isset($avisParRepas[$repas->getId()]) ? $avisParRepas[$repas->getId()]->getTexteMotif() : null,
+                    // Phase 8D : « Contient : arachide — allergie de Lina » (badge coloré par niveau).
+                    'conflits' => ConflitExclusion::listeVersTableau($conflits[$repas->getRecette()->getId()] ?? []),
+                    'conflit_niveau' => ConflitExclusion::niveauLePlusGrave($conflits[$repas->getRecette()->getId()] ?? []),
                 ];
             }
             $comparaison = $programme->comparerApports(Programme::sommerApports($repasDuJour), count($repasDuJour));
@@ -623,12 +672,42 @@ final class ProgrammeController extends Controller
         if ($bilan['verrouilles'] > 0) {
             $parties[] = $this->texteVerrouilles($bilan['verrouilles']);   // RG17
         }
-        return 'Copie terminée : ' . implode(', ', $parties) . '.';
+        $message = 'Copie terminée : ' . implode(', ', $parties) . '.';
+        // Phase 8D (RG27) : une copie n'est jamais bloquée, mais elle est signalée.
+        $nbConflits = $bilan['conflits'] ?? 0;
+        if ($nbConflits > 0) {
+            $message .= ' Attention : ' . $nbConflits . ' repas ' . ($nbConflits > 1 ? 'contiennent' : 'contient')
+                . ' une exclusion du patient (voir la grille).';
+        }
+        return $message;
     }
 
     private function typeMessageBilan(array $bilan): string
     {
-        return ($bilan['doublons'] > 0 || $bilan['hors_dates'] > 0 || $bilan['verrouilles'] > 0) ? 'avertissement' : 'succes';
+        return ($bilan['doublons'] > 0 || $bilan['hors_dates'] > 0 || $bilan['verrouilles'] > 0 || ($bilan['conflits'] ?? 0) > 0)
+            ? 'avertissement' : 'succes';
+    }
+
+    /**
+     * RG27 : résumé des repas planifiés qui contiennent une exclusion du patient
+     * (date, repas, plat, aliment, niveau), affiché avant « Proposer au patient » (GET, JSON).
+     */
+    public function conflitsJson(): void
+    {
+        $programme = $this->trouverProgramme(true);
+        $lignes = [];
+        $allergie = false;
+        foreach ($programme->getRepasEnConflit() as $repas) {
+            $allergie = $allergie || ConflitExclusion::contientAllergie($repas['conflits']);
+            $lignes[] = [
+                'date' => Format::dateAvecJour($repas['date']),
+                'repas' => RepasProgramme::TYPES[$repas['type']],
+                'plat' => $repas['recette_nom'],
+                'niveau' => ConflitExclusion::niveauLePlusGrave($repas['conflits']),
+                'conflits' => ConflitExclusion::listeVersTableau($repas['conflits']),
+            ];
+        }
+        $this->json(['repas' => $lignes, 'allergie' => $allergie, 'patient' => $programme->getPatient()->getPrenom()]);
     }
 
     /** RG17 : « 1 repas déjà suivi conservé », « 2 repas déjà suivis conservés ». */

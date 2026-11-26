@@ -85,5 +85,8 @@ $ancre = fn (string $id): string => ($surAccueil ? '' : url('accueil/index')) . 
 </footer>
 <script src="<?= e(asset('vendor/bootstrap/js/bootstrap.bundle.min.js')) ?>"></script>
 <script src="<?= e(asset('js/app.js')) ?>"></script>
+<?php foreach ($scripts ?? [] as $script): ?>
+    <script src="<?= e(asset($script)) ?>"></script>
+<?php endforeach; ?>
 </body>
 </html>

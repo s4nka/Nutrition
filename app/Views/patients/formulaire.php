@@ -1,7 +1,8 @@
 <?php
 /**
  * Formulaire de création ou de modification d'un dossier patient.
- * Variables : $patient (null = création), $valeurs, $erreurs, $nutritionnistes (chef, création : choix du référent).
+ * Variables : $patient (null = création), $valeurs, $erreurs, $nutritionnistes (chef, création : choix du référent),
+ * $etiquettes (phase 8D : allergies et exclusions déjà choisies, saisie par étiquettes).
  */
 use App\Core\Csrf;
 use App\Models\Patient;
@@ -12,7 +13,7 @@ if (!$creation) {
     $filAriane[] = [$patient->getNomComplet(), 'patients/voir', ['id' => $patient->getId()]];
 }
 $filAriane[] = [$creation ? 'Nouveau patient' : 'Modifier', null];
-$scripts = ['js/patient-form.js'];
+$scripts = ['js/patient-form.js', 'js/saisie-etiquettes.js'];
 
 $action = $creation ? url('patients/enregistrer') : url('patients/mettre-a-jour', ['id' => $patient->getId()]);
 $annuler = $creation ? url('patients/liste') : url('patients/voir', ['id' => $patient->getId()]);
@@ -105,10 +106,19 @@ $liste = function (string $champ, array $options, string $vide) use ($valeur, $e
                 <label for="objectif" class="form-label">Objectif</label>
                 <?php $liste('objectif', Patient::OBJECTIFS, 'Non renseigné'); ?>
             </div>
+            <div class="col-12">
+                <?php
+                $idChamp = 'saisie-exclusions';
+                $libelle = 'Allergies, intolérances et aliments à éviter';
+                $aide = null;
+                $erreurEtiquettes = $erreurs['exclusions'] ?? null;
+                require RACINE . '/app/Views/partials/saisie_etiquettes.php';
+                ?>
+            </div>
             <div class="col-md-6">
-                <label for="allergies" class="form-label">Allergies ou aliments à éviter</label>
+                <label for="allergies" class="form-label">Autres précisions (texte libre)</label>
                 <textarea class="<?= classeChamp($erreurs, 'allergies') ?>" id="allergies" name="allergies" rows="3" maxlength="2000"
-                          placeholder="Ex. : arachides, lactose…" <?= decritErreur($erreurs, 'allergies') ?>><?= e($valeur('allergies')) ?></textarea>
+                          placeholder="Ce que les étiquettes ne disent pas : traces, situations à risque…" <?= decritErreur($erreurs, 'allergies') ?>><?= e($valeur('allergies')) ?></textarea>
                 <?= erreurChamp($erreurs, 'allergies') ?>
             </div>
             <div class="col-md-6">

@@ -1,7 +1,8 @@
 <?php
 /**
  * « Mon compte » : informations de l'utilisateur et changement de mot de passe.
- * Variables : $utilisateurConnecte, $erreurs (champ => message).
+ * Variables : $utilisateurConnecte, $erreurs (champ => message),
+ * $etiquettes (patient, phase 8D : ses allergies et exclusions pour la saisie par étiquettes).
  */
 use App\Core\Csrf;
 use App\Core\Format;
@@ -74,6 +75,36 @@ $colonneMotDePasse = $estPatient ? 'col-12' : 'col-lg-7';
             <?php endif; ?>
         </section>
     </div>
+
+    <?php if ($estPatient): ?>
+        <?php // Phase 8D : le patient déclare SES allergies ; celles de son nutritionniste sont verrouillées. ?>
+        <div class="col-12">
+            <section class="carte" id="mes-allergies">
+                <h2 class="h5 mb-1"><i class="bi bi-exclamation-triangle text-primary me-1" aria-hidden="true"></i> Mes allergies et intolérances</h2>
+                <p class="small text-body-secondary">
+                    Votre nutritionniste en tient compte pour composer vos repas, et un avertissement apparaît
+                    sur un plat qui en contient. Les étiquettes avec un cadenas ont été ajoutées par votre nutritionniste :
+                    parlez-en avec lui pour les modifier.
+                </p>
+                <form method="post" action="<?= e(url('compte/exclusions')) ?>" novalidate>
+                    <?= Csrf::champ() ?>
+                    <?php
+                    $idChamp = 'saisie-mes-exclusions';
+                    $libelle = 'Allergies, intolérances ou aliments que je ne mange pas';
+                    $aide = 'Tapez au moins 2 lettres, puis choisissez dans la liste. Touchez une étiquette pour changer son niveau.';
+                    $erreurEtiquettes = $erreurs['exclusions'] ?? null;
+                    require RACINE . '/app/Views/partials/saisie_etiquettes.php';
+                    ?>
+                    <div class="d-flex justify-content-end gap-2 mt-3">
+                        <a href="<?= e(url('compte/index')) ?>" class="btn btn-outline-secondary">Annuler</a>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-lg me-1" aria-hidden="true"></i> Enregistrer mes allergies
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    <?php endif; ?>
 
     <div class="<?= e($colonneMotDePasse) ?>">
         <section class="carte">

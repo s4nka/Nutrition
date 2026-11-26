@@ -50,6 +50,7 @@ rectangle "Application Nutrition" {
     usecase "Gérer ses patients\n(créer, modifier, désactiver)" as PA1
     usecase "Fixer un mot de passe\nprovisoire" as PA_MDP
     usecase "Consulter un dossier patient" as PA2
+    usecase "Saisir les allergies\net exclusions (phase 8D)" as PA3
   }
 
   package "Programmes" {
@@ -90,6 +91,7 @@ RE1 <.. RE4 : <<extend>>
 
 ' --- Patients ---
 PA1 ..> PA_MDP : <<include>>
+PA1 <.. PA3 : <<extend>>
 
 ' --- Programmes ---
 ' (« base <.. extension » : même flèche, cas de base placé à gauche)
@@ -119,6 +121,16 @@ note as NOTE_8C
   Pendant la proposition, le programme
   est en lecture seule.
 end note
+
+note as NOTE_8D
+  <b>Phase 8D — RG27</b> : une recette qui contient
+  une exclusion du patient est signalée (grille,
+  ajout, recherche, proposition). Pour une
+  <b>allergie</b>, l'ajout demande une confirmation
+  explicite (fenêtre rouge) ; jamais de blocage
+  silencieux.
+end note
+PR2 .. NOTE_8D
 
 note as NOTE_PRECONDITION
   <b>Précondition :</b> l'acteur est authentifié

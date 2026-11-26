@@ -3,13 +3,22 @@
  * Fiche recette : en-tête, ingrédients et contribution de chacun, apports de la
  * recette entière et par portion, avertissement « Estimation incomplète », étapes.
  * Variables : $recette, $contributions, $total, $parPortion, $principaux, $secondaires,
- * $peutModifier, $nbUtilisations.
+ * $peutModifier, $nbUtilisations,
+ * phase 8D : $patientContexte (Patient|null : fiche ouverte depuis son programme), $conflits (ConflitExclusion[]).
  */
 use App\Core\Csrf;
 use App\Core\Format;
+use App\Models\ConflitExclusion;
+use App\Models\PatientExclusion;
 use App\Models\Recette;
 
 $r = $recette;
+// Phase 8D : niveau le plus grave pour chaque ingrédient exclu par le patient (mise en évidence).
+$niveauxParAliment = [];
+foreach ($conflits as $c) {
+    $niveauxParAliment[$c->getAlimentId()][] = $c;
+}
+$niveauxParAliment = array_map(fn (array $liste) => ConflitExclusion::niveauLePlusGrave($liste), $niveauxParAliment);
 $filAriane = [['Tableau de bord', 'tableau-de-bord/index'], ['Recettes', 'recettes/liste'], [$r->getNom(), null]];
 $colonnes = [['energie', 'Énergie', 'kcal'], ['proteines', 'Protéines', 'g'], ['glucides', 'Glucides', 'g'], ['lipides', 'Lipides', 'g']];
 
@@ -88,6 +97,27 @@ $ligneApport = function ($n) use ($total, $parPortion): void {
     <p class="lead-recette texte-multiligne"><?= e($r->getDescription()) ?></p>
 <?php endif; ?>
 
+<?php if ($patientContexte !== null): ?>
+    <?php // Phase 8D (RG27) : fiche ouverte depuis le programme d'un patient. ?>
+    <?php $niveauConflit = ConflitExclusion::niveauLePlusGrave($conflits); ?>
+    <?php if ($conflits === []): ?>
+        <div class="alert alert-success d-flex gap-2" role="status">
+            <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+            <div>Aucune des allergies ou exclusions déclarées de <?= e($patientContexte->getNomComplet()) ?> dans cette recette.</div>
+        </div>
+    <?php else: ?>
+        <div class="alert <?= $niveauConflit === 'allergie' ? 'alert-danger' : 'alert-warning' ?> alerte-conflit alerte-conflit-<?= e($niveauConflit) ?>" role="alert">
+            <strong><i class="bi bi-exclamation-octagon-fill me-1" aria-hidden="true"></i>
+                Attention pour <?= e($patientContexte->getNomComplet()) ?> :</strong>
+            <ul class="mb-0 mt-1">
+                <?php foreach (array_unique(array_map(fn ($c) => $c->getTexte(), $conflits)) as $texteConflit): ?>
+                    <li><?= e($texteConflit) ?></li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+    <?php endif; ?>
+<?php endif; ?>
+
 <?php if ($incomplets !== []): ?>
     <div class="alert alert-warning" role="status">
         <strong><i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i> Estimation incomplète.</strong>
@@ -119,8 +149,14 @@ $ligneApport = function ($n) use ($total, $parPortion): void {
                     <tbody>
                     <?php foreach ($contributions as ['ingredient' => $ingredient, 'apports' => $apports]): ?>
                         <?php $aliment = $ingredient->getAliment(); ?>
-                        <tr>
-                            <td><a href="<?= e(url('aliments/voir', ['id' => $aliment->getId()])) ?>"><?= e($aliment->getNom()) ?></a></td>
+                        <?php $niveauAliment = $niveauxParAliment[$aliment->getId()] ?? null; ?>
+                        <tr class="<?= $niveauAliment !== null ? 'repas-conflit repas-conflit-' . e($niveauAliment) : '' ?>">
+                            <td>
+                                <a href="<?= e(url('aliments/voir', ['id' => $aliment->getId()])) ?>"><?= e($aliment->getNom()) ?></a>
+                                <?php if ($niveauAliment !== null): ?>
+                                    <span class="badge badge-conflit badge-conflit-<?= e($niveauAliment) ?> ms-1"><?= e(PatientExclusion::NIVEAUX[$niveauAliment]) ?></span>
+                                <?php endif; ?>
+                            </td>
                             <td class="text-end text-nowrap"><?= e(Format::quantite($ingredient->getQuantite(), $aliment->getUnite())) ?></td>
                             <?php foreach ($colonnes as [$code, , $unite]): ?>
                                 <td class="text-end text-nowrap"><?= Format::valeurHtml($apports->get($code), $unite) ?></td>

@@ -53,13 +53,21 @@ final class Inscription extends Model
 
     /** Champs texte lus dans le formulaire (les mots de passe sont lus à part, sans trim). */
     private const CHAMPS = ['nom', 'prenom', 'sexe', 'date_naissance', 'telephone', 'email',
-        'nutritionniste_souhaite_id', 'motif', 'consentement', self::CHAMP_PIEGE];
+        'nutritionniste_souhaite_id', 'motif', 'consentement', 'allergies', self::CHAMP_PIEGE];
 
     /** @var array<string, string> valeurs saisies */
     private array $donnees = [];
 
     private string $motDePasse;
     private string $confirmation;
+
+    /**
+     * Phase 8D : allergies ou intolérances connues (facultatif), saisies par étiquettes.
+     * @var PatientExclusion[]
+     */
+    private array $exclusions = [];
+    /** @var string[] erreurs de lecture des étiquettes */
+    private array $erreursExclusions = [];
 
     /** Vrai seulement après un appel réussi à valider() : enregistrer() l'exige. */
     private bool $validee = false;
@@ -73,6 +81,7 @@ final class Inscription extends Model
         }
         $this->motDePasse = is_string($saisie['mot_de_passe'] ?? null) ? $saisie['mot_de_passe'] : '';
         $this->confirmation = is_string($saisie['mot_de_passe_confirmation'] ?? null) ? $saisie['mot_de_passe_confirmation'] : '';
+        [$this->exclusions, $this->erreursExclusions] = PatientExclusion::depuisSaisie($saisie['exclusions'] ?? []);
     }
 
     // ------------------------------------------------------------------
@@ -120,7 +129,12 @@ final class Inscription extends Model
             ->obligatoire('mot_de_passe', 'Le mot de passe')->motDePasse('mot_de_passe')
             ->obligatoire('mot_de_passe_confirmation', 'La confirmation du mot de passe')
             ->identique('mot_de_passe', 'mot_de_passe_confirmation', 'Les deux mots de passe ne sont pas identiques.')
-            ->longueurMax('motif', Demande::MOTIF_INSCRIPTION_LONGUEUR_MAX);
+            ->longueurMax('motif', Demande::MOTIF_INSCRIPTION_LONGUEUR_MAX)
+            ->longueurMax('allergies', 2000);
+
+        if ($this->erreursExclusions !== []) {
+            $v->ajouterErreur('exclusions', implode(' ', $this->erreursExclusions));
+        }
 
         $this->verifierAge($v);
 
@@ -172,7 +186,8 @@ final class Inscription extends Model
     /**
      * Crée le compte du patient et sa demande d'inscription, dans UNE transaction (RG22) :
      * 1. ligne « utilisateur » + ligne « patient » (sans nutritionniste, consentement daté) ;
-     * 2. ligne « demande » de type inscription (souhait, motif, adresse IP).
+     * 2. allergies et exclusions déclarées (phase 8D), déclarées par le patient lui-même ;
+     * 3. ligne « demande » de type inscription (souhait, motif, adresse IP).
      * Si l'étape 2 échoue (par exemple le nutritionniste souhaité a été désactivé entre
      * l'affichage et l'envoi), l'étape 1 est annulée : aucun compte sans demande.
      *
@@ -194,8 +209,11 @@ final class Inscription extends Model
                 'sexe' => $this->donnees['sexe'],
                 'date_naissance' => $this->donnees['date_naissance'],
                 'telephone' => $this->donnees['telephone'],
+                'allergies' => $this->donnees['allergies'],
             ]);
             $patient->inscrire($this->motDePasse);
+            // Phase 8D : allergies déclarées par la personne elle-même, dans la MÊME transaction.
+            PatientExclusion::synchroniser($patient->getId(), $this->exclusions, $patient);
             Demande::creerInscription($patient, $this->getSouhaiteId(), $this->donnees['motif'], $adresseIp);
             return $patient;
         });
@@ -216,6 +234,12 @@ final class Inscription extends Model
         $valeurs = $this->donnees;
         unset($valeurs[self::CHAMP_PIEGE]);
         return $valeurs;
+    }
+
+    /** Étiquettes à réafficher après une erreur (noms relus en base). @return array[] */
+    public function getEtiquettes(): array
+    {
+        return array_map(fn (PatientExclusion $e) => $e->versEtiquette(), $this->exclusions);
     }
 
     /** Nutritionniste souhaité (null = « Sans préférence »). */

@@ -51,13 +51,13 @@ try {
     executerSchema($serveur);
     verifier('deuxième exécution sans erreur', executerSchema($serveur) > 0);
     $tables = $serveur->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '" . BASE_TEST . "'")->fetchColumn();
-    verifierEgal('17 tables (dont demande et affectation, phase 8A ; retour_programme et avis_repas, phase 8C)', 17, (int) $tables);
+    verifierEgal('20 tables (dont demande et affectation, phase 8A ; retour_programme et avis_repas, phase 8C ; allergene, allergene_aliment et patient_exclusion, phase 8D)', 20, (int) $tables);
     $nonInnodb = $serveur->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '" . BASE_TEST
         . "' AND (engine <> 'InnoDB' OR table_collation <> 'utf8mb4_unicode_ci')")->fetchColumn();
     verifierEgal('toutes en InnoDB / utf8mb4_unicode_ci', 0, (int) $nonInnodb);
     $cascades = $serveur->query("SELECT GROUP_CONCAT(constraint_name ORDER BY constraint_name) FROM information_schema.referential_constraints
         WHERE constraint_schema = '" . BASE_TEST . "' AND delete_rule = 'CASCADE'")->fetchColumn();
-    verifierEgal('CASCADE seulement pour les lignes enfants', 'fk_aliment_nutriment_aliment,fk_avis_repas_retour,fk_ingredient_recette,'
+    verifierEgal('CASCADE seulement pour les lignes enfants', 'fk_aliment_nutriment_aliment,fk_allergene_aliment_aliment,fk_allergene_aliment_allergene,fk_avis_repas_retour,fk_ingredient_recette,'
         . 'fk_repas_programme_programme,fk_suivi_repas_repas_programme', $cascades);
     $setNull = $serveur->query("SELECT GROUP_CONCAT(constraint_name ORDER BY constraint_name) FROM information_schema.referential_constraints
         WHERE constraint_schema = '" . BASE_TEST . "' AND delete_rule = 'SET NULL'")->fetchColumn();

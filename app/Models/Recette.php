@@ -266,6 +266,14 @@ class Recette extends Model
             $criteres['origine'] ?? null,
             null
         );
+        // Phase 8D : « Exclure les recettes contenant les exclusions de ce patient ».
+        // Le contrôleur ne place exclure_patient_id dans les critères qu'APRÈS avoir vérifié
+        // l'accès au patient (RG28) : cette valeur ne vient jamais directement de la saisie.
+        // Même sous-requête que PatientExclusion::conflitsPourRecettes() (RG26 compris).
+        if (isset($criteres['exclure_patient_id'])) {
+            $where .= ' AND r.id NOT IN (' . PatientExclusion::SQL_RECETTES_EXCLUES . ')';
+            $parametres['exclusion_patient'] = (int) $criteres['exclure_patient_id'];
+        }
 
         // Étape 6 : une condition HAVING par critère saisi, par exemple « energie <= :energie_max ».
         // Le nom de colonne et l'opérateur viennent de la constante CRITERES (liste blanche).

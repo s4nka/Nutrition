@@ -14,7 +14,10 @@ use App\Models\CategorieRecette;
 use App\Models\Ingredient;
 use App\Models\Nutriment;
 use App\Models\Nutritionniste;
+use App\Models\Patient;
+use App\Models\PatientExclusion;
 use App\Models\Recette;
+use App\Models\Utilisateur;
 
 /**
  * Recettes (nutritionnistes et chef).
@@ -67,7 +70,25 @@ final class RecetteController extends Controller
     {
         $recette = $this->trouverRecette();
         $total = $recette->calculerApports();
+        // Phase 8D (RG27) : fiche ouverte depuis le contexte d'un patient (grille du programme) :
+        // ses exclusions contenues dans la recette sont signalées. RG28 : seulement pour un
+        // patient que l'utilisateur suit (ou le chef) ; sinon 403.
+        $patientContexte = null;
+        $conflits = [];
+        if (isset($_GET['patient'])) {
+            $patientContexte = Utilisateur::trouverParId($this->idDepuisUrl('patient'));
+            $utilisateur = $this->getUtilisateur();
+            if (!$patientContexte instanceof Patient) {
+                $this->afficherErreur(404);
+            }
+            if (!$utilisateur instanceof Nutritionniste || !$utilisateur->peutGererPatient($patientContexte)) {
+                $this->afficherErreur(403, 'Ce patient est suivi par un autre nutritionniste : vous n\'avez pas accès à ses allergies.');
+            }
+            $conflits = PatientExclusion::conflitsDuPatient($patientContexte->getId(), [$recette->getId()])[$recette->getId()] ?? [];
+        }
         $this->render('recettes/voir', [
+            'patientContexte' => $patientContexte,
+            'conflits' => $conflits,
             'titre' => $recette->getNom(),
             'recette' => $recette,
             'contributions' => $recette->calculerContributions(),

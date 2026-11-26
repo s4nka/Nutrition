@@ -92,7 +92,7 @@ $filtreActif = $recherche !== '' || $etat !== 'actif' || $filtreNutritionniste !
                     <tr>
                         <td>
                             <a href="<?= e(url('patients/voir', ['id' => $p->getId()])) ?>" class="fw-semibold text-decoration-none"><?= e($p->getNom() . ' ' . $p->getPrenom()) ?></a>
-                            <?php if ($p->getAllergies() !== null): ?>
+                            <?php if ($p->getAllergies() !== null || isset($patientsAvecExclusions[$p->getId()])): ?>
                                 <i class="bi bi-exclamation-triangle-fill text-accent ms-1" title="Allergies ou aliments à éviter" aria-label="Allergies ou aliments à éviter"></i>
                             <?php endif; ?>
                         </td>

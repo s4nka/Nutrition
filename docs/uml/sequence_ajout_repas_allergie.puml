@@ -1,0 +1,116 @@
+@startuml sequence_ajout_repas_allergie
+' ============================================================
+' Séquence — Ajout d'une recette qui contient un allergène du patient (phase 8D, RG26–RG28)
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 11
+skinparam ActorBorderColor #2E7D5B
+skinparam ActorBackgroundColor #EAF4EF
+skinparam ParticipantBackgroundColor #EAF4EF
+skinparam ParticipantBorderColor #2E7D5B
+skinparam DatabaseBackgroundColor #EAF4EF
+skinparam DatabaseBorderColor #2E7D5B
+skinparam SequenceLifeLineBorderColor #8FB9A6
+skinparam SequenceGroupBorderColor #8FB9A6
+skinparam SequenceGroupHeaderFontColor #2E7D5B
+skinparam SequenceBoxBorderColor #8FB9A6
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+autonumber "<b>0."
+hide footbox
+
+title Nutrition — Séquence : ajout d'une recette contenant un allergène du patient (RG27)
+
+actor "Nutritionniste" as U
+participant "Vue programmes/voir\n(programme-editeur.js,\nconfirmation-allergie.js)" as V <<View>>
+participant "ProgrammeController" as C <<Controller>>
+participant "Nutritionniste\n(utilisateur connecté)" as UC <<Model>>
+participant "Programme" as P <<Model>>
+participant "PatientExclusion" as PE <<Model>>
+participant "ConflitExclusion" as CE <<Model>>
+database "MySQL" as DB <<Database>>
+
+== 1. Fenêtre « Ajouter une recette » : badges et filtre ==
+U -> V : ouvre la fenêtre d'une case\n(« Exclure les recettes… » décochée)
+V -> C : GET programmes/recettes-json&id=…&exclure=0
+activate C
+C -> UC : peutGererPatient(programme.patient)
+UC --> C : true (sinon 403 — RG15, RG28)
+C -> PE : conflitsPourRecettes([patient], recettes de la liste)
+activate PE
+PE -> DB : <b>UNE</b> requête : patient_exclusion\n→ allergene_aliment (RG26) → ingredient
+DB --> PE : lignes (recette, aliment, famille, niveau)
+PE -> CE : new ConflitExclusion(…) pour chaque ligne
+PE --> C : patient → recette → ConflitExclusion[]
+deactivate PE
+C --> V : JSON recettes + conflits + niveau
+deactivate C
+V --> U : badge rouge « Contient : Amande (Fruits à coque)\n— allergie de Lina »
+
+== 2. Ajout sans confirmation : refusé par le serveur ==
+U -> V : clique « Ajouter »
+V -> C : POST programmes/ajouter-repas-json\n(date, type, recette_id, X-CSRF-Token)
+activate C
+C -> PE : conflitsDuPatient(patient, [recette])
+PE -> DB : SELECT … (même jointure)
+PE --> C : [conflit « allergie »]
+C -> CE : contientAllergie(conflits)
+CE --> C : true
+C --> V : <b>409</b> { confirmation_requise, erreur, conflits }
+deactivate C
+note right of C : RG27 : rien n'est écrit ;\nle contrôle est fait par le SERVEUR\n(un appel direct reçoit aussi 409).
+V --> U : fenêtre ROUGE « Allergie du patient »\n(plat, aliment, allergie)
+
+alt « Ne pas ajouter »
+  U -> V : ferme la fenêtre
+  V --> U : retour à la fenêtre « Ajouter une recette »
+else « Ajouter quand même »
+  U -> V : confirme
+  V -> C : POST programmes/ajouter-repas-json\n(…, confirmer_allergie = 1)
+  activate C
+  C -> PE : conflitsDuPatient(patient, [recette])
+  PE --> C : [conflit « allergie »]
+  C -> P : ajouterRepas(date, type, recette, portions)
+  activate P
+  note right of P : RG08, RG14, RG16, RG17\ninchangées
+  P -> DB : INSERT INTO repas_programme …
+  P --> C : repas
+  deactivate P
+  C --> V : 200 { message « … Attention : Contient … », type avertissement,\nsemaine (avec les badges de la grille) }
+  deactivate C
+  V --> U : grille redessinée, toast d'avertissement
+end
+
+== 3. Proposer au patient : résumé des conflits ==
+U -> V : clique « Proposer au patient »
+V -> C : GET programmes/conflits-json&id=…
+activate C
+C -> P : getRepasEnConflit()
+activate P
+P -> DB : repas du programme (1 requête)
+P -> PE : conflitsDuPatient(patient, recettes)
+PE -> DB : 1 requête
+P --> C : repas en conflit
+deactivate P
+C --> V : JSON (date, repas, plat, aliment, niveau ; allergie = true)
+deactivate C
+V --> U : tableau des repas + case « J'ai vérifié ces repas »
+U -> V : coche la case, confirme
+V -> C : POST programmes/proposer (confirmer_conflits = 1, csrf)
+activate C
+C -> P : getRepasEnConflit() → allergie ?
+note right of C : sans confirmer_conflits = 1 :\nmessage d'erreur, rien ne change
+C -> P : proposer()
+P -> DB : UPDATE programme SET statut = 'propose' …
+C --> U : redirection vers l'éditeur (lecture seule)
+deactivate C
+
+@enduml

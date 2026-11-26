@@ -6,6 +6,7 @@ namespace App\Core;
 
 use App\Controllers\AccueilController;
 use App\Controllers\AlimentController;
+use App\Controllers\AllergeneController;
 use App\Controllers\AuthController;
 use App\Controllers\InscriptionController;
 use App\Controllers\CategorieAlimentController;
@@ -20,6 +21,7 @@ use App\Controllers\RecetteController;
 use App\Controllers\SuiviController;
 use App\Controllers\EspacePatientController;
 use App\Controllers\ErreurController;
+use App\Controllers\ExclusionController;
 use App\Controllers\NutritionnisteController;
 use App\Controllers\TableauDeBordController;
 
@@ -56,6 +58,13 @@ final class Router
         // Mon compte (tous les rôles)
         'compte/index' => [CompteController::class, 'index', [self::CHEF, self::NUTRITIONNISTE, self::PATIENT]],
         'compte/mot-de-passe' => [CompteController::class, 'motDePasse', [self::CHEF, self::NUTRITIONNISTE, self::PATIENT]],
+        // Phase 8D : le patient déclare SES allergies et exclusions dans « Mon compte ».
+        'compte/exclusions' => [CompteController::class, 'exclusions', [self::PATIENT]],
+
+        // Phase 8D : suggestions de la saisie par étiquettes (familles d'allergènes puis aliments).
+        // Utilisateurs connectés, et visiteur qui a ouvert le formulaire d'inscription : la route est
+        // donc « publique » pour le routeur, et le contrôleur fait la vérification lui-même.
+        'exclusions/suggestions-json' => [ExclusionController::class, 'suggestionsJson', self::PUBLIQUE],
 
         // Tableau de bord de l'équipe
         'tableau-de-bord/index' => [TableauDeBordController::class, 'index', [self::CHEF, self::NUTRITIONNISTE]],
@@ -129,6 +138,7 @@ final class Router
         'programmes/copier-jour-json' => [ProgrammeController::class, 'copierJourJson', [self::CHEF, self::NUTRITIONNISTE]],
         'programmes/copier-semaine-json' => [ProgrammeController::class, 'copierSemaineJson', [self::CHEF, self::NUTRITIONNISTE]],
         'programmes/vider-jour-json' => [ProgrammeController::class, 'viderJourJson', [self::CHEF, self::NUTRITIONNISTE]],
+        'programmes/conflits-json' => [ProgrammeController::class, 'conflitsJson', [self::CHEF, self::NUTRITIONNISTE]],
         'programmes/suivi' => [ProgrammeController::class, 'suivi', [self::CHEF, self::NUTRITIONNISTE]],
 
         // Paramètres (chef uniquement) : nutriments suivis et catégories d'aliments
@@ -141,6 +151,18 @@ final class Router
         'categories-aliments/enregistrer' => [CategorieAlimentController::class, 'enregistrer', [self::CHEF]],
         'categories-aliments/renommer' => [CategorieAlimentController::class, 'renommer', [self::CHEF]],
         'categories-aliments/supprimer' => [CategorieAlimentController::class, 'supprimer', [self::CHEF]],
+        // Phase 8D : familles d'allergènes et leurs aliments (chef)
+        'allergenes/liste' => [AllergeneController::class, 'liste', [self::CHEF]],
+        'allergenes/creer' => [AllergeneController::class, 'creer', [self::CHEF]],
+        'allergenes/enregistrer' => [AllergeneController::class, 'enregistrer', [self::CHEF]],
+        'allergenes/voir' => [AllergeneController::class, 'voir', [self::CHEF]],
+        'allergenes/modifier' => [AllergeneController::class, 'modifier', [self::CHEF]],
+        'allergenes/mettre-a-jour' => [AllergeneController::class, 'mettreAJour', [self::CHEF]],
+        'allergenes/supprimer' => [AllergeneController::class, 'supprimer', [self::CHEF]],
+        'allergenes/ajouter-aliment' => [AllergeneController::class, 'ajouterAliment', [self::CHEF]],
+        'allergenes/retirer-aliment' => [AllergeneController::class, 'retirerAliment', [self::CHEF]],
+        'allergenes/apercu-mot-cle-json' => [AllergeneController::class, 'apercuMotCleJson', [self::CHEF]],
+        'allergenes/ajouter-aliments' => [AllergeneController::class, 'ajouterAliments', [self::CHEF]],
 
         // Espace patient — chaque programme et chaque repas : ceux du patient connecté, jamais un brouillon.
         // RG22 : un patient sans nutritionniste (inscription en ligne en attente ou refusée) est

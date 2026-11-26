@@ -41,10 +41,18 @@ $objectifs = [
     </div>
 <?php endif; ?>
 
-<?php if ($patient->getAllergies() !== null): ?>
+<?php if ($patient->aDesExclusions()): ?>
     <div class="alert alert-warning d-flex gap-2" role="note">
         <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-        <div><strong>Allergies ou aliments à éviter :</strong> <?= e($patient->getAllergies()) ?></div>
+        <div class="flex-grow-1">
+            <strong class="d-block mb-1">Allergies et aliments à éviter</strong>
+            <?php
+            $exclusions = $patient->getExclusions();
+            $avecDeclarant = false;
+            $autresPrecisions = $patient->getAllergies();
+            require RACINE . '/app/Views/partials/exclusions_lecture.php';
+            ?>
+        </div>
     </div>
 <?php endif; ?>
 

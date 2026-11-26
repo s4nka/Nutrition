@@ -86,10 +86,14 @@ class Nutritionniste extends Utilisateur
      * Le paramètre $referent ne sert qu'au chef (il est ignoré ici : un nutritionniste
      * ne crée des patients que pour lui-même).
      */
-    public function creerPatient(array $donnees, string $motDePasseProvisoire, ?Nutritionniste $referent = null): Patient
+    public function creerPatient(array $donnees, string $motDePasseProvisoire, ?Nutritionniste $referent = null, ?array $exclusions = null): Patient
     {
         $patient = new Patient();
         $patient->modifierInformations($donnees);
+        if ($exclusions !== null) {
+            // Phase 8D : allergies et exclusions enregistrées dans la même transaction que le dossier.
+            $patient->definirExclusions($exclusions, $this);
+        }
         $patient->setNutritionnisteId($this->id);
         $patient->creer($motDePasseProvisoire, $this->id);
         return $patient;

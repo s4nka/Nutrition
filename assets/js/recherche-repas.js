@@ -58,6 +58,20 @@ document.addEventListener('DOMContentLoaded', function () {
         const motifs = refus[document.getElementById('ajoutRecetteId').value];
         zone.textContent = motifs ? 'Déjà refusé par le patient : ' + motifs : '';
         zone.classList.toggle('d-none', !motifs);
+
+        // Phase 8D (RG27) : la recette contient-elle une exclusion du patient de ce programme ?
+        const zoneConflit = document.getElementById('ajoutConflit');
+        let conflits = {};
+        try {
+            conflits = JSON.parse(option.dataset.conflits || '{}');
+        } catch (e) {
+            conflits = {};
+        }
+        const conflit = conflits[document.getElementById('ajoutRecetteId').value];
+        zoneConflit.textContent = conflit ? conflit.textes.join(' ; ') : '';
+        zoneConflit.className = 'alert py-2 small alerte-conflit' + (conflit
+            ? ' alerte-conflit-' + conflit.niveau + (conflit.niveau === 'allergie' ? ' alert-danger' : ' alert-warning')
+            : ' d-none');
     }
 
     function afficherErreur(message) {
@@ -74,6 +88,9 @@ document.addEventListener('DOMContentLoaded', function () {
     // Ouverture : on retient la recette du bouton cliqué.
     fenetre.addEventListener('show.bs.modal', function (evenement) {
         const declencheur = evenement.relatedTarget;
+        if (!declencheur) {
+            return;   // fenêtre rouverte après la fenêtre d'allergie : on garde la saisie
+        }
         document.getElementById('ajoutRecetteId').value = declencheur.dataset.recetteId;
         document.getElementById('ajoutRecetteNom').textContent = declencheur.dataset.recetteNom;
         afficherErreur('');
@@ -87,8 +104,13 @@ document.addEventListener('DOMContentLoaded', function () {
         adapterAvertissementRefus();
     });
 
-    formulaire.addEventListener('submit', async function (e) {
+    formulaire.addEventListener('submit', function (e) {
         e.preventDefault();
+        envoyer(false);
+    });
+
+    /** Envoi de l'ajout ; confirmation = vrai après « Ajouter quand même » (allergie, RG27). */
+    async function envoyer(confirmation) {
         afficherErreur('');
         if (!champDate.value) {
             afficherErreur('Choisissez une date.');
@@ -101,6 +123,9 @@ document.addEventListener('DOMContentLoaded', function () {
         donnees.append('date', champDate.value);
         donnees.append('type', document.getElementById('ajoutType').value);
         donnees.append('nb_portions', document.getElementById('ajoutPortionsProgramme').value);
+        if (confirmation) {
+            donnees.append('confirmer_allergie', '1');
+        }
 
         chargement(true);
         try {
@@ -115,8 +140,20 @@ document.addEventListener('DOMContentLoaded', function () {
             } catch (erreurLecture) {
                 json = {};   // réponse qui n'est pas du JSON (erreur du serveur)
             }
+            if (reponse.status === 409 && json.confirmation_requise) {
+                // Allergie du patient : fenêtre rouge, puis nouvel envoi avec la confirmation.
+                const modalAjout = bootstrap.Modal.getOrCreateInstance(fenetre);
+                modalAjout.hide();
+                confirmerAllergie(json, function () {
+                    envoyer(true);
+                }, function () {
+                    modalAjout.show();
+                });
+                return;
+            }
             if (!reponse.ok) {
                 afficherErreur(json.erreur || 'L\'ajout n\'a pas pu être effectué. Réessayez.');
+                bootstrap.Modal.getOrCreateInstance(fenetre).show();   // fermée si l'envoi suivait une confirmation
                 return;
             }
             bootstrap.Modal.getOrCreateInstance(fenetre).hide();
@@ -126,7 +163,7 @@ document.addEventListener('DOMContentLoaded', function () {
         } finally {
             chargement(false);
         }
-    });
+    }
 
     /** Lien vers l'éditeur, ouvert à la semaine de la date choisie (semaines de 7 jours depuis le début). */
     function lienVersSemaine(option, date) {

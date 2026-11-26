@@ -157,7 +157,7 @@ const PATIENTS_DEMO = [
         ['prenom' => 'Lina', 'nom' => 'Hamidi', 'email' => 'l.hamidi@patient.dz', 'sexe' => 'femme',
             'date_naissance' => '2009-06-21', 'telephone' => null, 'taille_cm' => 160.0, 'poids_kg' => 50.0,
             'niveau_activite' => 'tres_actif', 'objectif' => 'maintien',
-            'allergies' => 'Arachides et fruits à coque (amandes, noisettes, noix). Allergie sévère : lire les étiquettes.',
+            'allergies' => 'Lire les étiquettes : traces possibles dans les pâtisseries et les biscuits.',
             'notes' => 'Lycéenne, pratique la natation. Suivi en lien avec ses parents.'],
     ],
     'chef@nutrition.dz' => [

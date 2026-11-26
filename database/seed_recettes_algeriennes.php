@@ -94,6 +94,7 @@ const ALIMENTS_CIQUAL = [
     'sucre' => [31016, 'Sucre blanc'],
     'miel' => [31008, 'Miel'],
     'datte' => [13011, 'Datte, chair et peau, sans noyau, sèche'],
+    'amande' => [15041, 'Amande, émondée, sans sel ajouté'],
     'raisin_sec' => [13046, 'Raisin sec'],
     'cafe' => [18004, 'Café, non instantané, sans sucres ajoutés, prêt à boire'],
     'orange' => [13034, 'Orange, chair sans peau, sans pépins, crue'],
@@ -532,6 +533,17 @@ const RECETTES = [
         'etapes' => [
             'Servir le lben bien frais dans un verre.',
             'Accompagner de 5 dattes dénoyautées.',
+        ],
+    ],
+    [
+        // Phase 8D : la seule recette de la bibliothèque qui contient des fruits à coque
+        // (sert à montrer l'avertissement d'allergie, RG27, avec la patiente Lina).
+        'nom' => 'Collation dattes, lben et amandes', 'categorie' => 'Collation', 'origine' => 'traditionnelle', 'portions' => 1, 'temps' => 2,
+        'description' => 'Collation énergétique pour les sportifs : lben, dattes et une petite poignée d\'amandes.',
+        'ingredients' => ['lben' => 200, 'datte' => 40, 'amande' => 20],
+        'etapes' => [
+            'Servir le lben bien frais dans un bol.',
+            'Ajouter 4 dattes dénoyautées coupées en morceaux et une quinzaine d\'amandes émondées.',
         ],
     ],
     [

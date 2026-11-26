@@ -42,6 +42,9 @@ rectangle "Application Nutrition — Administration" {
   package "Paramètres" {
     usecase "Gérer les catégories\nd'aliments" as AD2
     usecase "Gérer les nutriments suivis" as AD3
+    usecase "Gérer les familles\nd'allergènes (phase 8D)" as AD10
+    usecase "Gérer les aliments\nd'une famille" as AD10a
+    usecase "Proposer des aliments\npar mot-clé (aperçu)" as AD10b
   }
 
   package "Patients de la clinique" {
@@ -70,6 +73,7 @@ rectangle "Application Nutrition — Administration" {
 C -- AD1
 C -- AD2
 C -- AD3
+C -- AD10
 C -- AD5
 C -- AD7
 C -- AD8
@@ -86,6 +90,16 @@ DM1 <.. DM1b : <<extend>>
 DM1 <.. DM1c : <<extend>>
 DM1 <.. DM1d : <<extend>>
 DM1a ..> AD6 : <<include>>
+AD10 <.. AD10a : <<extend>>
+AD10a <.. AD10b : <<extend>>
+
+note as NOTE_RG26
+  <b>Familles d'allergènes</b> (phase 8D)
+  RG26 : exclure une famille exclut tous ses
+  aliments. Les liens sont enregistrés ; les
+  mots-clés ne servent qu'à un aperçu, que le
+  chef coche avant l'ajout.
+end note
 
 note as NOTE_RG22
   <b>Valider une inscription</b> (phase 8B)

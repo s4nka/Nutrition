@@ -90,6 +90,10 @@ document.addEventListener('DOMContentLoaded', function () {
         try {
             const reponse = await fetch(url, options);
             const json = await reponse.json();
+            // Phase 8D (RG27) : recette avec un allergène du patient → confirmation demandée (409).
+            if (reponse.status === 409 && json.confirmation_requise) {
+                return json;
+            }
             if (!reponse.ok) {
                 afficherToast(json.erreur || 'L\'action n\'a pas pu être effectuée.', 'erreur');
                 return null;
@@ -146,6 +150,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const reponse = await appeler(url, donnees);
         occuper(bouton, false);
         grilleOccupee(false);
+        if (reponse && reponse.confirmation_requise) {
+            return reponse;   // rien n'a été ajouté : l'appelant demande la confirmation
+        }
         if (reponse) {
             semaine = reponse.semaine;
             dessiner();
@@ -224,7 +231,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     /** Une recette dans une case : nom (lien vers la fiche), portions, énergie, remarque, menu. */
     function dessinerRepas(r, jour, type) {
-        const li = element('li', 'repas' + (r.verrouille ? ' repas-verrouille repas-suivi-' + r.suivi : '') + (r.avis ? ' repas-avis' : ''));
+        const li = element('li', 'repas' + (r.verrouille ? ' repas-verrouille repas-suivi-' + r.suivi : '') + (r.avis ? ' repas-avis' : '')
+            + (r.conflit_niveau ? ' repas-conflit repas-conflit-' + r.conflit_niveau : ''));
         const texte = element('div', 'repas-texte');
         const lien = element('a', 'repas-nom', r.nom);
         lien.href = r.url;
@@ -244,6 +252,10 @@ document.addEventListener('DOMContentLoaded', function () {
             avis.appendChild(icone('hand-thumbs-down-fill'));
             avis.appendChild(document.createTextNode(' ' + r.avis));
             texte.appendChild(avis);
+        }
+        if (r.conflit_niveau) {
+            // Phase 8D (RG27) : « Contient : arachide — allergie de Lina ».
+            texte.appendChild(badgeConflits(r.conflits, r.conflit_niveau));
         }
         li.appendChild(texte);
 
@@ -414,7 +426,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     async function chercherRecettes() {
         const parametres = new URLSearchParams();
-        champsRecherche.forEach(function (champ) { parametres.append(champ.dataset.critere, champ.value); });
+        champsRecherche.forEach(function (champ) {
+            // Case « Exclure les recettes contenant les exclusions de ce patient » (phase 8D).
+            parametres.append(champ.dataset.critere, champ.type === 'checkbox' ? (champ.checked ? '1' : '0') : champ.value);
+        });
         const numero = ++numeroRecherche;
         const attente = element('p', 'text-body-secondary small');
         const indicateur = element('span', 'spinner-border spinner-border-sm me-2');
@@ -456,19 +471,36 @@ document.addEventListener('DOMContentLoaded', function () {
             badge.appendChild(document.createTextNode(' Déjà refusé par le patient : ' + r.refus));
             texte.appendChild(badge);
         }
+        if (r.conflit_niveau) {
+            // Phase 8D (RG27) : la recette contient une exclusion du patient.
+            texte.appendChild(badgeConflits(r.conflits, r.conflit_niveau));
+        }
         ligne.appendChild(texte);
-        const bouton = element('button', 'btn btn-primary btn-sm');
+        const bouton = element('button', 'btn btn-' + (r.conflit_niveau === 'allergie' ? 'outline-danger' : 'primary') + ' btn-sm');
         bouton.type = 'button';
         bouton.appendChild(icone('plus-lg'));
         bouton.appendChild(document.createTextNode(' Ajouter'));
         bouton.setAttribute('aria-label', 'Ajouter « ' + r.nom + ' »');
         bouton.addEventListener('click', async function () {
-            const reponse = await modifier(urls.urlAjouter, {
+            const champs = {
                 date: caseCourante.date,
                 type: caseCourante.type,
                 recette_id: r.id,
                 nb_portions: document.getElementById('ajoutPortions').value
-            }, bouton);
+            };
+            const reponse = await modifier(urls.urlAjouter, champs, bouton);
+            if (reponse && reponse.confirmation_requise) {
+                // RG27 : allergie → fenêtre rouge ; l'ajout n'est refait qu'après « Ajouter quand même ».
+                const fenetreAjout = bootstrap.Modal.getOrCreateInstance(modalAjout);
+                fenetreAjout.hide();
+                confirmerAllergie(reponse, function () {
+                    champs.confirmer_allergie = '1';
+                    modifier(urls.urlAjouter, champs, null);
+                }, function () {
+                    fenetreAjout.show();
+                });
+                return;
+            }
             if (reponse) {
                 bootstrap.Modal.getOrCreateInstance(modalAjout).hide();
             }

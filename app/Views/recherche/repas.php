@@ -3,7 +3,9 @@
  * « Rechercher un repas » : recettes filtrées sur leurs apports par portion (§3.4).
  * Variables : $resultats (Recette::rechercherParCriteres()), $total, $criteres (critères retenus),
  *             $saisie ($_GET, pour réafficher les champs), $erreurs, $tri, $categories, $unites,
- *             $programmes (Programme[] modifiables), $programmePreselectionne, $choixPortions, $pagination.
+ *             $programmes (Programme[] modifiables), $programmePreselectionne, $choixPortions, $pagination,
+ *             phase 8D : $patientPreselectionne, $exclure (case cochée), $conflitsParPatient
+ *             (patient => recette => [niveau, textes] : aliments exclus contenus dans les recettes de la page).
  */
 use App\Core\Csrf;
 use App\Core\Format;
@@ -11,7 +13,7 @@ use App\Models\Recette;
 use App\Models\RepasProgramme;
 
 $filAriane = [['Tableau de bord', 'tableau-de-bord/index'], ['Rechercher un repas', null]];
-$scripts = ['js/recherche-repas.js'];
+$scripts = ['js/confirmation-allergie.js', 'js/recherche-repas.js'];
 
 // Champs des critères par portion : [nom du champ, libellé, unité, exemple].
 $champsCriteres = [
@@ -49,6 +51,17 @@ $rechercheActive = $filtres !== [] || $saisieDe('q') !== '' || isset($criteres['
     <input type="hidden" name="route" value="recherche/repas">
     <?php if ($programmePreselectionne !== null): ?>
         <input type="hidden" name="programme" value="<?= e((string) $programmePreselectionne) ?>">
+    <?php endif; ?>
+    <?php if ($patientPreselectionne !== null && $patientPreselectionne->getExclusions() !== []): ?>
+        <?php // Phase 8D : cochée par défaut ; « exclure_envoye » distingue « décochée » de « jamais envoyée ». ?>
+        <input type="hidden" name="exclure_envoye" value="1">
+        <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" id="exclure" name="exclure" value="1" <?= $exclure ? 'checked' : '' ?>>
+            <label class="form-check-label" for="exclure">
+                Exclure les recettes contenant les exclusions de <?= e($patientPreselectionne->getPrenom()) ?>
+                <span class="small text-body-secondary">(<?= e(implode(', ', array_map(fn ($x) => $x->getNom(), $patientPreselectionne->getExclusions()))) ?>)</span>
+            </label>
+        </div>
     <?php endif; ?>
     <div class="row g-2 align-items-end mb-2">
         <div class="col-lg-4">
@@ -157,6 +170,13 @@ $rechercheActive = $filtres !== [] || $saisieDe('q') !== '' || isset($criteres['
                                     <?= e($r['categorie']) ?> · <?= e(Recette::ORIGINES[$r['origine']] ?? $r['origine']) ?>
                                     · <?= e((string) $r['nb_portions']) ?> portion<?= $r['nb_portions'] > 1 ? 's' : '' ?>
                                 </span>
+                                <?php $conflitRecette = $patientPreselectionne !== null ? ($conflitsParPatient[$patientPreselectionne->getId()][$r['id']] ?? null) : null; ?>
+                                <?php if ($conflitRecette !== null): ?>
+                                    <?php // Phase 8D (RG27) : avertissement pour le patient du programme choisi. ?>
+                                    <span class="badge badge-conflit badge-conflit-<?= e($conflitRecette['niveau']) ?> mt-1" title="<?= e(implode("\n", $conflitRecette['textes'])) ?>">
+                                        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> <?= e($conflitRecette['textes'][0]) ?>
+                                    </span>
+                                <?php endif; ?>
                             </td>
                             <?php foreach ($colonnes as [$code, $libelle]): ?>
                                 <td class="text-end text-nowrap <?= isset($filtres[$code]) ? 'critere-actif' : '' ?>">
@@ -217,6 +237,7 @@ $rechercheActive = $filtres !== [] || $saisieDe('q') !== '' || isset($criteres['
                                         data-url-ajouter="<?= e(url('programmes/ajouter-repas-json', ['id' => $p->getId()])) ?>"
                                         data-url-voir="<?= e(url('programmes/voir', ['id' => $p->getId()])) ?>"
                                         data-refus="<?= e(json_encode((object) ($refusParPatient[$p->getPatientId()] ?? []), JSON_UNESCAPED_UNICODE)) ?>"
+                                        data-conflits="<?= e(json_encode((object) ($conflitsParPatient[$p->getPatientId()] ?? []), JSON_UNESCAPED_UNICODE)) ?>"
                                         <?= $p->getId() === $programmePreselectionne ? 'selected' : '' ?>>
                                     <?= e($p->getPatientNom() . ' — ' . $p->getTitre() . ' (' . $p->getLibelleStatut() . ', du '
                                         . Format::date($p->getDateDebut()) . ' au ' . Format::date($p->getDateFin()) . ')') ?>
@@ -226,6 +247,7 @@ $rechercheActive = $filtres !== [] || $saisieDe('q') !== '' || isset($criteres['
                         <div class="form-text">Programmes en brouillon, à revoir ou actifs de vos patients (un programme proposé au patient est en lecture seule).</div>
                     </div>
                     <div class="alert alert-warning py-2 small d-none" role="status" id="ajoutRefus"></div>
+                    <div class="alert py-2 small d-none alerte-conflit" role="status" id="ajoutConflit"></div>
                     <div class="row g-2">
                         <div class="col-sm-6">
                             <label for="ajoutDate" class="form-label">Date <span class="text-danger" aria-hidden="true">*</span></label>
@@ -264,3 +286,5 @@ $rechercheActive = $filtres !== [] || $saisieDe('q') !== '' || isset($criteres['
 </div>
 
 <div class="toast-container position-fixed bottom-0 end-0 p-3" id="zoneToasts" aria-live="polite" aria-atomic="false"></div>
+
+<?php require RACINE . '/app/Views/partials/modal_allergie.php'; ?>

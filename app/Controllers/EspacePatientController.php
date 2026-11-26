@@ -6,8 +6,10 @@ namespace App\Controllers;
 
 use App\Core\Controller;
 use App\Core\Format;
+use App\Models\ConflitExclusion;
 use App\Models\Nutriment;
 use App\Models\Patient;
+use App\Models\PatientExclusion;
 use App\Models\Programme;
 use App\Models\RepasProgramme;
 
@@ -31,6 +33,9 @@ final class EspacePatientController extends Controller
 
     /** Nombre de jours montrés après aujourd'hui (« les jours suivants »). */
     private const JOURS_SUIVANTS = 3;
+
+    /** @var array<int, ConflitExclusion[]> recette => exclusions du patient qu'elle contient (chargerConflits()) */
+    private array $conflits = [];
 
     // ------------------------------------------------------------------
     // Pages
@@ -75,6 +80,7 @@ final class EspacePatientController extends Controller
         if ($programme !== null) {
             $unites = $this->unites();
             $repasDuJour = $programme->getRepasDuJour($aujourdhui);
+            $this->chargerConflits($patient, $repasDuJour);
             $donnees['jour'] = $this->donneesJour($programme, $aujourdhui, $repasDuJour, $unites);
             // Jours suivants : une seule requête pour les 3 jours.
             $demain = (new \DateTimeImmutable('tomorrow'));
@@ -116,7 +122,9 @@ final class EspacePatientController extends Controller
             $numero = $programme->numeroSemaineDe($aujourdhui);
         }
         $parJour = [];
-        foreach ($programme->getRepasSemaine($numero) as $repas) {
+        $repasSemaine = $programme->getRepasSemaine($numero);
+        $this->chargerConflits($patient, $repasSemaine);
+        foreach ($repasSemaine as $repas) {
             $parJour[$repas->getDateRepas()][] = $repas;
         }
         $unites = $this->unites();
@@ -150,6 +158,7 @@ final class EspacePatientController extends Controller
         }
         $programme = $this->programmeDuPatient($patient, $repas->getProgrammeId());
         $recette = $repas->getRecette();
+        $this->chargerConflits($patient, [$repas]);
         $this->render('patient/repas', [
             'titre' => $recette->getNom(),
             'repas' => $repas,
@@ -244,7 +253,33 @@ final class EspacePatientController extends Controller
             'futur' => $repas->getDateRepas() > (new \DateTimeImmutable('today'))->format('Y-m-d'),
             // RG24 : repas antérieur à l'acceptation (ou programme pas encore accepté) : jamais suivi.
             'avant_acceptation' => $repas->getDateRepas() < ($programme->getDebutSuivi() ?? '9999-12-31'),
+            // Phase 8D (RG27) : « Ce plat contient « Lait » : parlez-en à votre nutritionniste. »
+            'alerte' => $this->alerteExclusion($repas),
+            'alerte_niveau' => ConflitExclusion::niveauLePlusGrave($this->conflits[$repas->getRecette()->getId()] ?? []),
         ];
+    }
+
+    /**
+     * Phase 8D : charge, en UNE requête, les exclusions du patient contenues dans les recettes
+     * de ces repas (RG26 : familles comprises). Le patient est celui de la session (RG28).
+     * @param RepasProgramme[] $repas
+     */
+    private function chargerConflits(Patient $patient, array $repas): void
+    {
+        $this->conflits = PatientExclusion::conflitsDuPatient(
+            $patient->getId(),
+            array_map(fn (RepasProgramme $r) => $r->getRecette()->getId(), $repas)
+        );
+    }
+
+    /** Texte d'avertissement d'un repas pour le patient, ou null. */
+    private function alerteExclusion(RepasProgramme $repas): ?string
+    {
+        $conflits = $this->conflits[$repas->getRecette()->getId()] ?? [];
+        if ($conflits === []) {
+            return null;
+        }
+        return implode(' ', array_unique(array_map(fn (ConflitExclusion $c) => $c->getTextePatient(), $conflits)));
     }
 
     /** @return array<string, string> code du nutriment => unité */

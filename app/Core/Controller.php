@@ -54,7 +54,9 @@ abstract class Controller
     {
         http_response_code($statut);
         header('Content-Type: application/json; charset=utf-8');
-        echo json_encode($donnees, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        // JSON_HEX_TAG / JSON_HEX_AMP : « < », « > » et « & » écrits <… (défense en profondeur :
+        // même affichée par erreur comme du HTML, une réponse ne peut pas contenir de balise).
+        echo json_encode($donnees, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_THROW_ON_ERROR);
         exit;
     }
 

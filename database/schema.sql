@@ -26,6 +26,9 @@ SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 -- Suppression des tables (ordre inverse des dépendances)
 -- ------------------------------------------------------------
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS patient_exclusion;
+DROP TABLE IF EXISTS allergene_aliment;
+DROP TABLE IF EXISTS allergene;
 DROP TABLE IF EXISTS avis_repas;
 DROP TABLE IF EXISTS retour_programme;
 DROP TABLE IF EXISTS affectation;
@@ -93,7 +96,7 @@ CREATE TABLE patient (
     poids_kg           DECIMAL(5,2)  NULL,
     niveau_activite    ENUM('sedentaire', 'leger', 'modere', 'tres_actif', 'extreme') NULL,
     objectif           ENUM('perte_poids', 'prise_masse', 'maintien', 'reequilibrage', 'autre') NULL,
-    allergies          TEXT          NULL COMMENT 'Allergies ou aliments à éviter (texte libre)',
+    allergies          TEXT          NULL COMMENT 'Autres précisions sur les allergies (texte libre) ; les exclusions structurées sont dans patient_exclusion (phase 8D)',
     notes              TEXT          NULL COMMENT 'Notes du nutritionniste',
     date_consentement  DATETIME      NULL COMMENT 'Inscription en ligne : consentement (loi 18-07) ; NULL = dossier créé à la clinique',
     PRIMARY KEY (utilisateur_id),
@@ -477,4 +480,77 @@ CREATE TABLE avis_repas (
         FOREIGN KEY (recette_id) REFERENCES recette (id)
         ON DELETE SET NULL ON UPDATE CASCADE,
     CONSTRAINT chk_avis_repas_precision CHECK (motif <> 'autre' OR precision_motif IS NOT NULL)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 7. ALLERGIES ET EXCLUSIONS STRUCTURÉES (phase 8D)
+-- ============================================================
+
+-- Famille d'allergènes : les 14 allergènes majeurs du règlement (UE) n° 1169/2011
+-- (type « majeur ») et quelques familles courantes ajoutées par la clinique (« courant »).
+-- synonymes : mots séparés par des virgules, utilisés SEULEMENT par la recherche
+-- de suggestions (« cacahuète » trouve la famille « Arachides »).
+CREATE TABLE allergene (
+    id             INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    nom            VARCHAR(100)  NOT NULL,
+    synonymes      VARCHAR(500)  NULL,
+    type           ENUM('majeur', 'courant') NOT NULL DEFAULT 'courant',
+    date_creation  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_allergene_nom (nom)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Aliments d'une famille (RG26). Les liens sont ENREGISTRÉS (pré-remplis par
+-- database/seed_allergenes.php puis gérés par le chef) : aucun mot-clé n'est utilisé
+-- pendant le fonctionnement de l'application. Lignes de liaison pures : CASCADE.
+CREATE TABLE allergene_aliment (
+    allergene_id  INT UNSIGNED  NOT NULL,
+    aliment_id    INT UNSIGNED  NOT NULL,
+    PRIMARY KEY (allergene_id, aliment_id),
+    KEY idx_allergene_aliment_aliment (aliment_id),
+    CONSTRAINT fk_allergene_aliment_allergene
+        FOREIGN KEY (allergene_id) REFERENCES allergene (id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_allergene_aliment_aliment
+        FOREIGN KEY (aliment_id) REFERENCES aliment (id)
+        ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Exclusion d'un patient : une famille d'allergènes OU un aliment seul (exactement un des deux).
+-- niveau : allergie (rouge), intolérance (orange), aversion (gris).
+-- precision_exclusion : « precision » est un mot réservé de MySQL.
+-- RG28 : données de santé (mêmes règles d'accès que le dossier du patient).
+-- Une famille ou un aliment au plus une fois par patient : deux clés UNIQUE
+-- (MySQL considère les NULL comme différents, la colonne vide ne gêne donc pas).
+-- Les clés vers allergene et aliment sont en ON UPDATE RESTRICT (un identifiant ne change
+-- jamais) : MySQL interdit un CHECK sur une colonne de clé étrangère « ON UPDATE CASCADE ».
+-- ON DELETE RESTRICT : une famille ou un aliment exclu par un patient ne peut pas être supprimé.
+CREATE TABLE patient_exclusion (
+    id                   INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    patient_id           INT UNSIGNED  NOT NULL,
+    allergene_id         INT UNSIGNED  NULL,
+    aliment_id           INT UNSIGNED  NULL,
+    niveau               ENUM('allergie', 'intolerance', 'aversion') NOT NULL DEFAULT 'allergie',
+    precision_exclusion  VARCHAR(150)  NULL,
+    declaree_par         INT UNSIGNED  NOT NULL COMMENT 'Utilisateur qui a déclaré l''exclusion (le patient ou un nutritionniste)',
+    date_ajout           DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_patient_exclusion_allergene (patient_id, allergene_id),
+    UNIQUE KEY uq_patient_exclusion_aliment (patient_id, aliment_id),
+    KEY idx_patient_exclusion_allergene (allergene_id),
+    KEY idx_patient_exclusion_aliment (aliment_id),
+    KEY idx_patient_exclusion_declaree_par (declaree_par),
+    CONSTRAINT fk_patient_exclusion_patient
+        FOREIGN KEY (patient_id) REFERENCES patient (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_patient_exclusion_allergene
+        FOREIGN KEY (allergene_id) REFERENCES allergene (id)
+        ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_patient_exclusion_aliment
+        FOREIGN KEY (aliment_id) REFERENCES aliment (id)
+        ON DELETE RESTRICT ON UPDATE RESTRICT,
+    CONSTRAINT fk_patient_exclusion_declaree_par
+        FOREIGN KEY (declaree_par) REFERENCES utilisateur (id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT chk_patient_exclusion_un_element CHECK ((allergene_id IS NULL) <> (aliment_id IS NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

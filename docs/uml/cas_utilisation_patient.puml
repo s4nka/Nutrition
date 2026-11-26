@@ -55,6 +55,7 @@ rectangle "Espace patient" {
 
   package "Mon compte" {
     usecase "Consulter ses informations" as CO1
+    usecase "Déclarer ses allergies\n(phase 8D)" as CO2
   }
 
   package "Demandes au responsable" {
@@ -71,6 +72,7 @@ P -- PA2
 P -- SU1
 P -- HI1
 P -- CO1
+P -- CO2
 P -- DE1
 P -- DE2
 
@@ -78,6 +80,15 @@ P -- DE2
 PA1 <.. PA3 : <<extend>>
 PA3 ..> PA4 : <<include>>
 SU1 <.. SU2 : <<extend>>
+
+note as NOTE_8D
+  <b>Déclarer ses allergies</b> (phase 8D)
+  Saisie par étiquettes (famille ou aliment ;
+  allergie, intolérance ou aversion). Le patient
+  ne modifie que celles qu'il a déclarées (RG28).
+  Un plat qui en contient est signalé (RG27).
+end note
+CO2 .. NOTE_8D
 EX1 <.. EX2 : <<extend>>
 EX1 <.. EX3 : <<extend>>
 EX1 <.. EX4 : <<extend>>

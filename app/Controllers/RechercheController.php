@@ -7,8 +7,10 @@ namespace App\Controllers;
 use App\Core\Controller;
 use App\Models\AvisRepas;
 use App\Models\CategorieRecette;
+use App\Models\ConflitExclusion;
 use App\Models\Nutriment;
 use App\Models\Nutritionniste;
+use App\Models\PatientExclusion;
 use App\Models\Programme;
 use App\Models\Recette;
 use App\Models\RepasProgramme;
@@ -33,6 +35,33 @@ final class RechercheController extends Controller
             $tri = 'nom';
         }
 
+        /** @var Nutritionniste $utilisateur */
+        $utilisateur = $this->getUtilisateur();
+        $programmes = $utilisateur->getProgrammesModifiables();
+
+        // Programme présélectionné dans la fenêtre « Ajouter au programme… » (lien « Recherche
+        // avancée » de l'éditeur). Il doit faire partie des programmes autorisés.
+        $programmePreselectionne = filter_var($_GET['programme'] ?? null, FILTER_VALIDATE_INT) ?: null;
+        $patientPreselectionne = null;
+        foreach ($programmes as $p) {
+            if ($p->getId() === $programmePreselectionne) {
+                $patientPreselectionne = $p->getPatient();
+            }
+        }
+        if ($patientPreselectionne === null) {
+            $programmePreselectionne = null;
+        }
+
+        // Phase 8D : « Exclure les recettes contenant les exclusions de ce patient », cochée par
+        // défaut quand un programme est choisi. Le patient vient d'un programme AUTORISÉ (RG15, RG28).
+        $exclure = false;
+        if ($patientPreselectionne !== null && $patientPreselectionne->getExclusions() !== []) {
+            $exclure = isset($_GET['exclure_envoye']) ? ($_GET['exclure'] ?? '') === '1' : true;
+            if ($exclure) {
+                $criteres['exclure_patient_id'] = $patientPreselectionne->getId();
+            }
+        }
+
         $total = Recette::compterParCriteres($criteres);
         $nbPages = max(1, (int) ceil($total / ELEMENTS_PAR_PAGE));
         $page = min($this->pageDepuisUrl(), $nbPages);
@@ -46,25 +75,37 @@ final class RechercheController extends Controller
             }
         }
 
-        /** @var Nutritionniste $utilisateur */
-        $utilisateur = $this->getUtilisateur();
-        $programmes = $utilisateur->getProgrammesModifiables();
-
-        // Programme présélectionné dans la fenêtre « Ajouter au programme… » (lien « Recherche
-        // avancée » de l'éditeur). Il doit faire partie des programmes autorisés.
-        $programmePreselectionne = filter_var($_GET['programme'] ?? null, FILTER_VALIDATE_INT) ?: null;
         if ($programmePreselectionne !== null) {
-            $ids = array_map(fn (Programme $p) => $p->getId(), $programmes);
-            if (!in_array($programmePreselectionne, $ids, true)) {
-                $programmePreselectionne = null;
-            } else {
-                $parametres['programme'] = $programmePreselectionne;
+            $parametres['programme'] = $programmePreselectionne;
+            if ($patientPreselectionne->getExclusions() !== []) {
+                $parametres['exclure_envoye'] = '1';
+                $parametres['exclure'] = $exclure ? '1' : '0';
+            }
+        }
+
+        $resultats = Recette::rechercherParCriteres($criteres, $tri, $page);
+        // Phase 8D (RG27) : pour CHAQUE patient des programmes proposés, les recettes de la page qui
+        // contiennent une de ses exclusions — une seule requête pour tous les patients et toutes les recettes.
+        $conflits = PatientExclusion::conflitsPourRecettes(
+            array_unique(array_map(fn (Programme $p) => $p->getPatientId(), $programmes)),
+            array_column($resultats, 'id')
+        );
+        $conflitsParPatient = [];
+        foreach ($conflits as $patientId => $parRecette) {
+            foreach ($parRecette as $recetteId => $liste) {
+                $conflitsParPatient[$patientId][$recetteId] = [
+                    'niveau' => ConflitExclusion::niveauLePlusGrave($liste),
+                    'textes' => array_values(array_unique(array_map(fn (ConflitExclusion $c) => $c->getTexte(), $liste))),
+                ];
             }
         }
 
         $this->render('recherche/repas', [
             'titre' => 'Rechercher un repas',
-            'resultats' => Recette::rechercherParCriteres($criteres, $tri, $page),
+            'resultats' => $resultats,
+            'exclure' => $exclure,
+            'patientPreselectionne' => $patientPreselectionne,
+            'conflitsParPatient' => $conflitsParPatient,
             'total' => $total,
             'criteres' => $criteres,
             'saisie' => $_GET,

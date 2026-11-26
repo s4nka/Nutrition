@@ -95,6 +95,11 @@ class Patient extends Utilisateur
     protected ?string $dateConsentement = null;
     /** Statut de la dernière demande d'inscription en ligne (null = dossier créé à la clinique). */
     protected ?string $statutInscription = null;
+    /** @var PatientExclusion[]|null exclusions lues à la demande (getExclusions()) */
+    protected ?array $exclusions = null;
+    /** Exclusions à enregistrer avec le dossier (definirExclusions()), et leur auteur. */
+    private ?array $exclusionsAEnregistrer = null;
+    private ?Utilisateur $auteurExclusions = null;
 
     public function getRole(): string
     {
@@ -215,6 +220,7 @@ class Patient extends Utilisateur
             );
             // Historique : première affectation (pas d'ancien nutritionniste).
             Affectation::enregistrer($this->id, null, $this->nutritionnisteId, $creeParId);
+            $this->enregistrerExclusions();
         });
     }
 
@@ -233,9 +239,9 @@ class Patient extends Utilisateur
         self::enTransaction(function () use ($motDePasse): void {
             $this->insererUtilisateur($motDePasse);
             self::executer(
-                'INSERT INTO patient (utilisateur_id, nutritionniste_id, sexe, date_naissance, telephone, date_consentement)
-                 VALUES (?, NULL, ?, ?, ?, NOW())',
-                [$this->id, $this->sexe, $this->dateNaissance, $this->telephone]
+                'INSERT INTO patient (utilisateur_id, nutritionniste_id, sexe, date_naissance, telephone, allergies, date_consentement)
+                 VALUES (?, NULL, ?, ?, ?, ?, NOW())',
+                [$this->id, $this->sexe, $this->dateNaissance, $this->telephone, $this->allergies]
             );
         });
         $this->nutritionnisteId = null;
@@ -254,7 +260,30 @@ class Patient extends Utilisateur
                 [$this->sexe, $this->dateNaissance, $this->telephone, self::decimal($this->tailleCm), self::decimal($this->poidsKg),
                     $this->niveauActivite, $this->objectif, $this->allergies, $this->notes, $this->id]
             );
+            $this->enregistrerExclusions();
         });
+    }
+
+    /**
+     * Phase 8D : allergies et exclusions à enregistrer AVEC le dossier, dans la même
+     * transaction que creer() ou modifier() (tout ou rien).
+     * @param PatientExclusion[] $exclusions résultat de PatientExclusion::depuisSaisie()
+     */
+    public function definirExclusions(array $exclusions, Utilisateur $auteur): void
+    {
+        $this->exclusionsAEnregistrer = $exclusions;
+        $this->auteurExclusions = $auteur;
+    }
+
+    /** Écrit les exclusions définies par definirExclusions() (appelée dans la transaction du dossier). */
+    private function enregistrerExclusions(): void
+    {
+        if ($this->exclusionsAEnregistrer === null || $this->auteurExclusions === null) {
+            return;
+        }
+        PatientExclusion::synchroniser($this->id, $this->exclusionsAEnregistrer, $this->auteurExclusions);
+        $this->exclusionsAEnregistrer = null;
+        $this->exclusions = null;
     }
 
     /** Désactive le compte : le patient ne peut plus se connecter, son dossier est conservé (RG06). */
@@ -435,6 +464,38 @@ class Patient extends Utilisateur
             $this->getProgrammes(),
             fn (Programme $p) => $p->getStatut() === Programme::STATUT_TERMINE
         ));
+    }
+
+    /**
+     * Allergies et exclusions structurées du patient (phase 8D), de la plus grave à la moins grave.
+     * RG28 : données de santé, à n'afficher qu'au patient, à son nutritionniste actuel et au chef.
+     * Lues une seule fois par objet (plusieurs parties d'une page les utilisent).
+     * @return PatientExclusion[]
+     */
+    public function getExclusions(): array
+    {
+        if ($this->exclusions === null) {
+            $this->exclusions = $this->id === null ? [] : PatientExclusion::pourPatient($this->id);
+        }
+        return $this->exclusions;
+    }
+
+    /** Exclusions regroupées par niveau (allergie, intolérance, aversion). @return array<string, PatientExclusion[]> */
+    public function getExclusionsParNiveau(): array
+    {
+        return PatientExclusion::regrouperParNiveau($this->getExclusions());
+    }
+
+    /** Le patient a-t-il des allergies ou exclusions (structurées ou en texte libre) à signaler ? */
+    public function aDesExclusions(): bool
+    {
+        return $this->getExclusions() !== [] || $this->allergies !== null;
+    }
+
+    /** Oublie les exclusions lues (après leur enregistrement). */
+    public function oublierExclusions(): void
+    {
+        $this->exclusions = null;
     }
 
     /**
