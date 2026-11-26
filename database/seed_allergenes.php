@@ -48,7 +48,7 @@ const FAMILLES = [
     'Gluten' => [
         'type' => Allergene::TYPE_MAJEUR,
         'synonymes' => 'blé, froment, orge, seigle, avoine, épeautre, kamut, céréales',
-        'inclure' => '/\b(ble|bles|froment|orge|seigle|avoine|epeautre|kamut|triticale|boulgour|bulgur|semoule|couscous|frik|pain|pains|baguette|biscotte|brioche|croissant|viennoiserie|biscuit|biscuits|gateau|gateaux|tarte|tartelette|pizza|quiche|crepe|crepes|gaufre|gaufres|beignet|beignets|cracker|crackers|madeleine|cookie|cookies|chapelure|pane|panee|panes|panees|crouton|croutons|vermicelle|vermicelles|nouille|nouilles|spaghetti|macaroni|tagliatelle|tagliatelles|lasagne|lasagnes|ravioli|raviolis|tortellini|cannelloni|gnocchi|pates|pate feuilletee|pate brisee|pate sablee|pate a|muesli|cereales|biere|bieres|malt|seitan|feuille de brick|tlitli|berkoukes|rechta|rougag|azyme|hamburger|burger|sandwich|croque|wrap|tacos|samossa|samoussa|nem|nems|pain d.epice|financier|eclair|millefeuille|cake|muffin|brownie|donut|bretzel)\b/',
+        'inclure' => '/\b(ble|bles|froment|orge|seigle|avoine|epeautre|kamut|triticale|boulgour|bulgur|semoule|couscous|frik|pain|pains|baguette|biscotte|brioche|croissant|viennoiserie|biscuit|biscuits|gateau|gateaux|tarte|tartelette|pizza|quiche|crepe|crepes|gaufre|gaufres|beignet|beignets|cracker|crackers|madeleine|cookie|cookies|chapelure|pane|panee|panes|panees|crouton|croutons|vermicelle|vermicelles|nouille|nouilles|spaghetti|macaroni|tagliatelle|tagliatelles|lasagne|lasagnes|ravioli|raviolis|tortellini|cannelloni|gnocchi|pates|pate feuilletee|pate brisee|pate sablee|pate a|muesli|cereales|biere|bieres|malt|seitan|feuille de brick|tlitli|berkoukes|rechta|rougag|azyme|hamburger|burger|sandwich|croque|wrap|tacos|samossa|samoussa|nem|nems|pain d.epice|financier|eclair|millefeuille|cake|muffin|brownie|donut|bretzel|cordon bleu)\b/',
         'exclure' => '/sans gluten|\briz\b|sarrasin|ble noir|\bmais\b|pomme de terre|pois chiche|soja|chataigne|quinoa|manioc|tapioca|\bmillet\b|pates? de fruits?|pate d.amande|pate a tartiner|pate de (foie|campagne|lapin|canard|porc|volaille)/',
         'exclure_brut' => '/pâté/u',
         // Un mot de céréale à gluten explicite l'emporte sur les exclusions (« pané soja et blé »).
@@ -66,7 +66,7 @@ const FAMILLES = [
     'Œufs' => [
         'type' => Allergene::TYPE_MAJEUR,
         'synonymes' => 'œuf, oeuf, ovoproduits',
-        'inclure' => '/\boeufs?\b|omelette|mayonnaise|meringue|\bflan\b|creme patissiere|creme anglaise|brioche|madeleine|quiche|genoise|crepe|gaufre|aioli|tiramisu|mousse au chocolat|pates aux oeufs|ile flottante|clafoutis|far breton|pain perdu|financier|eclair|chou a la creme|creme brulee|creme caramel/',
+        'inclure' => '/\boeufs?\b|omelette|mayonnaise|meringue|\bflan\b|creme patissiere|creme anglaise|brioche|madeleine|quiche|genoise|crepe|gaufre|aioli|tiramisu|mousse au chocolat|pates aux oeufs|ile flottante|clafoutis|far breton|pain perdu|financier|eclair|chou a la creme|creme brulee|creme caramel|cordon bleu/',
         'exclure' => '/oeufs? de (lompe|saumon|cabillaud|poisson|truite|hareng|caille de mer)|sans oeuf|tarama/',
         'douteux' => '/brioche|madeleine|gaufre|crepe|financier/',
     ],
@@ -74,7 +74,8 @@ const FAMILLES = [
         'type' => Allergene::TYPE_MAJEUR,
         'synonymes' => 'poisson',
         'inclure' => '/poisson|cabillaud|\bcolin\b|merlu|saumon|\bthon\b|sardine|maquereau|hareng|anchois|truite|\bsole\b|\bbar\b|dorade|daurade|merlan|\blieu\b|eglefin|aiglefin|haddock|fletan|turbot|lotte|\braie\b|rouget|espadon|carpe|brochet|perche|tilapia|panga|limande|\bplie\b|carrelet|julienne|lingue|empereur|hoki|mulet|\bloup\b|sandre|anguille|esturgeon|caviar|oeufs? de lompe|tarama|surimi|bouillabaisse|brandade|morue|sprat|eperlan|capelan|grenadier|saint-pierre|sebaste|vivaneau|bonite|nuoc|harissa de poisson/',
-        'exclure' => '/^$/',
+        // Les œufs de poisson et le tarama sont du poisson (inclus ci-dessus) ; un « caviar » de légumes n'en est pas.
+        'exclure' => '/caviar d.(aubergine|courgette|poivron)|caviar de (tomates?|legumes?|champignons?)/',
         'douteux' => '/surimi|nuoc/',
     ],
     'Arachides' => [
@@ -95,9 +96,10 @@ const FAMILLES = [
     'Lait' => [
         'type' => Allergene::TYPE_MAJEUR,
         'synonymes' => 'lactose, laitier, produits laitiers, protéines de lait, caséine',
-        'inclure' => '/\blait\b|\blaits\b|lactose|laitier|laitiere|lacte|lactee|lactoserum|caseine|babeurre|beurre|\bcreme fraiche|creme liquide|creme epaisse|creme dessert|creme glacee|creme legere|fromage|fromages|yaourt|yogourt|yoghourt|kefir|\blben\b|\bleben\b|\bsmen\b|petit-suisse|faisselle|camembert|\bbrie\b|emmental|\bcomte\b|gruyere|roquefort|\bchevre\b|\bfeta\b|mozzarella|parmesan|ricotta|mascarpone|raclette|reblochon|cantal|\btomme\b|beaufort|munster|coulommiers|\bbleu\b|saint-nectaire|gouda|\bedam\b|mimolette|cheddar|cottage|ghee|glace|\bflan\b|riz au lait|chantilly|bechamel|gratin|cappuccino|milk|panna cotta|tiramisu|cheesecake|fondue|croque-monsieur|pizza|quiche/',
-        'exclure' => '/laitue|lait de coco|lait d.amande|lait de soja|lait de riz|lait d.avoine|lait vegetal|boisson vegetale|beurre de cacahu|beurre de cacao|beurre de karite|beurre d.arachide|beurre de noix|\bglace a l.eau|glacon|sorbet|glacage|glace royale|sucre glace|cordon bleu/',
-        'douteux' => '/\bglace\b|gratin|pizza|quiche|\bbleu\b|sans lactose|margarine/',
+        'inclure' => '/\blait\b|\blaits\b|lactose|laitier|laitiere|lacte|lactee|lactoserum|caseine|babeurre|beurre|\bcreme fraiche|creme liquide|creme epaisse|creme dessert|creme glacee|creme legere|fromage|fromages|yaourt|yogourt|yoghourt|kefir|\blben\b|\bleben\b|\bsmen\b|petit-suisse|faisselle|camembert|\bbrie\b|emmental|\bcomte\b|gruyere|roquefort|\bchevre\b|\bfeta\b|mozzarella|parmesan|ricotta|mascarpone|raclette|reblochon|cantal|\btomme\b|beaufort|munster|coulommiers|\bbleu\b|saint-nectaire|gouda|\bedam\b|mimolette|cheddar|cottage|ghee|glace|\bflan\b|riz au lait|chantilly|bechamel|gratin|cappuccino|milk|panna cotta|tiramisu|cheesecake|fondue|croque-monsieur|pizza|quiche|cordon bleu/',
+        'exclure' => '/laitue|lait de coco|lait d.amande|lait de soja|lait de riz|lait d.avoine|lait vegetal|boisson vegetale|beurre de cacahu|beurre de cacao|beurre de karite|beurre d.arachide|beurre de noix|\bglace a l.eau|glacon|sorbet|glacage|glace royale|sucre glace/',
+        // Un cordon bleu contient du fromage (ainsi que de l'œuf et de la chapelure : Œufs, Gluten) : sûr, pas douteux.
+        'douteux' => '/\bglace\b|gratin|pizza|quiche|(?<!cordon )\bbleu\b|sans lactose|margarine/',
     ],
     'Fruits à coque' => [
         'type' => Allergene::TYPE_MAJEUR,

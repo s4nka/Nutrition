@@ -723,13 +723,13 @@ Demande de l'encadrante : le nutritionniste **propose** le programme, le patient
 
 | Famille | Aliments | Exemples | Douteux gardés (à vérifier) | Rejetés par une règle |
 |---|---|---|---|---|
-| Gluten (majeur) | 588 | Semoule de blé dur ; Graine de couscous ; Frik ; Farine T55 ; Feuille de brick ; Rechta, Tlitli, Berkoukes, Vermicelle, Rougag (personnalisés) | 85 : avoine, bières, malt, mueslis, céréales du petit déjeuner | 42 : riz, maïs, pomme de terre, pois chiche, soja, « sans gluten », pâtés, pâtes de fruits |
+| Gluten (majeur) | 589 | Semoule de blé dur ; Graine de couscous ; Frik ; Farine T55 ; Feuille de brick ; Rechta, Tlitli, Berkoukes, Vermicelle, Rougag (personnalisés) ; cordons bleus (chapelure) | 85 : avoine, bières, malt, mueslis, céréales du petit déjeuner | 42 : riz, maïs, pomme de terre, pois chiche, soja, « sans gluten », pâtés, pâtes de fruits |
 | Crustacés (majeur) | 48 | crevettes, crabe, homard, langouste | 16 : « fruits de mer », surimi, paella | — |
-| Œufs (majeur) | 149 | Oeuf cru, dur, poché ; omelettes ; mayonnaise ; brioches | 56 : brioches, madeleines, gaufres, crêpes, financiers | 5 : œufs de poisson (lompe, saumon, cabillaud, truite), tarama |
-| Poissons (majeur) | 283 | anchois, sardine, thon, saumon, cabillaud | 6 : surimi, nuoc-mâm | — |
+| Œufs (majeur) | 151 | Oeuf cru, dur, poché ; omelettes ; mayonnaise ; brioches ; cordons bleus | 56 : brioches, madeleines, gaufres, crêpes, financiers | 5 : œufs de poisson (lompe, saumon, cabillaud, truite), tarama — ils sont dans **Poissons** |
+| Poissons (majeur) | 281 | anchois, sardine, thon, saumon, cabillaud ; œufs de lompe, de saumon, de cabillaud, de truite ; taramas ; caviar | 6 : surimi, nuoc-mâm | 2 : « Caviar d'aubergine », « Caviar de tomates » (légumes) |
 | Arachides (majeur) | 15 | cacahuètes, beurre de cacahuète | 2 : huile d'arachide, sardine à l'huile d'arachide | — |
 | Soja (majeur) | 68 | boissons au soja, tofu, desserts au soja | — | 1 : huile de soja (raffinée, exemptée par l'annexe II) |
-| Lait (majeur) | 555 | lait, beurre, fromages, yaourts, crèmes, smen, lben | 61 : glaces, gratins, pizzas, fromages « bleus », cordons bleus exclus mais « bleu » à revoir | 11 : laitue, lait de coco, beurre de cacao / de cacahuète / de karité, glace à l'eau, sucre glace, cordon bleu |
+| Lait (majeur) | 557 | lait, beurre, fromages, yaourts, crèmes, smen, lben ; cordons bleus (fromage) | 61 : glaces, gratins, pizzas, fromages « bleus » | 9 : laitue, lait de coco, beurre de cacao / de cacahuète / de karité, glace à l'eau, sucre glace |
 | Fruits à coque (majeur) | 92 | amandes, noisettes, noix, pistaches, cajou, baklava | 7 : nougats, praliné, pâtes à tartiner, financier | 15 : noix de coco, muscade, noix de Saint-Jacques |
 | Céleri (majeur) | 11 | céleri branche, céleri-rave, rémoulade | — | — |
 | Moutarde (majeur) | 7 | moutarde, sauces à la moutarde | — | — |
@@ -761,3 +761,13 @@ Les 72 aliments utilisés par les 35 recettes ont été contrôlés un par un : 
 - Une base créée avant la phase 8D doit être réinstallée (chaîne complète, avec `seed_allergenes.php`) : aucun script de migration.
 - Le composant d'étiquettes a été vérifié dans le navigateur intégré (Chromium) ; les autres navigateurs n'ont pas été testés.
 - Phase 8E (design vivant et animations) : restylera aussi les étiquettes.
+
+### Phase 8D (suite) — Corrections après relecture du tableau du seed — 26/11/2026
+
+**Fait :**
+1. **Cordon bleu** → Lait, Œufs et Gluten (fromage, œuf, chapelure), pour « Cordon bleu de volaille, préemballé » et « Pané soja, blé et fromage, type cordon bleu, préemballé ». Cause : la règle d'exclusion « cordon bleu » ajoutée à la famille Lait (pour ne pas confondre avec le fromage « bleu ») les écartait, et aucun mot-clé ne les rattachait au gluten ni aux œufs. Règle corrigée dans `seed_allergenes.php` : « cordon bleu » ajouté aux règles d'inclusion de Gluten, Œufs et Lait, retiré des exclusions du Lait, et non signalé comme douteux.
+2. **Œufs de poisson et tarama** : déjà liés à Poissons (et pas à Œufs) — vérifié, aucune correction nécessaire.
+3. **Trouvé pendant la vérification** : « Caviar d'aubergine, préemballé » et « Caviar de tomates » (tartinades de légumes) étaient liés à Poissons par le mot « caviar ». Règle d'exclusion ajoutée à Poissons (caviars de légumes).
+4. **Base actuelle** : `seed_allergenes.php` relancé **sans** `--reinitialiser` (les corrections faites dans l'application sont conservées ; 5 liens ajoutés), puis les 2 liens « caviar de légumes » retirés de Poissons par un petit script ponctuel (`Allergene::retirerAliment()`).
+
+**Tests effectués :** `test_exclusion.php` : + 10 vérifications (2 cordons bleus → Lait, Œufs, Gluten ; 4 œufs de poisson, 2 taramas et le caviar → Poissons seulement ; caviars de légumes hors de Poissons) → 115 OK. **Chaîne complète sur une base réinstallée** (installateur → Ciqual → 35 recettes → 18 familles → programmes) : la correction tient sans intervention manuelle. `tests/lancer_tests.php` : **1 848 OK, 0 ÉCHEC** (28 scripts).

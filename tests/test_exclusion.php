@@ -59,6 +59,15 @@ function alimentId(PDO $db, string $nom): int
     return (int) $id;
 }
 
+/** Familles d'un aliment (noms, par ordre alphabétique), d'après les liens enregistrés. */
+function famillesDe(PDO $db, string $nomAliment): array
+{
+    $q = $db->prepare('SELECT al.nom FROM allergene_aliment aa JOIN allergene al ON al.id = aa.allergene_id
+                       JOIN aliment a ON a.id = aa.aliment_id WHERE a.nom = ? ORDER BY al.nom');
+    $q->execute([$nomAliment]);
+    return $q->fetchAll(PDO::FETCH_COLUMN);
+}
+
 function saisieInscription(array $remplacements = []): array
 {
     static $n = 0;
@@ -101,6 +110,19 @@ try {
         !in_array('Noix de coco, chair, fraîche', array_column($fruitsACoque->getAliments(), 'nom'), true));
     verifier('le smen et le lben (aliments personnalisés) sont dans la famille Lait',
         count(array_intersect(['Smen (beurre clarifié traditionnel)', 'Lben (lait fermenté)'], array_column($lait->getAliments(), 'nom'))) === 2);
+    // Relecture du tableau du seed par l'étudiant (après la phase 8D).
+    foreach (['Cordon bleu de volaille, préemballé', 'Pané soja, blé et fromage, type cordon bleu, préemballé'] as $cordonBleu) {
+        verifier("cordon bleu « $cordonBleu » : Lait, Œufs et Gluten (fromage, œuf, chapelure)",
+            array_intersect(['Gluten', 'Lait', 'Œufs'], famillesDe($db, $cordonBleu)) === ['Gluten', 'Lait', 'Œufs']);
+    }
+    foreach (['Oeufs de lompe ou oeufs de lump, semi-conserve', 'Oeufs de saumon du Pacifique, semi-conserve',
+                 'Oeufs de cabillaud, fumés, semi-conserve', 'Oeufs de truite, semi-conserve',
+                 'Tarama, aux oeufs de cabillaud, préemballé', 'Tarama, au saumon fumé, préemballé', 'Caviar, semi-conserve'] as $oeufsPoisson) {
+        verifierEgal("œufs de poisson « $oeufsPoisson » : Poissons (et pas Œufs)", ['Poissons'], famillesDe($db, $oeufsPoisson));
+    }
+    verifier('« Caviar d\'aubergine » et « Caviar de tomates » (légumes) : pas dans Poissons',
+        !in_array('Poissons', famillesDe($db, 'Caviar d\'aubergine, préemballé'), true)
+        && !in_array('Poissons', famillesDe($db, 'Caviar de tomates'), true));
     $nomsLina = array_map(fn (PatientExclusion $e) => $e->getLibelleNiveau() . ' ' . $e->getNom() . ' ' . $e->getPrecision(), PatientExclusion::pourPatient($lina->getId()));
     verifierEgal('Lina : allergie arachides + allergie fruits à coque (réaction sévère)',
         ['Allergie Arachides ', 'Allergie Fruits à coque réaction sévère'], $nomsLina);
