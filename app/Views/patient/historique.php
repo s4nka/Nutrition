@@ -9,7 +9,7 @@ use App\Core\Format;
 
 <?php if ($programmes === []): ?>
     <div class="etat-vide carte">
-        <i class="bi bi-clock-history etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'calendrier'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <h2 class="h5">Aucun programme terminé</h2>
         <p class="mb-0 text-body-secondary">Vos programmes passés apparaîtront ici, une fois terminés.</p>
         <a href="<?= e(url('patient/aujourdhui')) ?>" class="btn btn-outline-primary mt-3">

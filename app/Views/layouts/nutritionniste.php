@@ -90,6 +90,7 @@ $menu = [
             <i class="bi bi-list fs-4" aria-hidden="true"></i>
         </button>
         <div class="ms-auto d-flex align-items-center gap-3">
+            <?php require RACINE . '/app/Views/partials/bouton_theme.php'; ?>
             <a class="utilisateur-courant text-decoration-none" href="<?= e(url('compte/index')) ?>">
                 <span class="avatar" aria-hidden="true"><?= e($utilisateurConnecte->getInitiales()) ?></span>
                 <span class="d-none d-sm-inline">
@@ -139,6 +140,7 @@ $menu = [
 <?php require RACINE . '/app/Views/partials/modal_confirmation.php'; ?>
 <script src="<?= e(asset('vendor/bootstrap/js/bootstrap.bundle.min.js')) ?>"></script>
 <script src="<?= e(asset('js/app.js')) ?>"></script>
+<script src="<?= e(asset('js/animations.js')) ?>"></script>
 <?php foreach ($scripts ?? [] as $script): ?>
     <script src="<?= e(asset($script)) ?>"></script>
 <?php endforeach; ?>

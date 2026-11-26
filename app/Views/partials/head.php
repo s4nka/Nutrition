@@ -10,7 +10,11 @@
 <?php if (isset($description)): ?>
     <meta name="description" content="<?= e($description) ?>">
 <?php endif; ?>
+<meta name="color-scheme" content="light dark">
 <link rel="icon" href="<?= e(asset('img/logo.svg')) ?>" type="image/svg+xml">
+<?php // Phase 8E : thème posé avant l'affichage (pas de flash blanc en mode sombre). ?>
+<script src="<?= e(asset('js/theme.js')) ?>"></script>
+<link rel="preload" href="<?= e(asset('vendor/fonts/nunito/nunito-latin-wght-normal.woff2')) ?>" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="<?= e(asset('vendor/bootstrap/css/bootstrap.min.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('vendor/bootstrap-icons/bootstrap-icons.min.css')) ?>">
 <link rel="stylesheet" href="<?= e(asset('css/app.css')) ?>">

@@ -40,7 +40,9 @@ document.addEventListener('DOMContentLoaded', function () {
         toast.appendChild(ligne);
         document.getElementById('zoneToasts').appendChild(toast);
         toast.addEventListener('hidden.bs.toast', function () { toast.remove(); });
-        new bootstrap.Toast(toast, { delay: type === 'erreur' ? 8000 : 3000 }).show();
+        const delai = type === 'erreur' ? 8000 : 3000;
+        toast.style.setProperty('--duree-toast', delai + 'ms');   // barre de temps restant (app.css)
+        new bootstrap.Toast(toast, { delay: delai }).show();
     }
 
     /**
@@ -76,6 +78,7 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             mettreAJourCarte(carte, json);
             mettreAJourCompteur(json.jour);
+            mettreAJourMotivation(json.serie, json.semaine);
             afficherToast(json.message, 'succes');
             return true;
         } catch (e) {
@@ -98,11 +101,25 @@ document.addEventListener('DOMContentLoaded', function () {
         const badge = carte.querySelector('[data-badge-suivi]');
         badge.className = 'badge badge-suivi badge-suivi-' + suivi.statut;
         badge.replaceChildren();
-        const icone = document.createElement('i');
-        icone.className = 'bi bi-' + suivi.icone;
-        icone.setAttribute('aria-hidden', 'true');
-        badge.appendChild(icone);
+        if (suivi.statut === 'realise') {
+            // Phase 8E : coche dessinée trait par trait (SVG, voir app.css « coche-dessinee »).
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('viewBox', '0 0 16 16');
+            svg.setAttribute('class', 'coche-dessinee');
+            svg.setAttribute('aria-hidden', 'true');
+            const trait = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+            trait.setAttribute('d', 'M3 8.5l3.2 3.2L13 4.8');
+            trait.setAttribute('pathLength', '1');
+            svg.appendChild(trait);
+            badge.appendChild(svg);
+        } else {
+            const icone = document.createElement('i');
+            icone.className = 'bi bi-' + suivi.icone;
+            icone.setAttribute('aria-hidden', 'true');
+            badge.appendChild(icone);
+        }
         badge.appendChild(document.createTextNode(' ' + suivi.libelle));
+        animerCarte(carte, suivi.statut);
 
         const zoneCommentaire = carte.querySelector('[data-commentaire]');
         zoneCommentaire.querySelector('[data-commentaire-texte]').textContent = suivi.commentaire || '';
@@ -114,18 +131,99 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    /** Compteur « Repas renseignés : 3 / 5 » et sa barre (page « Aujourd'hui »). */
+    /**
+     * Compteur « Repas renseignés : 3 / 5 », anneau de la journée et message d'encouragement
+     * (page « Aujourd'hui »). Phase 8E : quand le dernier repas fait passer la journée à
+     * « complète » (tous réalisés ou partiels), petite célébration (celebration.js).
+     */
     function mettreAJourCompteur(jour) {
         const compteur = document.querySelector('[data-compteur-jour="' + jour.date + '"]');
         if (!compteur) {
             return;
         }
         compteur.querySelector('[data-nb-suivis]').textContent = String(jour.nb_suivis);
-        const barre = document.querySelector('[data-barre-suivi]');
-        if (barre) {
-            barre.setAttribute('aria-valuenow', String(jour.nb_suivis));
-            barre.querySelector('.progress-bar').style.width = Math.round(100 * jour.nb_suivis / jour.nb_repas) + '%';
+        const anneau = document.querySelector('[data-barre-suivi]');
+        if (anneau) {
+            anneau.setAttribute('aria-valuenow', String(jour.nb_suivis));
+            const valeur = anneau.querySelector('.anneau-valeur');
+            if (valeur) {
+                valeur.style.strokeDashoffset = String(100 - Math.round(100 * jour.nb_suivis / jour.nb_repas));
+            }
+            const nombre = anneau.querySelector('[data-anneau-nombre]');
+            if (nombre) {
+                nombre.textContent = String(jour.nb_suivis);
+            }
         }
+        const carteJour = document.querySelector('[data-journee]');
+        if (!carteJour) {
+            return;
+        }
+        // Mêmes règles que la vue aujourdhui.php ; les textes viennent des attributs data-message-… de la carte.
+        let etat = 'debut';
+        let modele = carteJour.dataset.messageDebut;
+        if (jour.nb_suivis > 0 && jour.nb_suivis < jour.nb_repas) {
+            etat = 'en_cours';
+            modele = carteJour.dataset.messageEnCours;
+        } else if (jour.nb_suivis === jour.nb_repas && jour.nb_faits === jour.nb_repas) {
+            etat = 'complete';
+            modele = carteJour.dataset.messageComplete;
+        } else if (jour.nb_suivis === jour.nb_repas) {
+            etat = 'renseignee';
+            modele = carteJour.dataset.messageRenseignee;
+        }
+        const message = carteJour.querySelector('[data-message-journee]');
+        const texte = (modele || '').replace('{n}', String(jour.nb_repas - jour.nb_suivis));
+        if (message.textContent.trim() !== texte) {
+            message.textContent = texte;   // zone aria-live : le message est lu par les lecteurs d'écran
+        }
+        const etaitComplete = carteJour.classList.contains('journee-complete');
+        carteJour.classList.toggle('journee-complete', etat === 'complete');
+        if (etat === 'complete' && !etaitComplete && typeof lancerCelebration === 'function') {
+            lancerCelebration(carteJour);
+        }
+    }
+
+    /**
+     * Phase 8E : cartes « Ma série » et « Cette semaine » (page « Aujourd'hui »), avec les
+     * valeurs recalculées par le serveur. Les textes viennent des attributs data-message-… de la carte.
+     */
+    function mettreAJourMotivation(serie, semaine) {
+        const carteSerie = document.querySelector('[data-serie]');
+        if (carteSerie && typeof serie === 'number') {
+            const nombre = carteSerie.querySelector('[data-serie-nombre]');
+            if (nombre.textContent !== String(serie)) {
+                nombre.textContent = String(serie);
+                carteSerie.classList.remove('serie-change');
+                void carteSerie.offsetWidth;   // relance l'animation
+                carteSerie.classList.add('serie-change');
+            }
+            carteSerie.querySelector('[data-serie-unite]').textContent = serie > 1 ? 'jours' : 'jour';
+            carteSerie.classList.toggle('serie-active', serie > 0);
+            let message = carteSerie.dataset.messagePlusieurs;
+            if (serie === 0) {
+                message = carteSerie.dataset.messageZero;
+            } else if (serie === 1) {
+                message = carteSerie.dataset.messageUn;
+            }
+            const zone = carteSerie.querySelector('[data-serie-message]');
+            if (zone.textContent !== message) {
+                zone.textContent = message;
+            }
+        }
+        const carteSemaine = semaine ? document.querySelector('[data-bilan-semaine="' + semaine.numero + '"]') : null;
+        if (carteSemaine && semaine.prevus > 0) {
+            carteSemaine.querySelector('[data-semaine-renseignes]').textContent = String(semaine.renseignes);
+            const barre = carteSemaine.querySelector('[data-semaine-barre]');
+            barre.setAttribute('aria-valuenow', String(semaine.renseignes));
+            barre.querySelector('.progress-bar').style.setProperty('--valeur', String(semaine.renseignes / semaine.prevus));
+        }
+    }
+
+    /** Petite animation de la carte qui vient d'être renseignée (lueur, coche dessinée). */
+    function animerCarte(carte, statut) {
+        carte.classList.remove('vient-renseigne', 'vient-renseigne-realise', 'vient-renseigne-partiel', 'vient-renseigne-non_realise');
+        void carte.offsetWidth;   // relance l'animation CSS si la même carte est renseignée deux fois de suite
+        carte.classList.add('vient-renseigne', 'vient-renseigne-' + statut);
     }
 
     // Boutons de statut

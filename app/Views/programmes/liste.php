@@ -58,7 +58,7 @@ $filtreActif = $recherche !== '' || $statut !== '' || $patientFiltre !== null;
 
 <?php if ($programmes === []): ?>
     <div class="carte etat-vide">
-        <i class="bi bi-calendar-week etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'calendrier'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <?php if ($filtreActif): ?>
             <h2 class="h5">Aucun programme ne correspond à votre recherche</h2>
             <p class="text-body-secondary">Essayez un autre nom ou effacez les filtres.</p>

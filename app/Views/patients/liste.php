@@ -60,7 +60,7 @@ $filtreActif = $recherche !== '' || $etat !== 'actif' || $filtreNutritionniste !
 
 <?php if ($patients === []): ?>
     <div class="carte etat-vide">
-        <i class="bi bi-person-vcard etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'personnes'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <?php if ($filtreActif): ?>
             <h2 class="h5">Aucun patient ne correspond à votre recherche</h2>
             <p class="text-body-secondary">Essayez un autre nom ou effacez les filtres.</p>

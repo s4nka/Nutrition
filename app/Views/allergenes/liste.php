@@ -38,7 +38,7 @@ $visibles = $recherche === '' ? $familles : array_values(array_filter(
 
 <?php if ($visibles === []): ?>
     <div class="carte etat-vide">
-        <i class="bi bi-shield-exclamation etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'feuille'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <h2 class="h5"><?= $familles === [] ? 'Aucune famille d\'allergènes pour l\'instant' : 'Aucune famille ne correspond à « ' . e($recherche) . ' »' ?></h2>
         <p class="text-body-secondary">Les familles regroupent les aliments à exclure pour un patient allergique.</p>
         <a href="<?= e(url('allergenes/creer')) ?>" class="btn btn-primary">Ajouter une famille</a>

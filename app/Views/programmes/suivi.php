@@ -46,7 +46,7 @@ $legende = [
 
 <?php if (!$pr->estAccepte()): ?>
     <div class="etat-vide carte">
-        <i class="bi bi-eye-slash etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'loupe'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <h2 class="h5">Programme pas encore accepté par le patient</h2>
         <p class="text-body-secondary">Statut : <?= e(mb_strtolower($pr->getLibelleStatut())) ?>. Le patient pourra indiquer ses repas une fois le programme accepté (RG24 : seuls les repas à partir du jour de l'acceptation sont suivis).</p>
         <a href="<?= e(url('programmes/voir', ['id' => $pr->getId()])) ?>" class="btn btn-primary">

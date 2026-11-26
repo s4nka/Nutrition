@@ -63,7 +63,7 @@ $colonnes = array_values(array_filter($nutriments, fn ($n) => in_array($n->getCo
 
 <?php if ($aliments === []): ?>
     <div class="carte etat-vide">
-        <i class="bi bi-basket etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'panier'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <?php if ($filtreActif): ?>
             <h2 class="h5">Aucun aliment ne correspond à votre recherche</h2>
             <p class="text-body-secondary">Vérifiez l'orthographe, essayez un mot plus court ou effacez les filtres.</p>

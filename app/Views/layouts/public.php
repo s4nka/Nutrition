@@ -21,7 +21,7 @@ $ancre = fn (string $id): string => ($surAccueil ? '' : url('accueil/index')) . 
 <body class="page-publique">
 <a class="visually-hidden-focusable lien-evitement" href="#contenu">Aller au contenu</a>
 
-<header class="barre-publique">
+<header class="barre-publique" data-barre-retractable>
     <div class="container d-flex align-items-center gap-2">
         <a class="marque marque-publique" href="<?= e(url('accueil/index')) ?>">
             <img src="<?= e(asset('img/logo.svg')) ?>" alt="" width="36" height="36">
@@ -33,7 +33,8 @@ $ancre = fn (string $id): string => ($surAccueil ? '' : url('accueil/index')) . 
             <a href="<?= e($ancre('equipe')) ?>">Notre équipe</a>
             <a href="<?= e($ancre('contact')) ?>">Contact</a>
         </nav>
-        <div class="ms-auto d-flex gap-2">
+        <div class="ms-auto d-flex align-items-center gap-2">
+            <?php require RACINE . '/app/Views/partials/bouton_theme.php'; ?>
             <a href="<?= e(url('auth/connexion')) ?>" class="btn btn-outline-primary btn-sm-mobile">
                 <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Se connecter
             </a>
@@ -85,6 +86,7 @@ $ancre = fn (string $id): string => ($surAccueil ? '' : url('accueil/index')) . 
 </footer>
 <script src="<?= e(asset('vendor/bootstrap/js/bootstrap.bundle.min.js')) ?>"></script>
 <script src="<?= e(asset('js/app.js')) ?>"></script>
+<script src="<?= e(asset('js/animations.js')) ?>"></script>
 <?php foreach ($scripts ?? [] as $script): ?>
     <script src="<?= e(asset($script)) ?>"></script>
 <?php endforeach; ?>

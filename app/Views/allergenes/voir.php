@@ -117,7 +117,7 @@ $idFamille = $famille->getId();
 
     <?php if ($aliments === []): ?>
         <div class="carte etat-vide">
-            <i class="bi bi-basket etat-vide-icone" aria-hidden="true"></i>
+            <?php $illustration = 'panier'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
             <h3 class="h5"><?= $recherche === '' ? 'Aucun aliment dans cette famille pour l\'instant' : 'Aucun aliment ne correspond à « ' . e($recherche) . ' »' ?></h3>
             <p class="text-body-secondary mb-0">Ajoutez un aliment ou utilisez « Proposer des aliments par mot-clé » ci-dessus.</p>
         </div>

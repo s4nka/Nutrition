@@ -38,7 +38,7 @@ final class TableauDeBordController extends Controller
                 'noms' => array_map(fn (array $n) => $n['nom'], $parNutritionniste),
                 'taux' => array_map(fn (array $n) => $n['adhesion'] === null ? null : round($n['adhesion'] * 100, 1), $parNutritionniste),
             ];
-            $scripts = ['vendor/chartjs/chart.umd.min.js', 'js/tableau-de-bord.js'];
+            $scripts = ['vendor/chartjs/chart.umd.min.js', 'js/graphiques.js', 'js/tableau-de-bord.js'];
         }
 
         $this->render('tableau-de-bord/index', [

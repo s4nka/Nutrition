@@ -269,7 +269,7 @@ final class ProgrammeController extends Controller
                 'semaines' => array_map(fn ($s) => $s['libelle'], $semaines),
                 'taux' => array_map(fn ($s) => $s['taux'], $semaines),
             ],
-            'scripts' => ['vendor/chartjs/chart.umd.min.js', 'js/programme-suivi.js'],
+            'scripts' => ['vendor/chartjs/chart.umd.min.js', 'js/graphiques.js', 'js/programme-suivi.js'],
         ]);
     }
 

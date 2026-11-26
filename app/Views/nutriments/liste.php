@@ -18,7 +18,7 @@ $filAriane = [['Tableau de bord', 'tableau-de-bord/index'], ['Paramètres'], ['N
 
 <?php if ($nutriments === []): ?>
     <div class="carte etat-vide">
-        <i class="bi bi-list-check etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'feuille'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <h2 class="h5">Aucun nutriment pour l'instant</h2>
         <p class="text-body-secondary">Ajoutez les nutriments que l'application doit suivre.</p>
         <a href="<?= e(url('nutriments/creer')) ?>" class="btn btn-primary">Ajouter un nutriment</a>

@@ -147,6 +147,20 @@ final class Format
         return $naissance->diff($reference)->y;
     }
 
+    /**
+     * Salutation adaptée au moment de la journée (phase 8E) :
+     * « Bonjour » de 5 h à 11 h 59, « Bon après-midi » de 12 h à 17 h 59, « Bonsoir » ensuite (et la nuit).
+     * L'heure est celle du serveur (fuseau Africa/Algiers, config.php).
+     */
+    public static function salutation(?DateTimeInterface $moment = null): string
+    {
+        $heure = (int) ($moment ?? new DateTimeImmutable())->format('G');
+        if ($heure >= 5 && $heure < 12) {
+            return 'Bonjour';
+        }
+        return $heure >= 12 && $heure < 18 ? 'Bon après-midi' : 'Bonsoir';
+    }
+
     /** Met la première lettre en majuscule (compatible avec les accents). */
     public static function majuscule(string $texte): string
     {

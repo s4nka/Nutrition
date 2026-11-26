@@ -52,7 +52,7 @@ $filtreActif = $statut !== '' || $type !== '';
 
 <?php if ($demandes === []): ?>
     <div class="carte etat-vide">
-        <i class="bi bi-envelope-check etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'enveloppe'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <?php if ($filtreActif): ?>
             <h2 class="h5">Aucune demande ne correspond à ces filtres</h2>
             <p class="text-body-secondary">Essayez un autre statut ou un autre type.</p>
@@ -80,8 +80,10 @@ $filtreActif = $statut !== '' || $type !== '';
                 </thead>
                 <tbody>
                 <?php foreach ($demandes as $d): ?>
-                    <tr>
+                    <?php // Phase 8E : demande en attente mise en évidence (liseré et point qui « respire » ; le statut reste écrit en toutes lettres). ?>
+                    <tr class="<?= $d->estEnAttente() ? 'ligne-nouvelle' : '' ?>">
                         <td>
+                            <?php if ($d->estEnAttente()): ?><span class="point-nouveau" aria-hidden="true"></span><?php endif; ?>
                             <a href="<?= e(url('demandes/voir', ['id' => $d->getId()])) ?>" class="fw-semibold text-decoration-none"><?= e($d->getPatientNom()) ?></a>
                         </td>
                         <td>

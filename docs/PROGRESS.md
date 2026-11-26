@@ -41,6 +41,7 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 **Phase 8B terminée (25/11/2026)** : page d'accueil publique (`http://localhost/nutrition/`) et inscription en ligne des patients (RG21 à RG23).
 **Phase 8C terminée (26/11/2026) — v1.1** : le nutritionniste propose, le patient examine, signale des plats et accepte (seul chemin vers « actif ») ou demande des modifications (RG24, RG25).
 **Phase 8D terminée (26/11/2026) — v1.2** : allergies et exclusions structurées (familles d'allergènes ou aliments, saisie par étiquettes, avertissements RG26 à RG28). Chaîne d'installation : installateur → Ciqual → recettes → **`seed_allergenes.php`** → programmes.
+**Phase 8E terminée (26/11/2026) — v1.3** : design vivant, animations (toutes coupées si le système réduit les animations), mode sombre, série et bilan de la semaine pour le patient. Police Nunito locale (`assets/vendor/fonts/nunito/`). Aucune migration de base.
 
 **Comptes de démonstration** (mot de passe pour tous : `Demo@2026`) :
 
@@ -771,3 +772,49 @@ Les 72 aliments utilisés par les 35 recettes ont été contrôlés un par un : 
 4. **Base actuelle** : `seed_allergenes.php` relancé **sans** `--reinitialiser` (les corrections faites dans l'application sont conservées ; 5 liens ajoutés), puis les 2 liens « caviar de légumes » retirés de Poissons par un petit script ponctuel (`Allergene::retirerAliment()`).
 
 **Tests effectués :** `test_exclusion.php` : + 10 vérifications (2 cordons bleus → Lait, Œufs, Gluten ; 4 œufs de poisson, 2 taramas et le caviar → Poissons seulement ; caviars de légumes hors de Poissons) → 115 OK. **Chaîne complète sur une base réinstallée** (installateur → Ciqual → 35 recettes → 18 familles → programmes) : la correction tient sans intervention manuelle. `tests/lancer_tests.php` : **1 848 OK, 0 ÉCHEC** (28 scripts).
+
+
+## Phase 8E — Design vivant, animations et mode sombre — 26/11/2026 — v1.3
+
+En deux temps : direction visuelle sur 3 pages (accueil, « Aujourd'hui », tableau de bord) avec captures, validée par l'étudiant, puis déploiement partout. Charte complète : cahier §6.5.
+
+**Fait :**
+- **Jetons de design** (`app.css` §1) : palette (vert, safran, couleurs des 4 types de repas, statuts), dégradés, rayons, 4 ombres, durées et courbes du mouvement. Police **Nunito** variable en local (`assets/vendor/fonts/nunito/`, licence `OFL.txt`, 2 sous-ensembles woff2 = 75 Ko, `font-display: swap`, préchargée). Couleurs codées en dur remplacées par des jetons (surfaces, fonds teintés, textes).
+- **Mode sombre** (évolution n° 10 du §9) : `assets/js/theme.js` dans `<head>` (pas de flash), suit le système par défaut, bouton lune / soleil dans les 4 gabarits (`partials/bouton_theme.php`), choix mémorisé dans `localStorage` (try/catch), événement `nutrition:theme` → graphiques redessinés (`assets/js/graphiques.js`, commun aux deux fichiers Chart.js). Bloc `:root[data-bs-theme="dark"]` (§1 bis) + ajustements (§19.7). Tous les textes vérifiés AA dans les deux thèmes (calcul des contrastes).
+- **Animations globales** (`app.css` §19, `assets/js/animations.js`) : entrée de page en cascade, lignes de tableau, boutons (montée, enfoncement, onde), champs (anneau de focus), étiquettes flottantes (connexion), fenêtres, toasts avec barre de temps restant, messages flash, zones repliables, indicateur d'onglets qui glisse (onglets du programme), pilule du menu actif, fond animé de la connexion, squelettes de chargement (fenêtre « Ajouter une recette »), voile scintillant sur la grille, **20 états vides** avec une illustration SVG originale (`partials/illustration_vide.php` : assiette, tajine, calendrier, enveloppe, loupe, panier, personnes, feuille, verre de thé).
+- **Accueil public** : taches qui dérivent, titre ligne par ligne, assiette de couscous en SVG original (`partials/illustrations/assiette_couscous.php`), compteurs animés **réels** (35 recettes, 3 492 aliments, 3 nutritionnistes : `AccueilController`), apparition au défilement, cartes inclinables, barre qui se resserre sans décaler la page, défilement doux.
+- **Espace patient** : salutation selon l'heure (`Format::salutation()`), anneau « Ma journée » et message encourageant, cartes colorées par type de repas, coche dessinée + lueur au marquage, **confettis** (`assets/js/celebration.js`, canvas, < 1 s) quand la journée est complète, **série** (`Patient::calculerSerie()` / `compterSerie()`), **« Cette semaine »** (`Programme::getBilanSemaine()`), **petit mot du jour** (`Encouragement`, 20 messages), mises à jour sans recharger (le JSON de `suivi/enregistrer-json` renvoie aussi `nb_faits`, `serie`, `semaine`). « Mon programme » et programme proposé : titres de repas colorés ; badge « Signalé » qui se balance.
+- **Équipe** : bandeau illustré, indicateurs animés (2 par ligne sur téléphone), graphiques aux couleurs de la charte (barres en dégradé qui montent l'une après l'autre), grille du programme (repas ajouté / modifié qui « éclate », repas retiré qui s'efface, barres de totaux en `scaleX` qui glissent vers la nouvelle valeur), demandes en attente mises en évidence (point qui respire), badges de statut qui rebondissent après une action réussie.
+
+**Fichiers principaux :** `assets/css/app.css` (§0, §1, §1 bis, §19), `assets/js/{animations,theme,celebration,graphiques}.js` (nouveaux), `assets/js/{suivi-patient,programme-editeur,programme-propose,programme-suivi,tableau-de-bord}.js`, `app/Models/Encouragement.php` (nouveau), `app/Models/{Patient,Programme,SuiviRepas}.php`, `app/Core/Format.php`, `app/Controllers/{Accueil,EspacePatient,Suivi,Programme,TableauDeBord}Controller.php`, `app/Views/partials/{head,bouton_theme,illustration_vide}.php`, `app/Views/partials/illustrations/assiette_couscous.php`, les 4 gabarits, `accueil/index`, `patient/{aujourdhui,programme,programme_propose}`, `tableau-de-bord/index`, `auth/connexion`, `demandes/liste`, `programmes/_onglets`, `recettes/liste` et les 20 vues à état vide, `docs/uml/classes.puml` (+ images), `docs/captures/`.
+
+**Décisions prises / écarts :**
+1. **Journée complète** = tous les repas « Réalisé » ou « Partiellement » (confettis). Tous renseignés avec un « Non réalisé » : « Journée renseignée, merci ! », sans confettis.
+2. **Série** : programmes acceptés (actifs ou terminés), à partir du début de suivi (RG24) ; continue d'un programme au suivant ; jours sans repas ignorés ; aujourd'hui compte seulement s'il est complet et ne casse jamais la série. Série nulle : « Nouvelle série à partir d'aujourd'hui ! ».
+3. **« Cette semaine »** = semaine du programme ; dénominateur = tous les repas à suivre de la semaine (la barre se remplit au fil des jours).
+4. Exceptions à « transform et opacity seulement » (sans recalcul de mise en page) : trait des petits SVG (`stroke-dashoffset` : anneau, coche), anneau de focus (`box-shadow`, 150 ms), hauteur des zones repliables (animation de Bootstrap).
+5. Les animations d'entrée utilisent `animation-fill-mode: backwards` : aucune transformation ne reste après l'animation (sinon les éléments `position: fixed` des descendants, comme les fenêtres, seraient mal placés).
+6. Le menu latéral de l'équipe n'a pas de mode « replié en icônes » sur grand écran (il aurait fallu animer sa largeur, donc la mise en page) : la « fermeture douce » est celle du panneau mobile ; l'élément actif a une pilule animée.
+7. Les squelettes remplacent les indicateurs de chargement des listes chargées par `fetch()` (fenêtre « Ajouter une recette ») et la grille ; les petits indicateurs dans les boutons (« Ajout… ») sont gardés : c'est un retour sur le bouton cliqué.
+8. Petit téléphone (≤ 420 px) : la barre publique n'affiche que le logo (le nom reste lu par les lecteurs d'écran) pour laisser place au bouton de thème.
+
+**Tests effectués :**
+- `php -l` sur tous les fichiers PHP créés ou modifiés, `node --check` sur les 19 fichiers JavaScript : aucune erreur.
+- `tests/lancer_tests.php` : **1 895 OK, 0 ÉCHEC** (30 scripts ; 1 848 avant la phase). **Aucun test existant n'a dû être adapté** (le balisage vérifié a été conservé). Ajouts : `test_serie.php` (21 : calcul pur — trous, jours partiels, jours sans repas, aujourd'hui incomplet, jours futurs ; en base — programme terminé puis actif, acceptation tardive RG24, brouillon ignoré, autre patient non touché ; bilan de la semaine), `test_encouragement.php` (13 : 20 messages distincts, aucun mot sur le poids, les calories ou le régime, un par jour, cycle de 20 jours, `estFait()`), `test_format.php` (+7 : salutation aux heures limites), `test_http_suivi.php` (+5 : anneau, message, salutation, petit mot, cartes série et semaine, `nb_faits` / `serie` / `semaine` dans le JSON), `test_http_inscription.php` (+1 : compteurs de l'accueil = nombres en base).
+- **Navigateur intégré** (le panneau était signalé « masqué » : les animations y sont gelées ; pour les captures, elles ont été amenées à leur état final par script) :
+  - Yasmine, 375 px : 5 repas marqués « Réalisé » → anneau 1/6 → 6/6, messages successifs, coche dessinée, « Journée complète, bravo ! », canvas des confettis créé, série 2 → 3, semaine 28 → 33 ; aucune erreur dans la console ; ses suivis du jour ont ensuite été remis exactement comme avant.
+  - Grille : programme brouillon temporaire (supprimé ensuite) → squelettes pendant la recherche, repas ajouté qui « éclate » (seul le nouveau), repas retiré qui s'efface ; sur le vrai programme, barres de totaux qui glissent jusqu'à leur valeur. Indicateur d'onglets qui glisse de « Grille » à « Suivi ».
+  - Mode sombre : suit le système (le panneau était en sombre), corrigés en cours de route : bouton « Réalisé » actif, bouton « Déconnexion », texte du bandeau du tableau de bord.
+  - **320 px** : aucun défilement horizontal sur l'accueil, l'inscription, la connexion et les pages du patient (la barre publique débordait de 27 px après l'ajout du bouton de thème : corrigé). 375 et 1 280 px vérifiés.
+  - Clavier : lien d'évitement en premier, contour safran de 3 px visible (bouton de thème compris), libellés des champs flottants bien reliés.
+  - Aucune ressource externe (test existant), poids de l'accueil ≈ 760 Ko non compressés (Bootstrap + icônes ≈ 470 Ko, Nunito 75 Ko, app.css 114 Ko).
+- **Non vérifié automatiquement** : `prefers-reduced-motion` (l'outil ne sait pas l'émuler ; règles relues : §19.9 coupe animations et transitions, et le JavaScript ne lance ni compteurs, ni apparitions, ni confettis, ni ondes) → à tester à la main (liste ci-dessous). L'animation du badge « Signalé » n'a pas été déclenchée en vrai (pour ne pas modifier les réponses de Rachid).
+
+**Captures** (`docs/captures/`, pour le mémoire) : accueil (sombre 1 280 / 375, clair 375), connexion (clair, sombre), « Aujourd'hui » (clair et sombre 375, sombre 1 280, journée complète), « Mon programme », programme proposé, tableau de bord du chef (clair 1 280, sombre 1 280 avec le graphique, sombre 375), grille du programme, onglet « Suivi » (sombre), demandes, recettes (sombre), état vide. Captures de l'étape 1 : `docs/captures/8e-etape1/`.
+
+**À tester manuellement par l'étudiant :** liste de contrôle donnée en fin de phase 8E.
+
+**Reste à faire / problèmes connus :**
+- Tester le mouvement réduit dans Windows et dans un deuxième navigateur (Firefox, Edge).
+- La barre de temps des toasts continue après un survol alors que Bootstrap relance le délai complet : décalage possible de quelques secondes (sans effet sur le message).
+- Les illustrations SVG gardent leurs couleurs en mode sombre (légèrement assombries par un filtre).

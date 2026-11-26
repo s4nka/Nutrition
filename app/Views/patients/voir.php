@@ -221,7 +221,7 @@ $aCompleter = 'À compléter lors de la première consultation';
                 </div>
             <?php else: ?>
                 <div class="etat-vide py-3">
-                    <i class="bi bi-calendar2-x etat-vide-icone" aria-hidden="true"></i>
+                    <?php $illustration = 'calendrier'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
                     <p class="text-body-secondary mb-0"><?= $sansNutritionniste
                         ? 'Un programme pourra être créé quand un nutritionniste aura été attribué.'
                         : 'Aucun programme actif pour ce patient.' ?></p>
@@ -277,7 +277,7 @@ $aCompleter = 'À compléter lors de la première consultation';
             <h2 class="h5 mb-3"><i class="bi bi-clock-history text-primary me-1" aria-hidden="true"></i> Historique des programmes</h2>
             <?php if ($historique === []): ?>
                 <div class="etat-vide py-3">
-                    <i class="bi bi-archive etat-vide-icone" aria-hidden="true"></i>
+                    <?php $illustration = 'calendrier'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
                     <p class="text-body-secondary mb-0">Aucun programme terminé pour l'instant.</p>
                 </div>
             <?php else: ?>

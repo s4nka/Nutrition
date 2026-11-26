@@ -18,7 +18,7 @@ use App\Models\TableauDeBord;
 $aujourdhui = new DateTimeImmutable('today');
 $pluriel = fn (int $n, string $singulier, string $plurielTexte): string => $n > 1 ? $plurielTexte : $singulier;
 // Chef : 5 indicateurs sur une ligne (col-xl = largeurs égales) ; nutritionniste : 4.
-$colonneIndicateur = $estGlobal ? 'col-sm-6 col-xl' : 'col-sm-6 col-xl-3';
+$colonneIndicateur = $estGlobal ? 'col-6 col-xl' : 'col-6 col-xl-3';
 
 /** Échéance lisible : « aujourd'hui », « demain », « dans 3 jours ». */
 $echeance = function (int $jours): string {
@@ -28,19 +28,38 @@ $echeance = function (int $jours): string {
     return $jours === 1 ? 'demain' : 'dans ' . $jours . ' jours';
 };
 ?>
-<section class="bandeau-accueil mb-4">
-    <div>
-        <p class="mb-1 text-uppercase small fw-semibold opacity-75"><?= e(Format::majuscule(Format::dateLongue($aujourdhui))) ?></p>
-        <h1 class="h3 mb-2">Bonjour, <?= e($utilisateurConnecte->getPrenom()) ?> !</h1>
-        <p class="mb-0 opacity-75">
+<div class="tableau-bord-vivant">
+<section class="bandeau-accueil mb-4 entree">
+    <div class="bandeau-texte">
+        <p class="mb-1 text-uppercase small fw-semibold bandeau-date"><?= e(Format::majuscule(Format::dateLongue($aujourdhui))) ?></p>
+        <h1 class="h3 mb-2"><?= e(Format::salutation()) ?>, <?= e($utilisateurConnecte->getPrenom()) ?> !</h1>
+        <p class="mb-0 bandeau-sous-titre">
             <?= $estGlobal ? 'Voici l\'activité de toute la clinique.' : 'Voici l\'activité de vos patients.' ?>
         </p>
     </div>
-    <img src="<?= e(asset('img/logo.svg')) ?>" alt="" class="bandeau-logo d-none d-md-block" width="88" height="88">
+    <!-- Illustration originale (décorative) : une assiette et deux feuilles qui flottent. -->
+    <svg class="bandeau-illustration" viewBox="0 0 260 200" aria-hidden="true" focusable="false">
+        <circle cx="160" cy="104" r="78" fill="#FFFFFF" opacity=".14"/>
+        <circle cx="160" cy="104" r="58" fill="#FFFFFF" opacity=".16"/>
+        <g class="flotte">
+            <circle cx="160" cy="104" r="40" fill="#F6C66B"/>
+            <circle cx="146" cy="94" r="9" fill="#F08A3C"/>
+            <circle cx="174" cy="114" r="8" fill="#5FA052"/>
+            <circle cx="168" cy="88" r="5" fill="#EBCB8F"/>
+            <circle cx="150" cy="118" r="5" fill="#EBCB8F"/>
+        </g>
+        <g class="flotte flotte-2">
+            <path d="M42 70c4-30 30-48 62-44-4 32-30 50-62 44z" fill="#8FD3AE"/>
+            <path d="M46 68c16-14 32-26 54-38" fill="none" stroke="#1F5E45" stroke-width="2.5" stroke-linecap="round" opacity=".5"/>
+        </g>
+        <g class="flotte flotte-3">
+            <path d="M226 168c-22-6-34-26-28-50 22 6 34 26 28 50z" fill="#F6C66B" opacity=".85"/>
+        </g>
+    </svg>
 </section>
 
 <h2 class="h5 mb-3"><?= $estGlobal ? 'La clinique en chiffres' : 'Mon activité' ?></h2>
-<div class="row g-3 mb-4">
+<div class="row g-3 mb-4 rangee-indicateurs">
     <div class="<?= e($colonneIndicateur) ?>">
         <a class="carte carte-indicateur h-100" href="<?= e(url('patients/liste')) ?>">
             <span class="indicateur-icone"><i class="bi bi-person-vcard" aria-hidden="true"></i></span>
@@ -341,3 +360,4 @@ $echeance = function (int $jours): string {
     <?php // Données du graphique. JSON_HEX_* : rien ne peut refermer la balise <script>. ?>
     <script type="application/json" id="donneesTableauDeBord"><?= json_encode($graphique, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
 <?php endif; ?>
+</div>

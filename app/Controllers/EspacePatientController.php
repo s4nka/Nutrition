@@ -75,7 +75,7 @@ final class EspacePatientController extends Controller
             'aDesHistoriques' => $patient->getHistorique() !== [],
             // Phase 8C : bandeau « Votre nutritionniste vous propose un programme ».
             'enExamen' => $patient->getProgrammeEnExamen(),
-            'scripts' => ['js/suivi-patient.js'],
+            'scripts' => ['js/celebration.js', 'js/suivi-patient.js'],
         ];
         if ($programme !== null) {
             $unites = $this->unites();
@@ -90,6 +90,9 @@ final class EspacePatientController extends Controller
             }
             $donnees['joursSuivants'] = $suivants;
             $donnees['numeroSemaine'] = $programme->numeroSemaineDe($aujourdhui);
+            // Phase 8E : série de jours complets et bilan de la semaine en cours.
+            $donnees['serie'] = $patient->calculerSerie($aujourdhui);
+            $donnees['bilanSemaine'] = $programme->getBilanSemaine($donnees['numeroSemaine']);
         }
         $this->render('patient/aujourdhui', $donnees);
     }
@@ -197,9 +200,11 @@ final class EspacePatientController extends Controller
     {
         $parType = [];
         $nbSuivis = 0;
+        $nbFaits = 0;   // phase 8E : repas « Réalisé » ou « Partiellement » (journée complète = tous)
         foreach ($repasDuJour as $repas) {
             $parType[$repas->getTypeRepas()][] = $this->donneesRepas($repas, $programme, $unites);
             $nbSuivis += $repas->getSuivi() === null ? 0 : 1;
+            $nbFaits += $repas->getSuivi()?->estFait() ? 1 : 0;
         }
         $types = [];
         foreach (RepasProgramme::TYPES as $code => $libelle) {
@@ -228,6 +233,7 @@ final class EspacePatientController extends Controller
             'types' => $types,
             'nb_repas' => count($repasDuJour),
             'nb_suivis' => $nbSuivis,
+            'nb_faits' => $nbFaits,
             'objectifs' => $objectifs,
         ];
     }

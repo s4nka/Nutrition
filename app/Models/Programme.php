@@ -517,6 +517,29 @@ class Programme extends Model
      * Repas de la semaine numéro $numero : une requête pour les repas, puis leurs recettes d'un coup.
      * @return RepasProgramme[]
      */
+    /**
+     * Bilan d'une semaine du programme pour le patient (phase 8E, carte « Cette semaine ») :
+     * repas à suivre de la semaine entière (à partir du début du suivi, RG24) et repas déjà renseignés.
+     *
+     * @return array{prevus: int, renseignes: int}
+     */
+    public function getBilanSemaine(int $numero): array
+    {
+        $debutSuivi = $this->getDebutSuivi();
+        if ($debutSuivi === null) {
+            return ['prevus' => 0, 'renseignes' => 0];
+        }
+        $jours = $this->getJoursSemaine($numero);
+        $ligne = self::lireUne(
+            "SELECT COUNT(*) AS prevus, COALESCE(SUM(s.id IS NOT NULL), 0) AS renseignes
+             FROM repas_programme rp
+             LEFT JOIN suivi_repas s ON s.repas_programme_id = rp.id
+             WHERE rp.programme_id = ? AND rp.date_repas BETWEEN ? AND ?",
+            [$this->id, max($jours[0], $debutSuivi), $jours[6]]
+        );
+        return ['prevus' => (int) $ligne['prevus'], 'renseignes' => (int) $ligne['renseignes']];
+    }
+
     public function getRepasSemaine(int $numero): array
     {
         $jours = $this->getJoursSemaine($numero);

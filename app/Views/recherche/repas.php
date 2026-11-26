@@ -128,7 +128,7 @@ $rechercheActive = $filtres !== [] || $saisieDe('q') !== '' || isset($criteres['
 
 <?php if ($resultats === []): ?>
     <div class="carte etat-vide">
-        <i class="bi bi-search etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'loupe'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <?php if ($rechercheActive): ?>
             <h2 class="h5">Aucune recette ne respecte tous ces critères</h2>
             <p class="text-body-secondary">Assouplissez un critère (par exemple l'énergie maximale) ou effacez-les pour voir toute la bibliothèque.</p>
@@ -220,7 +220,7 @@ $rechercheActive = $filtres !== [] || $saisieDe('q') !== '' || isset($criteres['
             <div class="modal-body">
                 <?php if ($programmes === []): ?>
                     <div class="etat-vide py-3">
-                        <i class="bi bi-calendar-x etat-vide-icone" aria-hidden="true"></i>
+                        <?php $illustration = 'calendrier'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
                         <p class="mb-2">Aucun programme en cours d'élaboration ou actif pour vos patients.</p>
                         <p class="small text-body-secondary mb-3">Créez d'abord un programme depuis le dossier d'un patient.</p>
                         <a href="<?= e(url('patients/liste')) ?>" class="btn btn-outline-primary btn-sm">Voir les patients</a>

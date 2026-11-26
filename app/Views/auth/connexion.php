@@ -14,25 +14,26 @@ use App\Core\Csrf;
 
 <form method="post" action="<?= e(url('auth/connexion')) ?>" novalidate>
     <?= Csrf::champ() ?>
-    <div class="mb-3">
-        <label for="email" class="form-label">Adresse e-mail <span class="obligatoire" aria-hidden="true">*</span></label>
-        <div class="input-group">
-            <span class="input-group-text"><i class="bi bi-envelope" aria-hidden="true"></i></span>
+    <?php // Phase 8E : étiquettes flottantes (l'étiquette remonte en douceur quand le champ est rempli). ?>
+    <div class="input-group mb-3">
+        <span class="input-group-text"><i class="bi bi-envelope" aria-hidden="true"></i></span>
+        <div class="form-floating">
             <input type="email" class="form-control" id="email" name="email" value="<?= e($email) ?>"
                    placeholder="prenom.nom@exemple.dz" autocomplete="username" required autofocus>
+            <label for="email">Adresse e-mail <span class="obligatoire" aria-hidden="true">*</span></label>
         </div>
     </div>
-    <div class="mb-4">
-        <label for="mot_de_passe" class="form-label">Mot de passe <span class="obligatoire" aria-hidden="true">*</span></label>
-        <div class="input-group">
-            <span class="input-group-text"><i class="bi bi-lock" aria-hidden="true"></i></span>
+    <div class="input-group mb-4">
+        <span class="input-group-text"><i class="bi bi-lock" aria-hidden="true"></i></span>
+        <div class="form-floating">
             <input type="password" class="form-control" id="mot_de_passe" name="mot_de_passe"
                    placeholder="Votre mot de passe" autocomplete="current-password" required>
-            <button type="button" class="btn btn-outline-secondary" data-afficher-mot-de-passe="mot_de_passe"
-                    aria-label="Afficher le mot de passe" title="Afficher le mot de passe">
-                <i class="bi bi-eye" aria-hidden="true"></i>
-            </button>
+            <label for="mot_de_passe">Mot de passe <span class="obligatoire" aria-hidden="true">*</span></label>
         </div>
+        <button type="button" class="btn btn-outline-secondary" data-afficher-mot-de-passe="mot_de_passe"
+                aria-label="Afficher le mot de passe" title="Afficher le mot de passe">
+            <i class="bi bi-eye" aria-hidden="true"></i>
+        </button>
     </div>
     <button type="submit" class="btn btn-primary w-100 btn-lg">
         <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i> Se connecter

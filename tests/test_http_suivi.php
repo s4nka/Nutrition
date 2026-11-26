@@ -143,6 +143,10 @@ try {
     $s = suivre($alpha, $repasA[0], ['statut' => 'partiel', 'commentaire' => 'Trop salé <script>alert(1)</script>'], $jeton);
     verifier('repas du jour « Partiellement » avec commentaire → 200, compteur du jour 1 / 2', $s['code'] === 200
         && ($s['json']['jour']['nb_suivis'] ?? null) === 1 && ($s['json']['jour']['nb_repas'] ?? null) === 2);
+    verifierEgal('… phase 8E : 1 repas « fait » (réalisé ou partiel) dans le JSON', 1, $s['json']['jour']['nb_faits'] ?? null);
+    verifier('… phase 8E : série et bilan de la semaine dans le JSON', is_int($s['json']['serie'] ?? null)
+        && ($s['json']['semaine']['numero'] ?? null) === 1 && ($s['json']['semaine']['renseignes'] ?? 0) >= 1
+        && ($s['json']['semaine']['prevus'] ?? 0) >= 2);
     $s = suivre($alpha, $repasA[0], ['statut' => 'realise'], $jeton);
     verifier('modifier le statut sans renvoyer le commentaire → commentaire conservé', $s['code'] === 200
         && ($s['json']['commentaire'] ?? '') === 'Trop salé <script>alert(1)</script>');
@@ -161,6 +165,13 @@ try {
     verifier('commentaire réaffiché ÉCHAPPÉ (pas de balise <script> active)', str_contains($r['corps'], 'Trop salé &lt;script&gt;')
         && !str_contains($r['corps'], '<script>alert(1)</script>'));
     verifier('… compteur « 1 / 2 » et badge « Réalisé »', (bool) preg_match('/<strong data-nb-suivis>1<\/strong> \/ 2/', $r['corps']));
+    verifier('… phase 8E : anneau à 50 % et message « Encore 1 repas à renseigner »',
+        str_contains($r['corps'], 'stroke-dashoffset: 50') && str_contains($r['corps'], 'Bien parti ! Encore 1 repas à renseigner.'));
+    verifier('… phase 8E : salutation, petit mot du jour, couleur du type de repas',
+        (bool) preg_match('/(Bonjour|Bon après-midi|Bonsoir), Alpha/', $r['corps'])
+        && str_contains($r['corps'], 'Le petit mot du jour') && str_contains($r['corps'], 'type-repas-dejeuner'));
+    verifier('… phase 8E : cartes « Ma série » et « Cette semaine »', str_contains($r['corps'], 'Ma série')
+        && str_contains($r['corps'], 'data-serie-nombre') && str_contains($r['corps'], 'Cette semaine'));
 
     // ------------------------------------------------------------------
     section('Cloisonnement : le patient A modifie l\'URL');

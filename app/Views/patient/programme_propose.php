@@ -114,7 +114,7 @@ if ($resume !== []) {
             <p class="small text-body-secondary mb-0">Aucun repas prévu ce jour-là.</p>
         <?php endif; ?>
         <?php foreach ($jour['types'] as $type): ?>
-            <h3 class="titre-type-repas-petit"><?= e($type['libelle']) ?></h3>
+            <h3 class="titre-type-repas-petit type-repas-<?= e($type['code']) ?>"><span class="point-type-repas" aria-hidden="true"></span><?= e($type['libelle']) ?></h3>
             <?php foreach ($type['repas'] as $carte): ?>
                 <?php $signale = $carte['signalement'] !== null; ?>
                 <article class="repas-patient repas-propose<?= $signale ? ' repas-signale' : '' ?>" data-repas-propose="<?= e((string) $carte['id']) ?>" data-nom="<?= e($carte['nom']) ?>">

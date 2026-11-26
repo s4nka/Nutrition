@@ -99,6 +99,12 @@ try {
     }
     verifier('boutons « Se connecter » et « S\'inscrire »', str_contains($html, 'route=auth/connexion') && str_contains($html, 'route=inscription/formulaire'));
     verifier('4 services avec icônes', substr_count($html, 'class="carte carte-service h-100"') === 4);
+    // Phase 8E : compteurs animés = vrais nombres lus en base (le serveur écrit la valeur finale).
+    $chiffre = fn (int $n): string => '<span class="chiffre-valeur" data-compteur>' . App\Core\Format::nombre((float) $n, 0) . '</span>';
+    verifier('phase 8E : compteurs recettes, aliments et nutritionnistes = nombres réels',
+        str_contains($html, $chiffre(App\Models\Recette::compterRecherche('', null, null, null)))
+        && str_contains($html, $chiffre(App\Models\Aliment::compterRecherche('', null, null)))
+        && str_contains($html, $chiffre(count(App\Models\Nutritionniste::trouverActifs()))));
     verifier('équipe : les 3 nutritionnistes actifs avec titre et spécialité',
         str_contains($html, 'Amina Benali') && str_contains($html, 'Karim Haddad') && str_contains($html, 'Sarah Meziane')
         && str_contains($html, 'Nutritionniste chef') && str_contains($html, 'Nutrition sportive'));

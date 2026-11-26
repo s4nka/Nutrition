@@ -30,7 +30,7 @@ use App\Models\Demande;
 
 <?php if ($demandes === []): ?>
     <div class="etat-vide carte">
-        <i class="bi bi-envelope etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'enveloppe'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <h2 class="h5">Aucune demande pour l'instant</h2>
         <p class="text-body-secondary">
             Le suivi ne vous convient pas, ou vous avez un problème à signaler ?

@@ -22,7 +22,7 @@ $avecLien = true;
         return;
     } ?>
     <div class="etat-vide carte">
-        <i class="bi bi-calendar2-heart etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'calendrier'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <h2 class="h5">Aucun programme en cours</h2>
         <p class="mb-0 text-body-secondary">Votre nutritionniste ne vous a pas encore attribué de programme.</p>
         <a href="<?= e(url('patient/historique')) ?>" class="btn btn-outline-primary mt-3">
@@ -84,7 +84,7 @@ $parametres = $termine ? ['id' => $programme->getId()] : [];
             <p class="small text-body-secondary mb-0">Aucun repas prévu ce jour-là.</p>
         <?php endif; ?>
         <?php foreach ($jour['types'] as $type): ?>
-            <h3 class="titre-type-repas-petit"><?= e($type['libelle']) ?></h3>
+            <h3 class="titre-type-repas-petit type-repas-<?= e($type['code']) ?>"><span class="point-type-repas" aria-hidden="true"></span><?= e($type['libelle']) ?></h3>
             <?php foreach ($type['repas'] as $carte): ?>
                 <?php require __DIR__ . '/_repas.php'; ?>
             <?php endforeach; ?>

@@ -44,7 +44,9 @@ document.addEventListener('DOMContentLoaded', function () {
         toast.appendChild(ligne);
         document.getElementById('zoneToasts').appendChild(toast);
         toast.addEventListener('hidden.bs.toast', function () { toast.remove(); });
-        new bootstrap.Toast(toast, { delay: type === 'erreur' ? 8000 : 3500 }).show();
+        const delai = type === 'erreur' ? 8000 : 3500;
+        toast.style.setProperty('--duree-toast', delai + 'ms');   // barre de temps restant (app.css)
+        new bootstrap.Toast(toast, { delay: delai }).show();
     }
 
     /** Envoie une requête POST et renvoie { ok, json }. */
@@ -77,6 +79,10 @@ document.addEventListener('DOMContentLoaded', function () {
             aucun.classList.add('d-none');
         }
         document.getElementById('signalementsModifies').classList.remove('d-none');
+        // Phase 8E : le badge « Signalé » apparaît en se balançant ; la carte s'éclaire un instant.
+        carte.classList.remove('vient-signale', 'vient-annule');
+        void carte.offsetWidth;   // relance l'animation CSS
+        carte.classList.add(signale ? 'vient-signale' : 'vient-annule');
     }
 
     // Ouverture de la fenêtre « Ce plat ne me convient pas ».

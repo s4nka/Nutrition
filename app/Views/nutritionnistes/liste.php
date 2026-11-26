@@ -47,7 +47,7 @@ $filtreActif = $recherche !== '' || $etat !== '';
 
 <?php if ($nutritionnistes === []): ?>
     <div class="carte etat-vide">
-        <i class="bi bi-people etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'personnes'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <?php if ($filtreActif): ?>
             <h2 class="h5">Aucun nutritionniste ne correspond à votre recherche</h2>
             <p class="text-body-secondary">Essayez un autre nom ou effacez les filtres.</p>

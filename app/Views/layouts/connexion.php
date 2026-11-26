@@ -12,6 +12,8 @@
     <?php require RACINE . '/app/Views/partials/head.php'; ?>
 </head>
 <body class="page-connexion">
+<div class="connexion-fond" aria-hidden="true"><span class="tache tache-1"></span><span class="tache tache-2"></span><span class="tache tache-3"></span></div>
+<div class="connexion-theme"><?php require RACINE . '/app/Views/partials/bouton_theme.php'; ?></div>
 <main id="contenu" class="connexion-conteneur">
     <div class="carte-connexion">
         <div class="text-center mb-4">
@@ -25,5 +27,6 @@
 </main>
 <script src="<?= e(asset('vendor/bootstrap/js/bootstrap.bundle.min.js')) ?>"></script>
 <script src="<?= e(asset('js/app.js')) ?>"></script>
+<script src="<?= e(asset('js/animations.js')) ?>"></script>
 </body>
 </html>

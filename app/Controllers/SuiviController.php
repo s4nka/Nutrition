@@ -61,6 +61,10 @@ final class SuiviController extends Controller
         // Compteur de la journée (« 3 repas suivis sur 5 ») : relu après l'enregistrement.
         $repasDuJour = $programme->getRepasDuJour($repas->getDateRepas());
         $nbSuivis = count(array_filter($repasDuJour, fn (RepasProgramme $r) => $r->getSuivi() !== null));
+        // Phase 8E : repas réalisés ou partiels (tous → « Journée complète, bravo ! »).
+        $nbFaits = count(array_filter($repasDuJour, fn (RepasProgramme $r) => $r->getSuivi()?->estFait() ?? false));
+        // Phase 8E : semaine du programme qui contient ce repas (carte « Cette semaine »).
+        $numeroSemaine = $programme->numeroSemaineDe($repas->getDateRepas());
         $this->json([
             'message' => '« ' . $repas->getRecette()->getNom() . ' » : ' . mb_strtolower($suivi->getLibelleStatut()) . '.',
             'statut' => $suivi->getStatut(),
@@ -68,7 +72,10 @@ final class SuiviController extends Controller
             'couleur' => $suivi->getCouleur(),
             'icone' => $suivi->getIcone(),
             'commentaire' => $suivi->getCommentaire(),
-            'jour' => ['date' => $repas->getDateRepas(), 'nb_suivis' => $nbSuivis, 'nb_repas' => count($repasDuJour)],
+            'jour' => ['date' => $repas->getDateRepas(), 'nb_suivis' => $nbSuivis, 'nb_faits' => $nbFaits, 'nb_repas' => count($repasDuJour)],
+            // Phase 8E : série et bilan de la semaine du repas, pour mettre à jour « Aujourd'hui » sans recharger.
+            'serie' => $patient->calculerSerie(),
+            'semaine' => ['numero' => $numeroSemaine] + $programme->getBilanSemaine($numeroSemaine),
         ]);
     }
 }

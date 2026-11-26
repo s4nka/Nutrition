@@ -172,6 +172,15 @@ class SuiviRepas extends Model
         $this->statut = $statut;
     }
 
+    /**
+     * Repas mangé, en tout ou en partie (« Réalisé » ou « Partiellement ») : c'est ce qui compte
+     * pour une journée complète (phase 8E). « Non réalisé » est renseigné, mais pas « fait ».
+     */
+    public function estFait(): bool
+    {
+        return $this->statut === self::STATUT_REALISE || $this->statut === self::STATUT_PARTIEL;
+    }
+
     public function getLibelleStatut(): string
     {
         return self::STATUTS[$this->statut];

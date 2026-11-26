@@ -4,7 +4,7 @@
 >
 > **Nom provisoire de l'application :** Nutrition
 > **Contexte de présentation :** Projet de fin de semestre (S5), soutenance en Algérie — rendu prévu vers février 2027.
-> **Statut du document :** version 1.2 (phase 8D) — référence pour toutes les sessions de développement. Toute décision nouvelle doit y être reportée.
+> **Statut du document :** version 1.3 (phase 8E) — référence pour toutes les sessions de développement. Toute décision nouvelle doit y être reportée.
 
 ---
 
@@ -138,6 +138,12 @@ Le nutritionniste **propose** le programme ; le patient l'examine, peut signaler
 - Historique des programmes terminés, consultables en lecture seule.
 - Interface pensée pour le **téléphone** (responsive), car c'est l'usage principal du patient.
 - Précisions de la phase 6 : la barre « Ma journée » compare les apports **prévus** du jour aux objectifs et compte les repas déjà renseignés (« Repas renseignés : 2 / 5 ») ; aucun apport « consommé » n'est calculé. Les repas se renseignent depuis « Aujourd'hui » ou la fiche du repas ; « Mon programme » affiche le statut de chaque repas. Un brouillon n'est jamais visible par le patient (403 par l'URL). Un simple bouton de statut conserve le commentaire déjà saisi.
+- Précisions de la phase 8E (motivation, jamais culpabilisante) :
+  - salutation selon l'heure (« Bonjour » de 5 h à 12 h, « Bon après-midi » de 12 h à 18 h, « Bonsoir » ensuite) ; anneau « Ma journée » ;
+  - **journée complète** = tous les repas prévus du jour marqués « Réalisé » ou « Partiellement » : message « Journée complète, bravo ! » et courte célébration (confettis, moins d'une seconde, supprimée si le système réduit les animations). Tous renseignés avec au moins un « Non réalisé » : « Journée renseignée, merci ! », sans célébration ;
+  - **série** (`Patient::calculerSerie()`) : nombre de jours consécutifs complets. Seuls comptent les programmes acceptés (actifs ou terminés), à partir de leur début de suivi (RG24) ; la série continue d'un programme au suivant ; les jours sans repas prévu sont ignorés ; aujourd'hui compte seulement s'il est complet et ne casse jamais la série ; le premier jour passé incomplet l'arrête. Série nulle : « Nouvelle série à partir d'aujourd'hui ! » ;
+  - **« Cette semaine »** (`Programme::getBilanSemaine()`) : repas renseignés sur les repas à suivre de toute la semaine du programme (à partir du début du suivi) ;
+  - **petit mot du jour** (`Encouragement::duJour()`) : un message parmi 20, fixes, non médicaux (hydratation, plaisir de manger, régularité), jamais sur le poids, les calories ou le régime.
 
 ### 3.8 Suivi par le nutritionniste
 - Pour chaque programme :
@@ -330,16 +336,17 @@ nutrition/
 - **`Utilisateur`** (abstraite) : id, nom, prénom, e-mail, mot de passe haché, rôle, actif. Méthodes : `seConnecter()`, `changerMotDePasse()`…
   - **`Nutritionniste`** hérite de `Utilisateur` : téléphone, spécialité. Méthodes : `getPatients()`, `creerPatient()`, `creerProgramme()`…
     - **`NutritionnisteChef`** hérite de `Nutritionniste`. Méthodes : `ajouterNutritionniste()`, `desactiverCompte()`, `reaffecterPatient()`…
-  - **`Patient`** hérite de `Utilisateur` : sexe, date de naissance, taille, poids, activité, objectif, allergies, notes. Méthodes : `getAge()`, `getProgrammeActif()`, `getHistorique()`…
+  - **`Patient`** hérite de `Utilisateur` : sexe, date de naissance, taille, poids, activité, objectif, allergies, notes. Méthodes : `getAge()`, `getProgrammeActif()`, `getHistorique()`, `calculerSerie()` et `compterSerie()` (phase 8E)…
 - **`CategorieAliment`**, **`Aliment`** : valeurs nutritionnelles pour 100.
 - **`Nutriment`** : code, nom, unité, principal.
 - **`Recette`**, **`CategorieRecette`**, **`Ingredient`** (association Recette–Aliment, avec la quantité). Méthodes clés : `Recette::calculerApports()` et `Recette::calculerApportsParPortion()`.
 - **`ApportsNutritionnels`** : objet-valeur qui contient les valeurs par nutriment. Méthodes : `ajouter()`, `multiplier()`, `diviser()`, `estComplet()`. Il est utilisé pour les ingrédients, les recettes, les repas et les journées.
-- **`Programme`** : patient, nutritionniste, dates, objectifs, statut, date de proposition, date d'acceptation, numéro du tour. Méthodes : `getRepasDuJour()`, `calculerApportsJour()`, `calculerTauxAdhesion()`, `copierJour()`, `copierSemaine()`, et (phase 8C, à la place de `activer()`) `proposer()`, `retirerProposition()`, `accepter(Patient, tour, avis)`, `demanderModifications(Patient, tour, commentaire, avis)`, `getDebutSuivi()` (RG24).
+- **`Programme`** : patient, nutritionniste, dates, objectifs, statut, date de proposition, date d'acceptation, numéro du tour. Méthodes : `getRepasDuJour()`, `calculerApportsJour()`, `calculerTauxAdhesion()`, `copierJour()`, `copierSemaine()`, et (phase 8C, à la place de `activer()`) `proposer()`, `retirerProposition()`, `accepter(Patient, tour, avis)`, `demanderModifications(Patient, tour, commentaire, avis)`, `getDebutSuivi()` (RG24), `getBilanSemaine()` (phase 8E).
 - **`RetourProgramme`** (phase 8C) : réponse du patient à un tour (décision, commentaire, date) et ses avis. Méthodes : `enregistrer()` (dans la transaction de `accepter()` / `demanderModifications()`), `pourProgramme()`, `getAvisParRepas()`.
 - **`AvisRepas`** (phase 8C) : plat signalé, avec l'instantané du repas et le motif. Méthodes : `depuisRepas()`, `erreurMotif()`, `enregistrer()`, `pourPatient()`, `recettesRefuseesPar()`.
 - **`RepasProgramme`** : date, type de repas, recette, portions.
-- **`SuiviRepas`** : statut (réalisé, partiel, non réalisé), commentaire, date de saisie.
+- **`SuiviRepas`** : statut (réalisé, partiel, non réalisé), commentaire, date de saisie. Méthode `estFait()` (phase 8E : réalisé ou partiel).
+- **`Encouragement`** (phase 8E, non persistante) : liste fixe de 20 messages positifs et `duJour(date)`.
 - **`TableauDeBord`** (ajoutée en phase 7, non persistante) : indicateurs du tableau de bord pour un périmètre (les patients d'un nutritionniste, ou toute la clinique).
 - **`Demande`** (phase 8A) : type, motif, nutritionniste souhaité, statut, réponse, chef qui l'a traitée, dates. Méthodes : `valider()`, `creer()` (RG19), `enregistrerTraitement()`, `getLibelleStatut()`. Traitée par `NutritionnisteChef::accepterDemande()` / `refuserDemande()` (RG20).
 - **`Allergene`** (phase 8D) : famille d'allergènes (nom, synonymes, type). Méthodes : `lister()`, `valider()`, `enregistrer()`, `getAliments()`, `ajouterAliment()`, `ajouterAliments()`, `retirerAliment()`, `proposerAlimentsParMotCle()`, `supprimer()`.
@@ -379,6 +386,49 @@ nutrition/
 | `avis_repas` (8C) | id, retour_id (CASCADE), repas_programme_id (NULL, ON DELETE SET NULL), recette_id (NULL, SET NULL), recette_nom, date_repas, type_repas (instantané), motif, precision_motif (obligatoire pour `autre` ; « precision » est un mot réservé de MySQL) |
 
 ---
+
+### 6.5 Charte graphique et animations (phase 8E)
+
+**Principe :** une interface vivante et chaleureuse, jamais enfantine ni culpabilisante. Tout est fait en CSS (variables, transitions, `@keyframes`) et en petit JavaScript sans bibliothèque (`IntersectionObserver`, `requestAnimationFrame`). Aucune ressource externe, aucune photo : illustrations SVG originales et formes CSS.
+
+**Jetons de design** (`assets/css/app.css`, §1) :
+
+| Famille | Valeurs |
+|---|---|
+| Identité | vert `#2E7D5B` (profond `#1F5E45`, clair `#E7F3EC`), safran `#E8A33D` (texte ambré `#9A6214`, 5,1:1) |
+| Types de repas | petit-déjeuner abricot `#F4A259`, déjeuner menthe `#2A9D8F`, collation corail `#E07A5F`, dîner indigo `#6C7BD0` ; chacun avec un fond teinté et une couleur de texte AA |
+| Statuts du suivi | réalisé vert, partiel safran, non réalisé `#C0392B`, sans suivi gris — toujours accompagnés d'un texte et d'une icône |
+| Dégradés | primaire (vert vif → vert profond), safran, « aube » (crème → vert pâle) pour les fonds |
+| Typographie | Nunito variable (SIL OFL, `assets/vendor/fonts/nunito/`, 2 sous-ensembles woff2 = 75 Ko) ; titres 800–900, texte 500 |
+| Rayons | 10, 16 et 24 px, pilules |
+| Élévation | 4 ombres douces teintées de vert (`--ombre-1` à `--ombre-3`) |
+| Mouvement | durées 150 / 250 / 400 ms ; courbes `--courbe-sortie` (0.22, 1, 0.36, 1), `--courbe-standard`, `--courbe-ressort` (léger dépassement) ; cascade de 60 ms |
+
+**Mode sombre** (évolution n° 10 du §9) : attribut `data-bs-theme="dark"` de Bootstrap 5.3 posé sur `<html>` par `assets/js/theme.js`, chargé dans `<head>` (aucun flash blanc). Par défaut, l'application suit le réglage du système ; le bouton lune / soleil des barres du haut inverse le thème et mémorise le choix dans `localStorage` (dans un `try/catch`). Seuls les jetons sont redéfinis ; les graphiques Chart.js sont redessinés avec les couleurs du thème.
+
+**Règles du mouvement :**
+- seules `transform` et `opacity` sont animées ; exceptions documentées, sans recalcul de mise en page : le trait des petits SVG (anneau de la journée, coche dessinée : `stroke-dashoffset`), l'anneau de focus des champs (`box-shadow`, 150 ms) et la hauteur des zones repliables (animation de Bootstrap) ;
+- 150 à 400 ms pour les retours d'interface ; rien ne bloque l'utilisateur (le canvas des confettis ne capte aucun clic) ;
+- les entrées utilisent `animation-fill-mode: backwards` : aucune transformation ne reste après l'animation (les éléments `position: fixed` à l'intérieur restent corrects) ;
+- **`prefers-reduced-motion: reduce`** : toutes les animations et transitions sont coupées, les compteurs affichent directement leur valeur, pas de confettis ni d'ondes, rien ne bouge au survol ;
+- aucune information portée seulement par la couleur ou le mouvement (statuts écrits, messages en texte dans des zones `aria-live`).
+
+**Animations :**
+
+| Où | Animation |
+|---|---|
+| Partout | entrée de page (blocs qui glissent en cascade), lignes de tableau en cascade, boutons qui montent au survol et s'enfoncent au clic, onde sur les boutons principaux, fenêtres qui s'ouvrent avec une légère mise à l'échelle, toasts qui glissent avec une barre de temps restant, messages du serveur qui glissent, zones repliables plus douces |
+| Menu de l'équipe | pilule de l'élément actif qui se déploie, icônes qui grossissent au survol, panneau mobile qui glisse |
+| Onglets du programme | indicateur qui glisse de l'onglet précédent à l'onglet actif |
+| Chargements | squelettes scintillants (fenêtre « Ajouter une recette ») ; voile scintillant sur la grille pendant un appel au serveur |
+| États vides | illustration SVG originale (assiette, tajine, calendrier, enveloppe, loupe, panier, personnes, feuille, verre de thé) qui flotte doucement |
+| Connexion | fond en dégradé animé, carte qui apparaît, étiquettes flottantes |
+| Accueil public | taches de couleur qui dérivent, titre ligne par ligne, assiette de couscous qui tourne lentement et ingrédients qui flottent, compteurs animés (vrais nombres), sections qui apparaissent au défilement, cartes qui s'inclinent sous la souris, barre du haut qui se resserre, défilement doux vers les ancres |
+| « Aujourd'hui » (patient) | anneau qui se remplit, coche dessinée et lueur sur la carte renseignée, confettis quand la journée est complète, flamme de la série qui ondule, barres qui se remplissent (`scaleX`) |
+| Programme proposé (patient) | badge « Signalé » qui se balance, lueur de la carte |
+| Tableau de bord | compteurs animés, cartes en cascade, barres du graphique qui montent l'une après l'autre |
+| Grille du programme | repas ajouté ou modifié qui « éclate » doucement, repas retiré qui s'efface, barres de totaux qui glissent vers leur nouvelle valeur |
+| Demandes | point safran qui « respire » sur les demandes en attente ; badges de statut qui rebondissent après une action réussie |
 
 ## 7. Sécurité
 
@@ -431,7 +481,7 @@ Les recettes sont saisies avec des quantités standard estimées, **à faire val
 7. **Modèles de programmes** réutilisables d'un patient à l'autre.
 8. **Mesures ménagères** (1 œuf ≈ 50 g, 1 c. à soupe d'huile ≈ 10 g) pour une lecture plus simple par le patient.
 9. **Photos des plats** (téléversement sécurisé).
-10. **Mode sombre.**
+10. **Mode sombre.** → **Réalisé en phase 8E** (§6.5).
 
 ---
 

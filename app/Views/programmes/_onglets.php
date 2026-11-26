@@ -8,7 +8,8 @@ $onglets = [
     'suivi' => ['programmes/suivi', 'graph-up-arrow', 'Suivi du patient'],
 ];
 ?>
-<ul class="nav nav-tabs onglets-programme mb-3">
+<?php // Phase 8E : onglets-anim = indicateur qui glisse d'un onglet à l'autre (assets/js/animations.js). ?>
+<ul class="nav nav-tabs onglets-programme onglets-anim mb-3" data-groupe="programme">
     <?php foreach ($onglets as $code => [$route, $icone, $libelle]): ?>
         <li class="nav-item">
             <a class="nav-link<?= $code === $ongletActif ? ' active' : '' ?>" <?= $code === $ongletActif ? 'aria-current="page"' : '' ?>

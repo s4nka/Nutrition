@@ -399,6 +399,70 @@ class Patient extends Utilisateur
         return Programme::trouverParPatient($this->id);
     }
 
+    /**
+     * « Série » du patient (phase 8E) : nombre de jours consécutifs où TOUS les repas prévus
+     * ont été marqués « Réalisé » ou « Partiellement ».
+     *
+     * Règles (validées avec l'étudiant) :
+     * - seuls comptent les programmes acceptés (actifs ou terminés), à partir de leur début de
+     *   suivi (RG24 : max(date de début, date d'acceptation)) ; la série continue d'un programme au suivant ;
+     * - les jours sans repas prévu sont ignorés (ils ne cassent pas la série) ;
+     * - aujourd'hui ne compte que s'il est complet ; incomplet, il ne casse pas la série (la journée n'est pas finie) ;
+     * - le premier jour passé incomplet arrête le décompte.
+     *
+     * @param string|null $aujourdhui date « AAAA-MM-JJ » (null = aujourd'hui), pour les tests
+     */
+    public function calculerSerie(?string $aujourdhui = null): int
+    {
+        $aujourdhui = $aujourdhui ?? (new \DateTimeImmutable('today'))->format('Y-m-d');
+        // Une ligne par jour qui a des repas à suivre : nombre de repas, nombre de repas « faits ».
+        $lignes = self::lireTout(
+            "SELECT rp.date_repas AS date_repas, COUNT(*) AS prevus,
+                    COALESCE(SUM(s.statut IN ('realise', 'partiel')), 0) AS faits
+             FROM repas_programme rp
+             JOIN programme p ON p.id = rp.programme_id
+             LEFT JOIN suivi_repas s ON s.repas_programme_id = rp.id
+             WHERE p.patient_id = ?
+               AND p.statut IN ('actif', 'termine')
+               AND p.date_acceptation IS NOT NULL
+               AND rp.date_repas >= GREATEST(p.date_debut, DATE(p.date_acceptation))
+               AND rp.date_repas <= ?
+             GROUP BY rp.date_repas",
+            [$this->id, $aujourdhui]
+        );
+        $jours = [];
+        foreach ($lignes as $ligne) {
+            $jours[$ligne['date_repas']] = ['prevus' => (int) $ligne['prevus'], 'faits' => (int) $ligne['faits']];
+        }
+        return self::compterSerie($jours, $aujourdhui);
+    }
+
+    /**
+     * Calcul de la série à partir des jours (sans base de données, testé à part).
+     *
+     * @param array<string, array{prevus: int, faits: int}> $jours date « AAAA-MM-JJ » => repas prévus et faits
+     */
+    public static function compterSerie(array $jours, string $aujourdhui): int
+    {
+        krsort($jours);   // du plus récent au plus ancien
+        $serie = 0;
+        foreach ($jours as $date => $jour) {
+            if ($date > $aujourdhui || $jour['prevus'] === 0) {
+                continue;
+            }
+            $complet = $jour['faits'] >= $jour['prevus'];
+            if ($date === $aujourdhui) {
+                $serie += $complet ? 1 : 0;   // journée en cours : compte si complète, ne casse rien sinon
+                continue;
+            }
+            if (!$complet) {
+                break;
+            }
+            $serie++;
+        }
+        return $serie;
+    }
+
     /** Programme actif (au plus un, RG09), ou null. */
     public function getProgrammeActif(): ?Programme
     {

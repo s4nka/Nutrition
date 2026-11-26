@@ -71,7 +71,9 @@ document.addEventListener('DOMContentLoaded', function () {
         ligne.appendChild(fermer);
         toast.appendChild(ligne);
         document.getElementById('zoneToasts').appendChild(toast);
-        const instance = new bootstrap.Toast(toast, { delay: type === 'erreur' ? 8000 : 5000 });
+        const delai = type === 'erreur' ? 8000 : 5000;
+        toast.style.setProperty('--duree-toast', delai + 'ms');   // barre de temps restant (app.css)
+        const instance = new bootstrap.Toast(toast, { delay: delai });
         toast.addEventListener('hidden.bs.toast', function () { toast.remove(); });
         instance.show();
     }
@@ -165,7 +167,30 @@ document.addEventListener('DOMContentLoaded', function () {
     // 1. Dessin de la grille
     // ------------------------------------------------------------------
 
+    /*
+     * Phase 8E : avant de redessiner, on note les repas affichés (identifiant → contenu) et la largeur
+     * des barres de totaux. Après le dessin, les repas nouveaux ou modifiés « clignotent » doucement
+     * et les barres glissent de leur ancienne valeur à la nouvelle (transform: scaleX).
+     */
+    let repasAffiches = null;   // null = premier dessin : rien ne clignote
+    let barresAffichees = {};
+
+    function noterEtatAffiche() {
+        repasAffiches = {};
+        grille.querySelectorAll('[data-repas-id]').forEach(function (li) {
+            repasAffiches[li.dataset.repasId] = li.dataset.signature;
+        });
+        barresAffichees = {};
+        grille.querySelectorAll('[data-barre]').forEach(function (barre) {
+            barresAffichees[barre.dataset.barre] = barre.dataset.valeur;
+        });
+    }
+
     function dessiner() {
+        const premierDessin = grille.childElementCount === 0;
+        if (!premierDessin) {
+            noterEtatAffiche();
+        }
         grille.replaceChildren();
         grille.classList.toggle('lecture-seule', !semaine.modifiable);
 
@@ -180,6 +205,29 @@ document.addEventListener('DOMContentLoaded', function () {
             grille.appendChild(dessinerJour(jour, j + 1));
         });
         mettreAJourNavigation();
+        animerChangements();
+    }
+
+    /** Repas nouveaux ou modifiés : petit éclat ; barres de totaux : de l'ancienne à la nouvelle valeur. */
+    function animerChangements() {
+        if (repasAffiches !== null) {
+            grille.querySelectorAll('[data-repas-id]').forEach(function (li) {
+                if (repasAffiches[li.dataset.repasId] !== li.dataset.signature) {
+                    li.classList.add('repas-eclat');
+                }
+            });
+        }
+        const barres = grille.querySelectorAll('[data-barre]');
+        barres.forEach(function (barre) {
+            const ancienne = barresAffichees[barre.dataset.barre];
+            barre.style.setProperty('--valeur', ancienne !== undefined ? ancienne : '0');
+        });
+        // Deux images plus tard, la transition CSS fait glisser chaque barre vers sa valeur.
+        requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+                barres.forEach(function (barre) { barre.style.setProperty('--valeur', barre.dataset.valeur); });
+            });
+        });
     }
 
     /** Un jour : en-tête, 4 cases et totaux. Sur grand écran, chaque partie est placée dans la grille. */
@@ -233,6 +281,9 @@ document.addEventListener('DOMContentLoaded', function () {
     function dessinerRepas(r, jour, type) {
         const li = element('li', 'repas' + (r.verrouille ? ' repas-verrouille repas-suivi-' + r.suivi : '') + (r.avis ? ' repas-avis' : '')
             + (r.conflit_niveau ? ' repas-conflit repas-conflit-' + r.conflit_niveau : ''));
+        // Phase 8E : repère du repas et « signature » de son contenu, pour repérer ce qui a changé.
+        li.dataset.repasId = String(r.id);
+        li.dataset.signature = [r.nom, r.portions_texte, r.remarque || '', r.suivi || '', r.avis || ''].join('|');
         const texte = element('div', 'repas-texte');
         const lien = element('a', 'repas-nom', r.nom);
         lien.href = r.url;
@@ -346,8 +397,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 barre.setAttribute('aria-valuenow', String(t.pourcentage));
                 barre.setAttribute('aria-valuemin', '0');
                 barre.setAttribute('aria-valuemax', '100');
-                const remplissage = element('div', 'progress-bar');
-                remplissage.style.width = t.largeur + '%';
+                // Phase 8E : largeur par transform: scaleX (voir animerChangements()).
+                const remplissage = element('div', 'progress-bar barre-anim barre-transition');
+                remplissage.dataset.barre = jour.date + '-' + t.nom;
+                remplissage.dataset.valeur = String(t.largeur / 100);
                 barre.appendChild(remplissage);
                 bloc.appendChild(barre);
             }
@@ -431,11 +484,16 @@ document.addEventListener('DOMContentLoaded', function () {
             parametres.append(champ.dataset.critere, champ.type === 'checkbox' ? (champ.checked ? '1' : '0') : champ.value);
         });
         const numero = ++numeroRecherche;
-        const attente = element('p', 'text-body-secondary small');
-        const indicateur = element('span', 'spinner-border spinner-border-sm me-2');
-        indicateur.setAttribute('aria-hidden', 'true');
-        attente.appendChild(indicateur);
-        attente.appendChild(document.createTextNode('Recherche…'));
+        // Phase 8E : pendant la recherche, 4 lignes « squelette » scintillantes (texte lu : « Recherche… »).
+        const attente = element('div', '');
+        attente.appendChild(element('p', 'visually-hidden', 'Recherche…'));
+        for (let i = 0; i < 4; i++) {
+            const ligne = element('div', 'ligne-squelette');
+            ligne.setAttribute('aria-hidden', 'true');
+            ligne.appendChild(element('span', 'squelette'));
+            ligne.appendChild(element('span', 'squelette'));
+            attente.appendChild(ligne);
+        }
         resultats.replaceChildren(attente);
         const reponse = await appeler(urls.urlRecettes + '&' + parametres.toString());
         if (numero !== numeroRecherche) {
@@ -541,6 +599,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function retirerRepas(r, jour, type) {
         confirmer('Retirer « ' + r.nom + ' » du ' + type.libelle.toLowerCase() + ' du ' + jour.libelle + ' ?', 'Retirer', function () {
+            // Phase 8E : le repas s'efface en fondu pendant l'appel au serveur.
+            const li = grille.querySelector('[data-repas-id="' + r.id + '"]');
+            if (li) {
+                li.classList.add('repas-sortant');
+            }
             modifier(urls.urlRetirerRepas + '&repas=' + encodeURIComponent(r.id), {});
         });
     }

@@ -52,7 +52,9 @@ if ($enAttente) {
             <img src="<?= e(asset('img/logo.svg')) ?>" alt="" width="32" height="32">
             <span><?= e(APP_NAME) ?></span>
         </a>
-        <form method="post" action="<?= e(url('auth/deconnexion')) ?>" class="ms-auto m-0">
+        <?php $classeBoutonTheme = 'btn-icone-clair ms-auto'; ?>
+        <?php require RACINE . '/app/Views/partials/bouton_theme.php'; ?>
+        <form method="post" action="<?= e(url('auth/deconnexion')) ?>" class="m-0">
             <?= Csrf::champ() ?>
             <button type="submit" class="btn btn-icone btn-icone-clair" aria-label="Déconnexion" title="Déconnexion">
                 <i class="bi bi-box-arrow-right fs-5" aria-hidden="true"></i>
@@ -79,6 +81,7 @@ if ($enAttente) {
 <?php require RACINE . '/app/Views/partials/modal_confirmation.php'; ?>
 <script src="<?= e(asset('vendor/bootstrap/js/bootstrap.bundle.min.js')) ?>"></script>
 <script src="<?= e(asset('js/app.js')) ?>"></script>
+<script src="<?= e(asset('js/animations.js')) ?>"></script>
 <?php foreach ($scripts ?? [] as $script): ?>
     <script src="<?= e(asset($script)) ?>"></script>
 <?php endforeach; ?>

@@ -68,4 +68,14 @@ verifierEgal('0,7 → « 70 % » (espace insécable)', '70' . "\u{00A0}" . '%', 
 verifierEgal('5,5 ÷ 7 → « 79 % » (arrondi à l\'affichage)', '79' . "\u{00A0}" . '%', Format::pourcentage(5.5 / 7));
 verifierEgal('0 → « 0 % »', '0' . "\u{00A0}" . '%', Format::pourcentage(0.0));
 
+section('Salutation selon l\'heure (phase 8E)');
+$a = fn (string $heure) => Format::salutation(new DateTimeImmutable('2026-11-26 ' . $heure));
+verifierEgal('4 h 59 → Bonsoir (nuit)', 'Bonsoir', $a('04:59'));
+verifierEgal('5 h 00 → Bonjour', 'Bonjour', $a('05:00'));
+verifierEgal('11 h 59 → Bonjour', 'Bonjour', $a('11:59'));
+verifierEgal('12 h 00 → Bon après-midi', 'Bon après-midi', $a('12:00'));
+verifierEgal('17 h 59 → Bon après-midi', 'Bon après-midi', $a('17:59'));
+verifierEgal('18 h 00 → Bonsoir', 'Bonsoir', $a('18:00'));
+verifierEgal('minuit → Bonsoir', 'Bonsoir', $a('00:00'));
+
 resume();

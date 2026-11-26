@@ -23,7 +23,7 @@ $filAriane = [['Tableau de bord', 'tableau-de-bord/index'], ['Paramètres'], ['C
 
 <?php if ($categories === []): ?>
     <div class="carte etat-vide">
-        <i class="bi bi-tags etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'feuille'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <h2 class="h5">Aucune catégorie pour l'instant</h2>
         <p class="text-body-secondary mb-0">L'import Ciqual crée les catégories à partir des groupes d'aliments. Vous pouvez aussi en ajouter ci-dessus.</p>
     </div>

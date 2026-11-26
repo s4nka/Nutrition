@@ -66,7 +66,7 @@ $resume = [['energie', 'Énergie', 'kcal'], ['proteines', 'Protéines', 'g'], ['
 
 <?php if ($recettes === []): ?>
     <div class="carte etat-vide">
-        <i class="bi bi-journal-text etat-vide-icone" aria-hidden="true"></i>
+        <?php $illustration = 'tajine'; require RACINE . '/app/Views/partials/illustration_vide.php'; ?>
         <?php if ($filtreActif): ?>
             <h2 class="h5">Aucune recette ne correspond à votre recherche</h2>
             <p class="text-body-secondary">Essayez un autre mot ou effacez les filtres.</p>
@@ -79,7 +79,7 @@ $resume = [['energie', 'Énergie', 'kcal'], ['proteines', 'Protéines', 'g'], ['
     </div>
 <?php else: ?>
     <p class="small text-body-secondary mb-2"><?= e((string) $total) ?> recette<?= $total > 1 ? 's' : '' ?> — valeurs pour une portion</p>
-    <div class="row g-3">
+    <div class="row g-3 cartes-cascade">
         <?php foreach ($recettes as $r): ?>
             <?php $portion = $r->calculerApportsParPortion(); ?>
             <div class="col-md-6 col-xl-4">
