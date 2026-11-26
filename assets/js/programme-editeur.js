@@ -224,7 +224,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     /** Une recette dans une case : nom (lien vers la fiche), portions, énergie, remarque, menu. */
     function dessinerRepas(r, jour, type) {
-        const li = element('li', 'repas' + (r.verrouille ? ' repas-verrouille repas-suivi-' + r.suivi : ''));
+        const li = element('li', 'repas' + (r.verrouille ? ' repas-verrouille repas-suivi-' + r.suivi : '') + (r.avis ? ' repas-avis' : ''));
         const texte = element('div', 'repas-texte');
         const lien = element('a', 'repas-nom', r.nom);
         lien.href = r.url;
@@ -236,6 +236,14 @@ document.addEventListener('DOMContentLoaded', function () {
             remarque.appendChild(icone('chat-left-text'));
             remarque.appendChild(document.createTextNode(' ' + r.remarque));
             texte.appendChild(remarque);
+        }
+        if (r.avis) {
+            // Phase 8C : plat signalé par le patient (« Ce plat ne me convient pas »), raison en info-bulle.
+            const avis = element('span', 'repas-avis-texte');
+            avis.title = 'Signalé par le patient : ' + r.avis;
+            avis.appendChild(icone('hand-thumbs-down-fill'));
+            avis.appendChild(document.createTextNode(' ' + r.avis));
+            texte.appendChild(avis);
         }
         li.appendChild(texte);
 
@@ -441,6 +449,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const v = r.valeurs;
         texte.appendChild(element('div', 'small text-body-secondary',
             r.categorie + ' · ' + v.energie + (r.incomplet ? ' *' : '') + ' · P ' + v.proteines + ' · G ' + v.glucides + ' · L ' + v.lipides));
+        if (r.refus) {
+            // Phase 8C : recette déjà signalée par ce patient dans une réponse précédente.
+            const badge = element('span', 'badge badge-deja-refuse');
+            badge.appendChild(icone('exclamation-triangle-fill'));
+            badge.appendChild(document.createTextNode(' Déjà refusé par le patient : ' + r.refus));
+            texte.appendChild(badge);
+        }
         ligne.appendChild(texte);
         const bouton = element('button', 'btn btn-primary btn-sm');
         bouton.type = 'button';

@@ -17,30 +17,48 @@ use DateTimeImmutable;
  *
  * Règles :
  * - RG08 : date de fin ≥ date de début ; un repas a une date comprise entre les deux ;
- * - RG09 : un seul programme actif par patient (activer() termine l'ancien) ;
+ * - RG09 : un seul programme actif par patient ; un programme ne devient actif QUE lorsque le
+ *   patient l'accepte (accepter()), et l'ancien programme actif est alors terminé ;
  * - RG10 : un programme actif dont la date de fin est passée devient « terminé »
  *   (mettreAJourStatuts(), appelée à la connexion et au tableau de bord) ;
- * - RG11 : seul un brouillon peut être supprimé ;
+ * - RG11 : seul un programme jamais accepté (brouillon, à revoir) peut être supprimé ;
  * - RG14 : portions entre 0,5 et 5 par pas de 0,5 (RepasProgramme) ;
  * - RG15 : l'auteur (nutritionniste_id) n'est conservé que pour la traçabilité
  *   (« Élaboré par … ») ; l'ACCÈS se décide par Nutritionniste::peutGererPatient($programme->getPatient()) ;
  * - RG16 : une recette au plus une fois par case ; la rajouter augmente ses portions ;
  * - RG17 : un repas déjà suivi par le patient est verrouillé : il n'est ni retiré, ni
- *   modifié, ni remplacé (« Vider ce jour » et la copie en mode « remplacer » le conservent).
+ *   modifié, ni remplacé (« Vider ce jour » et la copie en mode « remplacer » le conservent) ;
+ * - RG24 : la date d'acceptation est enregistrée ; les repas antérieurs ne comptent pas dans
+ *   l'adhésion (RG13) et ne peuvent pas être suivis (RG12) ;
+ * - RG25 : au plus un programme « proposé » par patient ; le patient répond au tour qu'il a lu.
  *
- * Un programme terminé est conservé tel quel (historique) : il n'est plus modifiable.
+ * Cycle de vie (phase 8C, diagramme docs/uml/etats_programme.puml) :
+ *   brouillon → propose (proposer, nutritionniste) → actif (accepter, PATIENT) → termine ;
+ *   propose → brouillon (retirerProposition) ; propose → a_revoir (demanderModifications, patient) ;
+ *   a_revoir → propose (proposer : nouveau tour).
+ * Un programme proposé ou terminé est en lecture seule pour le nutritionniste.
  */
 class Programme extends Model
 {
     public const STATUT_BROUILLON = 'brouillon';
+    public const STATUT_PROPOSE = 'propose';
+    public const STATUT_A_REVOIR = 'a_revoir';
     public const STATUT_ACTIF = 'actif';
     public const STATUT_TERMINE = 'termine';
 
     public const STATUTS = [
         self::STATUT_BROUILLON => 'Brouillon',
+        self::STATUT_PROPOSE => 'Proposé au patient',
+        self::STATUT_A_REVOIR => 'À revoir',
         self::STATUT_ACTIF => 'Actif',
         self::STATUT_TERMINE => 'Terminé',
     ];
+
+    /** Longueur maximale du commentaire général du patient (demande de modifications). */
+    public const COMMENTAIRE_MAX = 2000;
+
+    /** RG25 : le patient répond à un tour qui n'est plus le tour actuel. */
+    private const MESSAGE_PROGRAMME_CHANGE = 'Ce programme a changé depuis que vous l\'avez ouvert : relisez-le avant de répondre.';
 
     /** Modes de copie d'un jour ou d'une semaine. */
     public const MODE_REMPLACER = 'remplacer';
@@ -74,7 +92,7 @@ class Programme extends Model
 
     private const SQL_SELECTION = "SELECT pr.id, pr.patient_id, pr.nutritionniste_id, pr.titre, pr.date_debut, pr.date_fin,
             pr.objectif_energie, pr.objectif_proteines, pr.objectif_glucides, pr.objectif_lipides,
-            pr.statut, pr.remarques, pr.date_creation,
+            pr.statut, pr.remarques, pr.date_creation, pr.date_proposition, pr.date_acceptation, pr.numero_tour,
             CONCAT(pu.prenom, ' ', pu.nom) AS patient_nom, CONCAT(au.prenom, ' ', au.nom) AS auteur_nom
         FROM programme pr
         JOIN patient pa ON pa.utilisateur_id = pr.patient_id
@@ -94,6 +112,10 @@ class Programme extends Model
     private string $statut = self::STATUT_BROUILLON;
     private ?string $remarques = null;
     private ?string $dateCreation = null;
+    /** Phase 8C : dernière proposition au patient, acceptation (RG24), nombre de propositions faites. */
+    private ?string $dateProposition = null;
+    private ?string $dateAcceptation = null;
+    private int $numeroTour = 0;
 
     /** Patient chargé à la demande (getPatient()). */
     private ?Patient $patient = null;
@@ -132,7 +154,7 @@ class Programme extends Model
         $parametres['decalage'] = ($page - 1) * $parPage;
         $lignes = self::lireTout(
             self::SQL_SELECTION . " WHERE $where
-             ORDER BY FIELD(pr.statut, 'actif', 'brouillon', 'termine'), pr.date_debut DESC, pr.id DESC
+             ORDER BY FIELD(pr.statut, 'actif', 'propose', 'a_revoir', 'brouillon', 'termine'), pr.date_debut DESC, pr.id DESC
              LIMIT :limite OFFSET :decalage",
             $parametres
         );
@@ -177,7 +199,7 @@ class Programme extends Model
     }
 
     /**
-     * Programmes encore modifiables (brouillon ou actif) des patients actifs suivis par
+     * Programmes encore modifiables (brouillon, à revoir ou actif) des patients actifs suivis par
      * un nutritionniste — choix « Ajouter au programme… » de la recherche de repas.
      * Appelée par Nutritionniste::getProgrammesModifiables(), qui impose son identifiant.
      *
@@ -186,14 +208,47 @@ class Programme extends Model
      */
     public static function modifiablesPourReferent(?int $referentId): array
     {
-        $sql = self::SQL_SELECTION . ' WHERE pr.statut IN (?, ?) AND pu.actif = 1';
-        $parametres = [self::STATUT_ACTIF, self::STATUT_BROUILLON];
+        $sql = self::SQL_SELECTION . ' WHERE pr.statut IN (?, ?, ?) AND pu.actif = 1';
+        $parametres = [self::STATUT_ACTIF, self::STATUT_A_REVOIR, self::STATUT_BROUILLON];
         if ($referentId !== null) {
             $sql .= ' AND pa.nutritionniste_id = ?';
             $parametres[] = $referentId;
         }
-        $sql .= " ORDER BY pu.nom, pu.prenom, FIELD(pr.statut, 'actif', 'brouillon'), pr.date_debut DESC";
+        $sql .= " ORDER BY pu.nom, pu.prenom, FIELD(pr.statut, 'actif', 'a_revoir', 'brouillon'), pr.date_debut DESC";
         return array_map(fn (array $l) => self::depuisLigne($l), self::lireTout($sql, $parametres));
+    }
+
+    /**
+     * Programmes d'un statut donné (tableaux de bord : « en attente de réponse », « à revoir »),
+     * les plus anciens d'abord (ceux qui attendent depuis le plus longtemps).
+     *
+     * @param int|null $referentId RG15 : nutritionniste ACTUEL des patients (null = toute la clinique, chef)
+     * @return Programme[]
+     */
+    public static function parStatutPourReferent(?int $referentId, string $statut, int $limite = 5): array
+    {
+        $sql = self::SQL_SELECTION . ' WHERE pr.statut = :statut AND pu.actif = 1';
+        $parametres = ['statut' => $statut];
+        if ($referentId !== null) {
+            $sql .= ' AND pa.nutritionniste_id = :referent';
+            $parametres['referent'] = $referentId;
+        }
+        $sql .= ' ORDER BY pr.date_proposition, pr.id LIMIT :limite';
+        $parametres['limite'] = $limite;
+        return array_map(fn (array $l) => self::depuisLigne($l), self::lireTout($sql, $parametres));
+    }
+
+    /** Nombre de programmes d'un statut donné (même périmètre que parStatutPourReferent()). */
+    public static function compterParStatutPourReferent(?int $referentId, string $statut): int
+    {
+        $sql = 'SELECT COUNT(*) FROM programme pr JOIN patient pa ON pa.utilisateur_id = pr.patient_id
+                JOIN utilisateur pu ON pu.id = pr.patient_id WHERE pr.statut = ? AND pu.actif = 1';
+        $parametres = [$statut];
+        if ($referentId !== null) {
+            $sql .= ' AND pa.nutritionniste_id = ?';
+            $parametres[] = $referentId;
+        }
+        return (int) self::lireValeur($sql, $parametres);
     }
 
     /**
@@ -232,6 +287,9 @@ class Programme extends Model
         $p->statut = $l['statut'];
         $p->remarques = $l['remarques'];
         $p->dateCreation = $l['date_creation'];
+        $p->dateProposition = $l['date_proposition'];
+        $p->dateAcceptation = $l['date_acceptation'];
+        $p->numeroTour = (int) $l['numero_tour'];
         return $p;
     }
 
@@ -750,11 +808,16 @@ class Programme extends Model
     public function getStatistiquesSuivi(?int $semaine = null): array
     {
         $aujourdhui = (new DateTimeImmutable('today'))->format('Y-m-d');
-        $debut = $this->dateDebut;
+        $debutSuivi = $this->getDebutSuivi();
+        if ($debutSuivi === null) {
+            // RG24 : un programme jamais accepté n'a aucun repas « à suivre ».
+            return ['prevus' => 0, 'realises' => 0, 'partiels' => 0, 'non_realises' => 0, 'sans_suivi' => 0, 'taux' => 0.0];
+        }
+        $debut = $debutSuivi;   // RG24 : à partir de max(date de début, date d'acceptation)
         $fin = min($this->dateFin, $aujourdhui);   // « jusqu'à aujourd'hui inclus »
         if ($semaine !== null) {
             $jours = $this->getJoursSemaine($semaine);
-            $debut = $jours[0];
+            $debut = max($jours[0], $debutSuivi);
             $fin = min($jours[6], $fin);
         }
         $ligne = self::lireUne(
@@ -793,9 +856,10 @@ class Programme extends Model
     public function getRepasNonRealises(): array
     {
         return RepasProgramme::listeDepuisRequete(
-            RepasProgramme::sqlSelection() . " WHERE rp.programme_id = ? AND rp.date_repas <= ? AND (s.id IS NULL OR s.statut = 'non_realise')
+            RepasProgramme::sqlSelection() . " WHERE rp.programme_id = ? AND rp.date_repas BETWEEN ? AND ? AND (s.id IS NULL OR s.statut = 'non_realise')
              ORDER BY rp.date_repas DESC, " . RepasProgramme::SQL_ORDRE_TYPES . ', rp.id',
-            [$this->id, (new DateTimeImmutable('today'))->format('Y-m-d')]
+            // RG24 : rien avant l'acceptation (un programme jamais accepté n'a aucun repas non réalisé).
+            [$this->id, $this->getDebutSuivi() ?? '9999-12-31', (new DateTimeImmutable('today'))->format('Y-m-d')]
         );
     }
 
@@ -813,19 +877,47 @@ class Programme extends Model
         );
     }
 
-    /** Le patient peut-il voir ce programme ? Jamais un brouillon (seuls les programmes actifs et terminés). */
+    /**
+     * Le patient peut-il voir ce programme ? Jamais un brouillon (ni une proposition retirée,
+     * qui redevient un brouillon) : il voit les programmes proposés, à revoir, actifs et terminés.
+     */
     public function estVisiblePourPatient(): bool
     {
         return $this->statut !== self::STATUT_BROUILLON;
     }
 
+    /** Le programme a-t-il été accepté par le patient (actif, puis terminé) ? */
+    public function estAccepte(): bool
+    {
+        return $this->dateAcceptation !== null;
+    }
+
+    /** Le programme est-il en cours d'examen (proposé au patient, ou à revoir par le nutritionniste) ? */
+    public function estEnExamen(): bool
+    {
+        return in_array($this->statut, [self::STATUT_PROPOSE, self::STATUT_A_REVOIR], true);
+    }
+
+    /**
+     * RG24 : premier jour suivi = max(date de début, date d'acceptation) ; null si jamais accepté.
+     * Les repas avant ce jour ne comptent pas dans l'adhésion (RG13) et ne peuvent pas être suivis (RG12).
+     */
+    public function getDebutSuivi(): ?string
+    {
+        if ($this->dateAcceptation === null) {
+            return null;
+        }
+        // Dates au format AAAA-MM-JJ : la comparaison de textes suit l'ordre des dates.
+        return max($this->dateDebut, substr($this->dateAcceptation, 0, 10));
+    }
+
     // ------------------------------------------------------------------
-    // Cycle de vie : brouillon → actif → terminé
+    // Cycle de vie (phase 8C) : proposition, réponse du patient, fin
     // ------------------------------------------------------------------
 
     /**
-     * RG09 : autre programme actif du même patient, qui serait terminé par activer().
-     * Le contrôleur l'utilise pour demander une confirmation qui le nomme.
+     * RG09 : autre programme actif du même patient, qui serait terminé par accepter().
+     * La page « Programme proposé » l'utilise pour que la confirmation le nomme au patient.
      */
     public function getProgrammeActifConcurrent(): ?Programme
     {
@@ -837,23 +929,101 @@ class Programme extends Model
     }
 
     /**
-     * Active le programme : il devient visible pour le patient.
-     * RG09 : l'éventuel programme actif du patient passe à « terminé », dans la même transaction.
-     *
-     * @return Programme|null le programme qui a été terminé (null s'il n'y en avait pas)
-     * @throws \DomainException si le programme n'est pas un brouillon ou si sa date de fin est passée
+     * Pourquoi le programme ne peut pas être proposé au patient (null = il peut l'être).
+     * Conditions : brouillon ou à revoir, au moins un repas, date de fin ≥ aujourd'hui,
+     * patient actif et suivi par un nutritionniste, aucun autre programme proposé (RG25).
      */
-    public function activer(): ?Programme
+    public function raisonNonProposable(): ?string
     {
-        if ($this->statut !== self::STATUT_BROUILLON) {
-            throw new \DomainException('Seul un programme en brouillon peut être activé.');
+        if (!in_array($this->statut, [self::STATUT_BROUILLON, self::STATUT_A_REVOIR], true)) {
+            return 'Seul un programme en brouillon ou à revoir peut être proposé au patient.';
+        }
+        $nbRepas = (int) self::lireValeur('SELECT COUNT(*) FROM repas_programme WHERE programme_id = ?', [$this->id]);
+        if ($nbRepas === 0) {
+            return 'Planifiez au moins un repas avant de proposer ce programme au patient.';
         }
         if ($this->dateFin < (new DateTimeImmutable('today'))->format('Y-m-d')) {
-            throw new \DomainException('La date de fin de ce programme est dépassée : modifiez ses dates avant de l\'activer.');
+            return 'La date de fin de ce programme est dépassée : modifiez ses dates avant de le proposer.';
         }
-        return self::enTransaction(function (): ?Programme {
-            // FOR UPDATE : verrouille les programmes actifs du patient jusqu'à la fin de la transaction,
-            // pour que deux activations simultanées ne laissent pas deux programmes actifs.
+        $patient = $this->getPatient();
+        if (!$patient->estActif()) {
+            return 'Le compte de ce patient est désactivé : il ne pourrait pas consulter la proposition.';
+        }
+        if ($patient->estEnAttenteAffectation()) {
+            return 'Ce patient n\'a pas encore de nutritionniste.';
+        }
+        $autre = self::lireValeur(
+            'SELECT titre FROM programme WHERE patient_id = ? AND statut = ? AND id <> ? LIMIT 1',
+            [$this->patientId, self::STATUT_PROPOSE, $this->id]
+        );
+        if ($autre !== null) {
+            return 'Le programme « ' . $autre . ' » attend déjà la réponse de ce patient : un seul programme peut lui être proposé à la fois.';
+        }
+        return null;
+    }
+
+    /**
+     * Propose le programme au patient (brouillon ou à revoir → proposé) : un nouveau « tour »
+     * commence (numero_tour + 1). Le patient le voit ; le nutritionniste ne peut plus le modifier
+     * sans retirer la proposition. Le programme ne sera actif que si le patient l'accepte.
+     *
+     * @throws \DomainException si une condition de raisonNonProposable() n'est pas remplie
+     */
+    public function proposer(): void
+    {
+        self::enTransaction(function (): void {
+            // FOR UPDATE : verrouille les programmes du patient, pour que deux propositions
+            // simultanées ne passent pas toutes les deux (RG25).
+            self::lireTout('SELECT id FROM programme WHERE patient_id = ? FOR UPDATE', [$this->patientId]);
+            $this->rafraichirCycle();
+            $raison = $this->raisonNonProposable();
+            if ($raison !== null) {
+                throw new \DomainException($raison);
+            }
+            self::executer(
+                'UPDATE programme SET statut = ?, numero_tour = numero_tour + 1, date_proposition = NOW() WHERE id = ?',
+                [self::STATUT_PROPOSE, $this->id]
+            );
+            $this->rafraichirCycle();
+        });
+    }
+
+    /**
+     * Retire la proposition (proposé → brouillon) : le patient ne la voit plus, et le nutritionniste
+     * peut de nouveau modifier le programme. La prochaine proposition sera un nouveau tour.
+     *
+     * @throws \DomainException si le programme n'est pas (ou plus) proposé, par exemple si le patient vient de répondre
+     */
+    public function retirerProposition(): void
+    {
+        // La clause WHERE revérifie le statut : si le patient a répondu entre-temps, rien ne change.
+        $nb = self::executer(
+            'UPDATE programme SET statut = ? WHERE id = ? AND statut = ?',
+            [self::STATUT_BROUILLON, $this->id, self::STATUT_PROPOSE]
+        )->rowCount();
+        if ($nb === 0) {
+            throw new \DomainException('Ce programme n\'est plus en attente de la réponse du patient (il vient peut-être de répondre) : rechargez la page.');
+        }
+        $this->statut = self::STATUT_BROUILLON;
+    }
+
+    /**
+     * Le patient accepte le programme (proposé → actif). C'est le SEUL chemin vers « actif ».
+     * RG09 : son éventuel programme actif passe à « terminé », dans la même transaction.
+     * RG24 : la date d'acceptation est enregistrée. Les plats signalés mais pas envoyés ($avis)
+     * sont enregistrés avec la réponse « accepté », à titre d'information pour le nutritionniste.
+     *
+     * @param int         $numeroTour tour que le patient a lu (RG25 : refus si le programme a changé depuis)
+     * @param AvisRepas[] $avis
+     * @return Programme|null le programme qui a été terminé (null s'il n'y en avait pas)
+     * @throws \DomainException
+     */
+    public function accepter(Patient $patient, int $numeroTour, array $avis = []): ?Programme
+    {
+        $this->verifierReponsePossible($patient, $numeroTour);
+        return self::enTransaction(function () use ($numeroTour, $avis): ?Programme {
+            // FOR UPDATE : verrouille le programme actif du patient jusqu'à la fin de la transaction,
+            // pour que deux acceptations simultanées ne laissent pas deux programmes actifs (RG09).
             $idAncien = self::lireValeur(
                 'SELECT id FROM programme WHERE patient_id = ? AND statut = ? AND id <> ? ORDER BY id LIMIT 1 FOR UPDATE',
                 [$this->patientId, self::STATUT_ACTIF, $this->id]
@@ -862,10 +1032,98 @@ class Programme extends Model
             if ($ancien !== null) {
                 $ancien->terminer();
             }
-            self::executer('UPDATE programme SET statut = ? WHERE id = ?', [self::STATUT_ACTIF, $this->id]);
-            $this->statut = self::STATUT_ACTIF;
+            $this->passerALaReponse(self::STATUT_ACTIF, $numeroTour);
+            RetourProgramme::enregistrer($this, RetourProgramme::DECISION_ACCEPTE, null, $avis);
             return $ancien;
         });
+    }
+
+    /**
+     * Le patient demande des modifications (proposé → à revoir), avec au moins un plat signalé
+     * ou un commentaire général. Le nutritionniste corrige le programme puis le propose de nouveau.
+     *
+     * @param AvisRepas[] $avis
+     * @throws \DomainException
+     */
+    public function demanderModifications(Patient $patient, int $numeroTour, ?string $commentaire, array $avis): void
+    {
+        $this->verifierReponsePossible($patient, $numeroTour);
+        $commentaire = trim((string) $commentaire);
+        if ($avis === [] && $commentaire === '') {
+            throw new \DomainException('Indiquez au moins un plat qui ne vous convient pas, ou écrivez un commentaire pour votre nutritionniste.');
+        }
+        if (mb_strlen($commentaire) > self::COMMENTAIRE_MAX) {
+            throw new \DomainException('Votre commentaire ne doit pas dépasser ' . Format::nombre(self::COMMENTAIRE_MAX, 0) . ' caractères.');
+        }
+        self::enTransaction(function () use ($numeroTour, $commentaire, $avis): void {
+            $this->passerALaReponse(self::STATUT_A_REVOIR, $numeroTour);
+            RetourProgramme::enregistrer($this, RetourProgramme::DECISION_MODIFICATIONS, $commentaire === '' ? null : $commentaire, $avis);
+        });
+    }
+
+    /**
+     * Contrôles communs aux deux réponses du patient : c'est SON programme, il est proposé,
+     * c'est bien le tour qu'il a lu (RG25) et la date de fin n'est pas dépassée.
+     * @throws \DomainException
+     */
+    private function verifierReponsePossible(Patient $patient, int $numeroTour): void
+    {
+        if ($patient->getId() !== $this->patientId) {
+            throw new \DomainException('Ce programme ne vous est pas destiné.');
+        }
+        if ($this->statut !== self::STATUT_PROPOSE) {
+            throw new \DomainException('Ce programme n\'attend pas (ou plus) votre réponse.');
+        }
+        if ($numeroTour !== $this->numeroTour) {
+            throw new \DomainException(self::MESSAGE_PROGRAMME_CHANGE);
+        }
+        if ($this->dateFin < (new DateTimeImmutable('today'))->format('Y-m-d')) {
+            throw new \DomainException('La date de fin de ce programme est dépassée : votre nutritionniste doit le modifier avant que vous puissiez répondre.');
+        }
+    }
+
+    /**
+     * Passe de « proposé » à la réponse du patient (actif ou à revoir). La clause WHERE revérifie
+     * le statut et le tour DANS la transaction : si le nutritionniste a retiré ou reproposé le
+     * programme entre-temps, aucune ligne n'est modifiée, et l'exception annule toute la transaction.
+     */
+    private function passerALaReponse(string $statut, int $numeroTour): void
+    {
+        $acceptation = $statut === self::STATUT_ACTIF ? ', date_acceptation = NOW()' : '';
+        $nb = self::executer(
+            'UPDATE programme SET statut = ?' . $acceptation . ' WHERE id = ? AND statut = ? AND numero_tour = ?',
+            [$statut, $this->id, self::STATUT_PROPOSE, $numeroTour]
+        )->rowCount();
+        if ($nb === 0) {
+            throw new \DomainException(self::MESSAGE_PROGRAMME_CHANGE);
+        }
+        $this->rafraichirCycle();
+    }
+
+    /** Relit le statut, les dates de proposition et d'acceptation et le tour (après une transition). */
+    private function rafraichirCycle(): void
+    {
+        $l = self::lireUne('SELECT statut, date_proposition, date_acceptation, numero_tour FROM programme WHERE id = ?', [$this->id]);
+        $this->statut = $l['statut'];
+        $this->dateProposition = $l['date_proposition'];
+        $this->dateAcceptation = $l['date_acceptation'];
+        $this->numeroTour = (int) $l['numero_tour'];
+    }
+
+    /**
+     * Réponses du patient, du premier au dernier tour (historique des propositions).
+     * @return array<int, RetourProgramme> numéro du tour => réponse
+     */
+    public function getRetours(): array
+    {
+        return RetourProgramme::pourProgramme($this->id);
+    }
+
+    /** Dernière réponse du patient (null s'il n'a jamais répondu). */
+    public function getDernierRetour(): ?RetourProgramme
+    {
+        $retours = $this->getRetours();
+        return $retours === [] ? null : $retours[array_key_last($retours)];
     }
 
     /**
@@ -882,27 +1140,43 @@ class Programme extends Model
     }
 
     /**
-     * Supprime le programme et ses repas (suppression en cascade).
-     * @throws \DomainException RG11 : seul un brouillon peut être supprimé
+     * Supprime le programme et ses repas (suppression en cascade). Les réponses du patient sont
+     * conservées (programme_id passe à NULL) : elles renseignent sur ses goûts.
+     * @throws \DomainException RG11 : seul un programme jamais accepté (brouillon, à revoir) peut être supprimé
      */
     public function supprimer(): void
     {
-        if ($this->statut !== self::STATUT_BROUILLON) {
-            throw new \DomainException('Seul un programme en brouillon peut être supprimé : un programme actif ou terminé est conservé pour l\'historique.');
+        if (!$this->estSupprimable()) {
+            throw new \DomainException($this->statut === self::STATUT_PROPOSE
+                ? 'Ce programme attend la réponse du patient : retirez d\'abord la proposition pour pouvoir le supprimer.'
+                : 'Un programme accepté par le patient (actif ou terminé) est conservé pour l\'historique : il ne peut pas être supprimé.');
         }
         self::executer('DELETE FROM programme WHERE id = ?', [$this->id]);
     }
 
-    /** Un programme terminé est conservé tel quel : ni ses informations ni sa grille ne changent. */
-    public function estModifiable(): bool
+    /** RG11 : un programme jamais accepté (brouillon, à revoir) peut être supprimé. */
+    public function estSupprimable(): bool
     {
-        return $this->statut !== self::STATUT_TERMINE;
+        return in_array($this->statut, [self::STATUT_BROUILLON, self::STATUT_A_REVOIR], true);
     }
 
-    /** @throws \DomainException si le programme est terminé */
+    /**
+     * Le nutritionniste peut-il modifier les informations et la grille ? Non pour un programme
+     * proposé (le patient est en train de le lire : il faut d'abord retirer la proposition),
+     * ni pour un programme terminé (conservé tel quel dans l'historique).
+     */
+    public function estModifiable(): bool
+    {
+        return !in_array($this->statut, [self::STATUT_PROPOSE, self::STATUT_TERMINE], true);
+    }
+
+    /** @throws \DomainException si le programme est proposé ou terminé */
     public function verifierModifiable(): void
     {
-        if (!$this->estModifiable()) {
+        if ($this->statut === self::STATUT_PROPOSE) {
+            throw new \DomainException('Ce programme est proposé au patient : retirez d\'abord la proposition pour le modifier.');
+        }
+        if ($this->statut === self::STATUT_TERMINE) {
             throw new \DomainException('Ce programme est terminé : il est conservé tel quel dans l\'historique et ne peut plus être modifié.');
         }
     }
@@ -1022,5 +1296,20 @@ class Programme extends Model
     public function getDateCreation(): ?string
     {
         return $this->dateCreation;
+    }
+
+    public function getDateProposition(): ?string
+    {
+        return $this->dateProposition;
+    }
+
+    public function getDateAcceptation(): ?string
+    {
+        return $this->dateAcceptation;
+    }
+
+    public function getNumeroTour(): int
+    {
+        return $this->numeroTour;
     }
 }

@@ -1,0 +1,68 @@
+@startuml etats_programme
+' ============================================================
+' Diagramme d'états-transitions — cycle de vie d'un programme
+' (phase 8C : proposition et acceptation par le patient)
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 11
+skinparam StateBackgroundColor #EAF4EF
+skinparam StateBorderColor #2E7D5B
+skinparam StateFontStyle bold
+skinparam StateAttributeFontSize 11
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+
+title Nutrition — Diagramme d'états-transitions d'un programme alimentaire
+
+[*] --> Brouillon : <b>créer</b>\n[Nutritionniste]\n/ statut = brouillon, numero_tour = 0
+
+state "Brouillon" as Brouillon : statut = 'brouillon'\ninvisible pour le patient\nmodifiable par le nutritionniste
+state "Proposé au patient" as Propose : statut = 'propose'\nvisible par le patient\nen LECTURE SEULE pour le nutritionniste
+state "À revoir" as ARevoir : statut = 'a_revoir'\nle patient a demandé des modifications\nmodifiable par le nutritionniste
+state "Actif" as Actif : statut = 'actif'\nsuivi des repas (RG12, RG24)\nmodifiable (repas suivis verrouillés, RG17)
+state "Terminé" as Termine : statut = 'termine'\nhistorique, lecture seule
+
+Brouillon --> Propose : <b>proposer()</b> [Nutritionniste]\n[≥ 1 repas, date_fin ≥ aujourd'hui,\npatient actif et affecté,\naucun autre programme proposé (RG25)]\n/ numero_tour + 1, date_proposition = maintenant
+
+Propose --> Brouillon : <b>retirerProposition()</b> [Nutritionniste]\n[le patient n'a pas encore répondu]
+
+Propose --> Actif : <b>accepter()</b> [PATIENT, après confirmation]\n[son programme, tour lu = tour actuel,\ndate_fin ≥ aujourd'hui]\n/ date_acceptation = maintenant (RG24) ;\nRG09 : son ancien programme actif → Terminé\n(même transaction) ; réponse « accepté »
+
+Propose --> ARevoir : <b>demanderModifications()</b> [PATIENT]\n[≥ 1 plat signalé ou un commentaire,\ntour lu = tour actuel]\n/ réponse « modifications demandées » + avis
+
+ARevoir --> Propose : <b>proposer()</b> « Proposer à nouveau »\n[Nutritionniste, mêmes conditions]\n/ nouveau tour
+
+Actif --> Termine : <b>terminer()</b> [Nutritionniste]\nou automatiquement (RG10)\n[date_fin < aujourd'hui]
+
+Brouillon --> [*] : <b>supprimer()</b> [Nutritionniste] (RG11)
+ARevoir --> [*] : <b>supprimer()</b> [Nutritionniste] (RG11)\n/ les retours du patient sont conservés
+
+note right of Actif
+  <b>Seul le patient</b> fait passer un programme
+  à l'état « Actif » (aucune route du nutritionniste
+  ne le permet ; la base refuse un programme actif
+  sans date d'acceptation : CHECK).
+  RG24 : les repas datés d'avant l'acceptation
+  ne sont ni suivis ni comptés dans l'adhésion.
+end note
+
+note left of Propose
+  Un programme proposé ne peut être
+  ni modifié ni supprimé : il faut d'abord
+  retirer la proposition.
+end note
+
+note bottom of Termine
+  Un programme accepté (actif ou terminé)
+  n'est jamais supprimé (RG11).
+end note
+
+@enduml

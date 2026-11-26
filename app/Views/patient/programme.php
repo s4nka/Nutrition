@@ -6,7 +6,8 @@
  *
  * Variables : $programme (?Programme), et si un programme existe : $semaines, $numero,
  *             $jours (journées de la semaine, voir EspacePatientController::donneesJour()),
- *             $taux (?float : taux d'adhésion d'un programme terminé).
+ *             $taux (?float : taux d'adhésion d'un programme terminé),
+ *             $enExamen (?Programme proposé ou à revoir : bandeau de la phase 8C).
  */
 use App\Core\Format;
 use App\Models\Programme;
@@ -16,6 +17,10 @@ $avecLien = true;
 ?>
 <?php if ($programme === null): ?>
     <h1 class="titre-page">Mon programme</h1>
+    <?php require __DIR__ . '/_bandeau_proposition.php'; ?>
+    <?php if ($enExamen !== null) {
+        return;
+    } ?>
     <div class="etat-vide carte">
         <i class="bi bi-calendar2-heart etat-vide-icone" aria-hidden="true"></i>
         <h2 class="h5">Aucun programme en cours</h2>
@@ -35,6 +40,7 @@ $parametres = $termine ? ['id' => $programme->getId()] : [];
 <?php if ($termine): ?>
     <a href="<?= e(url('patient/historique')) ?>" class="lien-retour"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Historique</a>
 <?php endif; ?>
+<?php require __DIR__ . '/_bandeau_proposition.php'; ?>
 <h1 class="titre-page mb-1"><?= e($programme->getTitre()) ?></h1>
 <p class="text-body-secondary small mb-3">
     Du <?= e(Format::dateLongue($programme->getDateDebut())) ?> au <?= e(Format::dateLongue($programme->getDateFin())) ?>

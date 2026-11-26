@@ -20,7 +20,11 @@ use App\Models\Utilisateur;
 
 /**
  * Programmes alimentaires (nutritionnistes et chef) : liste, création,
- * informations, éditeur de grille (pages + points d'accès JSON), activation.
+ * informations, éditeur de grille (pages + points d'accès JSON), proposition au patient.
+ *
+ * Phase 8C : le nutritionniste PROPOSE le programme (proposer) ou retire sa proposition
+ * (retirerProposition). Il ne peut jamais le rendre actif : seul le patient l'accepte
+ * (PropositionController, côté patient).
  *
  * Contrôle d'accès (RG15), en plus du rôle vérifié par le routeur : CHAQUE action
  * passe par trouverProgramme() ou trouverRepas(), qui appellent
@@ -111,7 +115,7 @@ final class ProgrammeController extends Controller
         if ($erreurs === []) {
             try {
                 $programme = $this->nutritionniste()->creerProgramme($patient, $this->donneesModele($donnees));
-                Flash::succes('Le programme « ' . $programme->getTitre() . ' » est créé en brouillon. Remplissez la grille, puis activez-le pour le rendre visible au patient.');
+                Flash::succes('Le programme « ' . $programme->getTitre() . ' » est créé en brouillon. Remplissez la grille, puis proposez-le au patient : il deviendra actif quand le patient l\'aura accepté.');
                 $this->redirect('programmes/voir', ['id' => $programme->getId()]);
             } catch (\DomainException $e) {
                 $erreurs['general'] = $e->getMessage();
@@ -124,7 +128,9 @@ final class ProgrammeController extends Controller
     {
         $programme = $this->trouverProgramme();
         if (!$programme->estModifiable()) {
-            Flash::info('Ce programme est terminé : il est conservé tel quel dans l\'historique.');
+            Flash::info($programme->getStatut() === Programme::STATUT_PROPOSE
+                ? 'Ce programme est proposé au patient : retirez d\'abord la proposition pour le modifier.'
+                : 'Ce programme est terminé : il est conservé tel quel dans l\'historique.');
             $this->redirect('programmes/voir', ['id' => $programme->getId()]);
         }
         $valeurs = [
@@ -174,6 +180,7 @@ final class ProgrammeController extends Controller
         $programme = $this->trouverProgramme();
         $numero = $this->numeroSemaineDemande($programme);
         $patient = $programme->getPatient();
+        $retours = $programme->getRetours();
         $this->render('programmes/voir', [
             'titre' => $programme->getTitre(),
             'programme' => $programme,
@@ -181,7 +188,11 @@ final class ProgrammeController extends Controller
             'semaines' => $programme->getSemaines(),
             'numero' => $numero,
             'donneesSemaine' => $this->donneesSemaine($programme, $numero),
-            'concurrent' => $programme->getStatut() === Programme::STATUT_BROUILLON ? $programme->getProgrammeActifConcurrent() : null,
+            // Phase 8C : réponses du patient (historique des tours) et dernière réponse (panneau « Retours du patient »).
+            'retours' => $retours,
+            'dernierRetour' => $retours === [] ? null : $retours[array_key_last($retours)],
+            'raisonNonProposable' => in_array($programme->getStatut(), [Programme::STATUT_BROUILLON, Programme::STATUT_A_REVOIR], true)
+                ? $programme->raisonNonProposable() : null,
             'categories' => CategorieRecette::trouverToutes(),
             'choixPortions' => RepasProgramme::choixPortions(),
             'estChef' => $this->nutritionniste() instanceof NutritionnisteChef,
@@ -218,6 +229,9 @@ final class ProgrammeController extends Controller
             $suivi = $repas->getSuivi();
             if ($suivi !== null) {
                 [$classe, $libelle] = [$suivi->getStatut(), $suivi->getLibelleStatut()];
+            } elseif ($repas->getDateRepas() < ($programme->getDebutSuivi() ?? '9999-12-31')) {
+                // RG24 : avant l'acceptation (ou programme jamais accepté) : non suivi, non compté.
+                [$classe, $libelle] = ['avant', 'Avant l\'acceptation : non suivi'];
             } elseif ($repas->getDateRepas() > $aujourdhui) {
                 [$classe, $libelle] = ['futur', 'À venir'];
             } else {
@@ -258,25 +272,32 @@ final class ProgrammeController extends Controller
     }
 
     /**
-     * Active le programme (POST). RG09 : le programme actif du patient est terminé.
-     * Le formulaire renvoie l'identifiant du programme annoncé dans la fenêtre de
-     * confirmation (« termine_id ») : si la situation a changé entre-temps, on n'active
-     * pas sans une nouvelle confirmation.
+     * Propose le programme au patient (POST) : brouillon ou à revoir → proposé (nouveau tour).
+     * Le programme ne devient PAS actif : il le deviendra si le patient l'accepte.
      */
-    public function activer(): void
+    public function proposer(): void
     {
         $this->requirePost();
         $programme = $this->trouverProgramme();
-        $concurrent = $programme->getProgrammeActifConcurrent();
-        $annonce = (int) ($_POST['termine_id'] ?? 0);
-        if (($concurrent?->getId() ?? 0) !== $annonce) {
-            Flash::avertissement('La situation du patient a changé depuis l\'affichage de la page. Vérifiez puis confirmez de nouveau l\'activation.');
-            $this->redirect('programmes/voir', ['id' => $programme->getId()]);
-        }
+        $nouveauTour = $programme->getStatut() === Programme::STATUT_A_REVOIR;
         try {
-            $termine = $programme->activer();
-            Flash::succes('Le programme « ' . $programme->getTitre() . ' » est actif : ' . $programme->getPatientNom() . ' peut maintenant le consulter.'
-                . ($termine !== null ? ' Le programme « ' . $termine->getTitre() . ' » est passé à l\'état « Terminé ».' : ''));
+            $programme->proposer();
+            Flash::succes('Le programme « ' . $programme->getTitre() . ' » est ' . ($nouveauTour ? 'de nouveau ' : '') . 'proposé à '
+                . $programme->getPatientNom() . '. Il deviendra actif quand le patient l\'aura accepté ; en attendant, il est en lecture seule.');
+        } catch (\DomainException $e) {
+            Flash::erreur($e->getMessage());
+        }
+        $this->redirect('programmes/voir', ['id' => $programme->getId()]);
+    }
+
+    /** Retire la proposition (POST) : proposé → brouillon. Le patient ne la voit plus. */
+    public function retirerProposition(): void
+    {
+        $this->requirePost();
+        $programme = $this->trouverProgramme();
+        try {
+            $programme->retirerProposition();
+            Flash::succes('La proposition est retirée : « ' . $programme->getTitre() . ' » est redevenu un brouillon, que vous pouvez modifier. Le patient ne le voit plus.');
         } catch (\DomainException $e) {
             Flash::erreur($e->getMessage());
         }
@@ -297,14 +318,14 @@ final class ProgrammeController extends Controller
         $this->redirect('programmes/voir', ['id' => $programme->getId()]);
     }
 
-    /** Supprime un brouillon (POST, RG11). */
+    /** Supprime un programme jamais accepté (POST, RG11). */
     public function supprimer(): void
     {
         $this->requirePost();
         $programme = $this->trouverProgramme();
         try {
             $programme->supprimer();
-            Flash::succes('Le brouillon « ' . $programme->getTitre() . ' » a été supprimé.');
+            Flash::succes('Le programme « ' . $programme->getTitre() . ' » a été supprimé.');
             $this->redirect('patients/voir', ['id' => $programme->getPatientId()]);
         } catch (\DomainException $e) {
             Flash::erreur($e->getMessage());
@@ -330,7 +351,9 @@ final class ProgrammeController extends Controller
      */
     public function recettesJson(): void
     {
-        $this->trouverProgramme(true);
+        $programme = $this->trouverProgramme(true);
+        // Phase 8C : recettes que ce patient a déjà signalées (badge « Déjà refusé par le patient : … »).
+        $refusees = $programme->getPatient()->getRecettesRefusees();
         $lecture = Recette::normaliserCriteres($_GET);
         if ($lecture['erreurs'] !== []) {
             $this->erreurJson('Les critères doivent être des nombres positifs (ex. : 12,5), et l\'énergie minimale ne doit pas dépasser l\'énergie maximale.');
@@ -352,6 +375,7 @@ final class ProgrammeController extends Controller
                 'categorie' => $recette['categorie'],
                 'valeurs' => $valeurs,
                 'incomplet' => in_array('energie', $recette['incomplets'], true),
+                'refus' => $refusees[$recette['id']] ?? null,
             ];
         }
         $this->json(['recettes' => $resultats, 'plus' => count($recettes) > $limite]);
@@ -492,6 +516,11 @@ final class ProgrammeController extends Controller
         $unites = $this->unites();
         $noms = $this->nomsNutriments();
         $aujourdhui = (new \DateTimeImmutable('today'))->format('Y-m-d');
+        // Phase 8C : programme à revoir → plats signalés par le patient dans sa dernière réponse.
+        $avisParRepas = [];
+        if ($programme->getStatut() === Programme::STATUT_A_REVOIR) {
+            $avisParRepas = $programme->getDernierRetour()?->getAvisParRepas() ?? [];
+        }
 
         $jours = [];
         foreach ($programme->getJoursSemaine($numero) as $date) {
@@ -513,6 +542,8 @@ final class ProgrammeController extends Controller
                     'verrouille' => $suivi !== null,
                     'suivi' => $suivi?->getStatut(),
                     'suivi_libelle' => $suivi?->getLibelleStatut(),
+                    // Phase 8C : « Ce plat ne me convient pas » (icône + raison en info-bulle).
+                    'avis' => isset($avisParRepas[$repas->getId()]) ? $avisParRepas[$repas->getId()]->getTexteMotif() : null,
                 ];
             }
             $comparaison = $programme->comparerApports(Programme::sommerApports($repasDuJour), count($repasDuJour));

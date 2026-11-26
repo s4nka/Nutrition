@@ -26,6 +26,8 @@ SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci;
 -- Suppression des tables (ordre inverse des dépendances)
 -- ------------------------------------------------------------
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS avis_repas;
+DROP TABLE IF EXISTS retour_programme;
 DROP TABLE IF EXISTS affectation;
 DROP TABLE IF EXISTS demande;
 DROP TABLE IF EXISTS suivi_repas;
@@ -259,9 +261,12 @@ CREATE TABLE programme (
     objectif_proteines  DECIMAL(10,3)  NULL COMMENT 'g par jour',
     objectif_glucides   DECIMAL(10,3)  NULL COMMENT 'g par jour',
     objectif_lipides    DECIMAL(10,3)  NULL COMMENT 'g par jour',
-    statut              ENUM('brouillon', 'actif', 'termine') NOT NULL DEFAULT 'brouillon',
+    statut              ENUM('brouillon', 'propose', 'a_revoir', 'actif', 'termine') NOT NULL DEFAULT 'brouillon',
     remarques           TEXT           NULL,
     date_creation       DATETIME       NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    date_proposition    DATETIME       NULL COMMENT 'Phase 8C : dernière proposition au patient',
+    date_acceptation    DATETIME       NULL COMMENT 'Phase 8C : acceptation par le patient (RG24)',
+    numero_tour         TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Phase 8C : nombre de propositions faites',
     PRIMARY KEY (id),
     KEY idx_programme_patient_statut (patient_id, statut),
     KEY idx_programme_nutritionniste (nutritionniste_id),
@@ -278,7 +283,12 @@ CREATE TABLE programme (
         AND (objectif_proteines IS NULL OR objectif_proteines > 0)
         AND (objectif_glucides IS NULL OR objectif_glucides > 0)
         AND (objectif_lipides IS NULL OR objectif_lipides > 0)
-    )
+    ),
+    -- Phase 8C : un programme n'est actif (puis terminé) QUE s'il a été accepté par le patient.
+    -- La base refuse donc un programme « actif » sans date d'acceptation, et l'inverse.
+    CONSTRAINT chk_programme_acceptation CHECK ((statut IN ('actif', 'termine')) = (date_acceptation IS NOT NULL)),
+    -- Un programme proposé ou à revoir a forcément été proposé au moins une fois.
+    CONSTRAINT chk_programme_tour CHECK (statut NOT IN ('propose', 'a_revoir') OR (numero_tour > 0 AND date_proposition IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Repas planifié : une recette, un jour réel, un type de repas.
@@ -408,4 +418,63 @@ CREATE TABLE affectation (
         ON DELETE RESTRICT ON UPDATE CASCADE
     -- « ancien ≠ nouveau » est vérifié en PHP (NutritionnisteChef::verifierReaffectation()) :
     -- MySQL n'accepte pas de CHECK sur des colonnes de clé étrangère « ON UPDATE CASCADE ».
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- 6. PROPOSITION ET ACCEPTATION DES PROGRAMMES (phase 8C)
+-- ============================================================
+
+-- Réponse du patient à une proposition (un « tour ») : acceptation ou demande de modifications.
+-- patient_id : le retour est une information sur le patient (« il n'aime pas les navets ») ;
+-- il est conservé même si le programme, jamais accepté, est supprimé ensuite (RG11) :
+-- programme_id passe alors à NULL (ON DELETE SET NULL).
+-- Une seule réponse par tour : UNIQUE(programme_id, numero_tour).
+CREATE TABLE retour_programme (
+    id            INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    patient_id    INT UNSIGNED  NOT NULL,
+    programme_id  INT UNSIGNED  NULL,
+    numero_tour   TINYINT UNSIGNED NOT NULL,
+    decision      ENUM('accepte', 'modifications_demandees') NOT NULL,
+    commentaire   TEXT          NULL COMMENT 'Commentaire général du patient',
+    date_retour   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_retour_programme_tour (programme_id, numero_tour),
+    KEY idx_retour_programme_patient (patient_id),
+    CONSTRAINT fk_retour_programme_patient
+        FOREIGN KEY (patient_id) REFERENCES patient (utilisateur_id)
+        ON DELETE RESTRICT ON UPDATE CASCADE,
+    CONSTRAINT fk_retour_programme_programme
+        FOREIGN KEY (programme_id) REFERENCES programme (id)
+        ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- « Ce plat ne me convient pas » : un repas signalé par le patient dans un retour.
+-- INSTANTANÉ (recette_id, recette_nom, date_repas, type_repas) : le nutritionniste peut retirer
+-- le repas (repas_programme_id passe à NULL) sans perdre ce que le patient a dit.
+-- recette_id passe à NULL si la recette est supprimée un jour : un avis ne bloque jamais RG05.
+-- precision_motif (« precision » est un mot réservé de MySQL) : obligatoire pour le motif « autre ».
+CREATE TABLE avis_repas (
+    id                  INT UNSIGNED  NOT NULL AUTO_INCREMENT,
+    retour_id           INT UNSIGNED  NOT NULL,
+    repas_programme_id  INT UNSIGNED  NULL,
+    recette_id          INT UNSIGNED  NULL,
+    recette_nom         VARCHAR(150)  NOT NULL,
+    date_repas          DATE          NOT NULL,
+    type_repas          ENUM('petit_dejeuner', 'dejeuner', 'collation', 'diner') NOT NULL,
+    motif               ENUM('n_aime_pas', 'allergie_intolerance', 'difficile_a_preparer', 'trop_copieux', 'autre') NOT NULL,
+    precision_motif     VARCHAR(255)  NULL,
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_avis_repas_retour_repas (retour_id, repas_programme_id),
+    KEY idx_avis_repas_repas (repas_programme_id),
+    KEY idx_avis_repas_recette (recette_id),
+    CONSTRAINT fk_avis_repas_retour
+        FOREIGN KEY (retour_id) REFERENCES retour_programme (id)
+        ON DELETE CASCADE ON UPDATE CASCADE,
+    CONSTRAINT fk_avis_repas_repas_programme
+        FOREIGN KEY (repas_programme_id) REFERENCES repas_programme (id)
+        ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT fk_avis_repas_recette
+        FOREIGN KEY (recette_id) REFERENCES recette (id)
+        ON DELETE SET NULL ON UPDATE CASCADE,
+    CONSTRAINT chk_avis_repas_precision CHECK (motif <> 'autre' OR precision_motif IS NOT NULL)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

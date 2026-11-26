@@ -57,8 +57,9 @@ rectangle "Application Nutrition" {
     usecase "Ajouter une recette\nà un repas" as PR2
     usecase "Comparer les totaux du jour\naux objectifs" as PR_OBJ
     usecase "Copier un jour / une semaine,\nvider un jour" as PR3
-    usecase "Activer le programme" as PR4
-    usecase "Terminer l'ancien\nprogramme actif" as PR5
+    usecase "Proposer un programme\nau patient" as PR4
+    usecase "Retirer la proposition" as PR5
+    usecase "Traiter les retours\ndu patient" as PR6
   }
 
   package "Suivi" {
@@ -76,6 +77,7 @@ N -- RE5
 N -- PA1
 N -- PA2
 N -- PR1
+N -- PR6
 N -- SU1
 
 
@@ -95,7 +97,8 @@ PR1 <.. PR2 : <<extend>>
 PR1 <.. PR3 : <<extend>>
 PR1 <.. PR4 : <<extend>>
 PR1 ..> PR_OBJ : <<include>>
-PR4 <.. PR5 : <<extend>>\n[un autre programme\nest déjà actif]
+PR4 <.. PR5 : <<extend>>\n[le patient n'a pas\nencore répondu]
+PR6 ..> PR4 : <<include>>\n(proposer à nouveau)
 
 ' --- Suivi ---
 SU1 ..> SU2 : <<include>>
@@ -106,6 +109,15 @@ note as NOTE_DROITS
     et recettes qu'il a créés.
   • Patients, programmes, suivi : uniquement
     ses propres patients.
+end note
+
+note as NOTE_8C
+  <b>Phase 8C</b> : le nutritionniste PROPOSE,
+  il ne rend jamais un programme actif :
+  seul le patient l'accepte (voir le
+  diagramme d'états du programme).
+  Pendant la proposition, le programme
+  est en lecture seule.
 end note
 
 note as NOTE_PRECONDITION

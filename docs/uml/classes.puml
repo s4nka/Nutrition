@@ -94,6 +94,10 @@ class TableauDeBord {
   + getDerniersCommentaires() : array
   + getPatientsSansProgrammeActif() : array
   + getStatistiquesParNutritionniste() : array
+  + compterProgrammesEnAttenteReponse() : int
+  + compterProgrammesARevoir() : int
+  + getProgrammesEnAttenteReponse(limite : int) : Programme[]
+  + getProgrammesARevoir(limite : int) : Programme[]
   + {static} moyenneDesTaux(adhesions : array) : ?float
 }
 
@@ -149,8 +153,11 @@ class Patient {
   + getNutritionniste() : ?Nutritionniste
   + getProgrammes() : Programme[]
   + getProgrammeActif() : ?Programme
+  + getProgrammeEnExamen() : ?Programme
   + getHistorique() : Programme[]
   + peutConsulterProgramme(p : Programme) : bool
+  + getRecettesRefusees() : array
+  + getPlatsRefuses() : array
 }
 
 Utilisateur <|-- Nutritionniste
@@ -270,6 +277,8 @@ class ApportsNutritionnels <<objet-valeur>> {
 ' ================= Programmes et suivi =================
 class Programme {
   + {static} STATUT_BROUILLON = 'brouillon'
+  + {static} STATUT_PROPOSE = 'propose'
+  + {static} STATUT_A_REVOIR = 'a_revoir'
   + {static} STATUT_ACTIF = 'actif'
   + {static} STATUT_TERMINE = 'termine'
   - id : int
@@ -283,6 +292,9 @@ class Programme {
   - statut : string
   - remarques : ?string
   - dateCreation : DateTime
+  - dateProposition : ?DateTime
+  - dateAcceptation : ?DateTime
+  - numeroTour : int
   --
   + {static} trouverParId(id : int) : ?Programme
   + {static} rechercher(referentId : ?int, texte : string, statut : ?string, patientId : ?int, page : int) : Programme[]
@@ -304,10 +316,19 @@ class Programme {
   + copierSemaine(numero : int, cible : int, mode : string) : array
   + viderJour(date : string) : array
   + getProgrammeActifConcurrent() : ?Programme
-  + activer() : ?Programme
+  + raisonNonProposable() : ?string
+  + proposer() : void
+  + retirerProposition() : void
+  + accepter(p : Patient, numeroTour : int, avis : AvisRepas[]) : ?Programme
+  + demanderModifications(p : Patient, numeroTour : int, commentaire : ?string, avis : AvisRepas[]) : void
+  + getRetours() : RetourProgramme[]
+  + getDernierRetour() : ?RetourProgramme
   + terminer() : void
   + supprimer() : void
+  + estSupprimable() : bool
   + estModifiable() : bool
+  + estAccepte() : bool
+  + getDebutSuivi() : ?string
   + calculerTauxAdhesion() : float
   + calculerTauxAdhesionSemaine(numero : int) : float
   + getStatistiquesSuivi(semaine : ?int) : array
@@ -390,6 +411,40 @@ class Demande {
   + getLibelleStatut() : string
 }
 
+class RetourProgramme {
+  + {static} DECISION_ACCEPTE = 'accepte'
+  + {static} DECISION_MODIFICATIONS = 'modifications_demandees'
+  - id : int
+  - numeroTour : int
+  - decision : string
+  - commentaire : ?string
+  - dateRetour : DateTime
+  --
+  + {static} enregistrer(p : Programme, decision : string, commentaire : ?string, avis : AvisRepas[]) : RetourProgramme
+  + {static} pourProgramme(programmeId : int) : RetourProgramme[]
+  + getAvis() : AvisRepas[]
+  + getAvisParRepas() : array
+  + estAcceptation() : bool
+}
+
+class AvisRepas {
+  + {static} MOTIFS : array
+  - id : int
+  - recetteNom : string
+  - dateRepas : string
+  - typeRepas : string
+  - motif : string
+  - precision : ?string
+  --
+  + {static} depuisRepas(r : RepasProgramme, motif : string, precision : ?string) : AvisRepas
+  + {static} erreurMotif(motif : string, precision : string) : ?string
+  + {static} pourPatient(patientId : int) : array
+  + {static} recettesRefuseesPar(patientIds : int[]) : array
+  + enregistrer(retourId : int) : void
+  + estRepasRetire() : bool
+  + getTexteMotif() : string
+}
+
 class Affectation {
   - id : int
   - dateAffectation : DateTime
@@ -445,6 +500,13 @@ Affectation "0..*" -- "1" Nutritionniste : nouveau >
 Affectation "0..*" -- "1" Nutritionniste : effectuée par >
 Affectation "0..1" -- "0..1" Demande : fait suite à >
 
+' --- Phase 8C : proposition et acceptation ---
+Patient "1" -- "0..*" RetourProgramme : répond >
+Programme "0..1" -- "0..*" RetourProgramme : reçoit >
+RetourProgramme "1" *-- "0..*" AvisRepas : contient >
+AvisRepas "0..*" -- "0..1" RepasProgramme : signale >
+AvisRepas "0..*" -- "0..1" Recette : instantané de >
+
 note as NOTE_ACCESSEURS
   Les accesseurs (getX / setX) et les méthodes
   de recherche simples ne sont pas représentés
@@ -462,6 +524,16 @@ note right of Programme
   ses portions (max 5).
   <b>RG17</b> : un repas qui a un suivi est verrouillé
   (ni retiré, ni modifié, ni remplacé).
+  <b>Phase 8C</b> : seul accepter() (appelé pour le
+  PATIENT) rend un programme actif ; RG24 : les repas
+  d'avant l'acceptation ne sont pas suivis ; RG25 :
+  une seule proposition à la fois par patient.
+end note
+
+note bottom of AvisRepas
+  Instantané du repas signalé (recette, nom,
+  date, type) : conservé si le nutritionniste
+  retire le repas (repas_programme_id → NULL).
 end note
 
 note bottom of Demande

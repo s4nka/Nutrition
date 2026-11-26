@@ -347,15 +347,16 @@ try {
         && $relu->getDateFin() === jour(13) && $relu->getObjectif('energie') === 700.0 && $relu->getObjectif('proteines') === null);
 
     // ==================================================================
-    section('RG09 : un seul programme actif par patient');
+    section('RG09 : un seul programme actif par patient (à l\'acceptation, phase 8C)');
     // ==================================================================
     $premier = $karim->creerProgramme($yasmine, donnees('Test premier actif', 0, 5));
-    $premier->activer();
-    verifierEgal('activation d\'un brouillon → actif', Programme::STATUT_ACTIF, statutEnBase($db, $premier->getId()));
+    $premier = accepterPourTest($premier);
+    verifierEgal('acceptation par la patiente → actif', Programme::STATUT_ACTIF, statutEnBase($db, $premier->getId()));
     $concurrent = $p->getProgrammeActifConcurrent();
     verifier('getProgrammeActifConcurrent() annonce le programme qui sera terminé', $concurrent !== null && $concurrent->getId() === $premier->getId());
-    $termine = $p->activer();
-    verifier('activer() renvoie le programme terminé', $termine !== null && $termine->getId() === $premier->getId());
+    $p->proposer();
+    $termine = $p->accepter($yasmine, $p->getNumeroTour());
+    verifier('accepter() renvoie le programme terminé', $termine !== null && $termine->getId() === $premier->getId());
     verifierEgal('… l\'ancien programme actif est terminé', Programme::STATUT_TERMINE, statutEnBase($db, $premier->getId()));
     verifierEgal('… le nouveau est actif', Programme::STATUT_ACTIF, statutEnBase($db, $p->getId()));
     $requete = $db->prepare('SELECT COUNT(*) FROM programme WHERE patient_id = ? AND statut = ?');
@@ -363,18 +364,19 @@ try {
     verifierEgal('… un seul programme actif pour la patiente', 1, (int) $requete->fetchColumn());
     verifierEgal('Patient::getProgrammeActif()', $p->getId(), $yasmine->getProgrammeActif()?->getId());
     verifier('Patient::getHistorique() contient l\'ancien', in_array($premier->getId(), array_map(fn ($x) => $x->getId(), $yasmine->getHistorique()), true));
-    verifierException('activer un programme déjà actif → refusé', DomainException::class, fn () => $p->activer());
+    verifierException('accepter un programme déjà actif → refusé', DomainException::class, fn () => $p->accepter($yasmine, $p->getNumeroTour()));
     $passe = $karim->creerProgramme($yasmine, donnees('Test passé', -20, -1));
-    verifierException('activer un brouillon dont la date de fin est passée → refusé', DomainException::class, fn () => $passe->activer());
+    $passe->ajouterRepas(jour(-5), 'diner', $plat, 1.0);
+    verifierException('proposer un brouillon dont la date de fin est passée → refusé', DomainException::class, fn () => $passe->proposer());
 
     // ==================================================================
     section('RG10 : fin automatique des programmes dépassés');
     // ==================================================================
-    $db->prepare('UPDATE programme SET statut = ? WHERE id = ?')->execute([Programme::STATUT_ACTIF, $passe->getId()]);   // simulation
+    $db->prepare('UPDATE programme SET statut = ?, date_acceptation = ? WHERE id = ?')->execute([Programme::STATUT_ACTIF, jour(-20), $passe->getId()]);   // simulation
     // Programme qui se termine aujourd'hui, pour un autre patient de Karim (Rachid).
     $rachid = Utilisateur::trouverParEmail('r.belkacem@patient.dz');
     $finAujourdhui = $karim->creerProgramme($rachid, donnees('Test fin aujourd\'hui', -5, 0));
-    $finAujourdhui->activer();
+    $finAujourdhui = accepterPourTest($finAujourdhui);
     $nb = Programme::mettreAJourStatuts();
     verifier('mettreAJourStatuts() termine au moins le programme dépassé', $nb >= 1);
     verifierEgal('… date de fin hier → terminé', Programme::STATUT_TERMINE, statutEnBase($db, $passe->getId()));

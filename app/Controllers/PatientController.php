@@ -92,7 +92,8 @@ final class PatientController extends Controller
         foreach ($patient->getProgrammes() as $programme) {
             if ($programme->getStatut() === Programme::STATUT_ACTIF) {
                 $programmeActif = $programme;
-            } elseif ($programme->getStatut() === Programme::STATUT_BROUILLON) {
+            } elseif (!$programme->estAccepte()) {
+                // Brouillon, proposé au patient ou à revoir (phase 8C) : « En préparation ».
                 $brouillons[] = $programme;
             } else {
                 $historique[] = $programme;
@@ -110,6 +111,8 @@ final class PatientController extends Controller
                 array_map(fn (Programme $h) => $h->calculerTauxAdhesion(), $historique)
             ),
             'referent' => $patient->getNutritionniste(),
+            // Phase 8C : « Plats refusés par le patient » (ses signalements, toutes propositions confondues).
+            'platsRefuses' => $patient->getPlatsRefuses(),
             'estChef' => $utilisateur instanceof NutritionnisteChef,
             'nutritionnistes' => $utilisateur instanceof NutritionnisteChef ? Nutritionniste::trouverActifs() : [],
             // Historique des nutritionnistes : visible par le chef et le nutritionniste actuel.

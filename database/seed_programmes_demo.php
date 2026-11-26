@@ -10,13 +10,19 @@
  * Crée, par rapport à la date du jour :
  * - 3 programmes ACTIFS de 3 à 4 semaines, commencés il y a quelques jours
  *   (Yasmine Boudiaf, Rachid Belkacem, Mohamed Cherif) ;
- * - 1 BROUILLON pour Rachid, qui suivra son programme actif (pour montrer RG09 à l'activation) ;
+ * - 1 programme PROPOSÉ à Rachid, qui suivra son programme actif (pour montrer RG09 quand
+ *   Rachid l'accepte : son programme actuel est alors terminé) ;
+ * - 1 programme À REVOIR pour Lina Hamidi : elle a signalé 2 plats (rechta : « je n'aime pas
+ *   les navets » ; couscous : trop copieux) et écrit un commentaire général (phase 8C) ;
  * - 2 programmes TERMINÉS dans le passé (Lina Hamidi, Fatima Zohra Mansouri).
  *
  * Les programmes et les repas sont créés avec les méthodes métier (creerProgramme(),
- * ajouterRepas(), activer()) : les règles RG08, RG09, RG14 et RG16 s'appliquent.
- * Seul le passage d'un programme passé à « terminé » est écrit directement en SQL :
- * activer() refuse (à juste titre) un programme dont la date de fin est dépassée.
+ * ajouterRepas(), proposer(), accepter(), demanderModifications()) : les règles RG08, RG09,
+ * RG14, RG16, RG24 et RG25 s'appliquent. Phase 8C : chaque programme actif ou terminé a été
+ * proposé puis ACCEPTÉ par le patient (1 tour) ; la date d'acceptation est ensuite ramenée à
+ * la date de début, pour que tout le programme compte dans l'adhésion (RG24).
+ * Un programme passé (terminé) est écrit en SQL : accepter() refuse (à juste titre) un
+ * programme dont la date de fin est dépassée.
  *
  * Suivi de démonstration (phase 6) : pour les jours passés des programmes actifs et terminés,
  * un suivi réaliste est enregistré (surtout « Réalisé », quelques « Partiellement » et « Non réalisé »,
@@ -41,6 +47,7 @@ require dirname(__DIR__) . '/app/demarrage.php';
 
 use App\Core\Database;
 use App\Core\Format;
+use App\Models\AvisRepas;
 use App\Models\Nutritionniste;
 use App\Models\Patient;
 use App\Models\Programme;
@@ -132,9 +139,9 @@ const PROGRAMMES_DEMO = [
         'objectifs' => ['energie' => 3000, 'proteines' => 150, 'glucides' => 380, 'lipides' => 95],
         'remarques' => 'Collation glucidique 1 h 30 avant l\'entraînement. Bien s\'hydrater.'],
     ['patient' => 'r.belkacem@patient.dz', 'titre' => 'Programme d\'intersaison', 'debut' => 18, 'duree' => 14, 'remplir' => 7,
-        'statut' => 'brouillon', 'menus' => MENUS_PRISE_DE_MASSE,
+        'statut' => 'propose', 'menus' => MENUS_PRISE_DE_MASSE,
         'objectifs' => ['energie' => 2800, 'proteines' => 140, 'glucides' => 340, 'lipides' => 90],
-        'remarques' => 'À activer à la fin de la saison (le programme actuel sera alors terminé).'],
+        'remarques' => 'Proposé pour la fin de la saison : s\'il est accepté, le programme actuel sera terminé.'],
     ['patient' => 'm.cherif@patient.dz', 'titre' => 'Rééquilibrage — diabète de type 2', 'debut' => -8, 'duree' => 28, 'remplir' => null,
         'statut' => 'actif', 'menus' => MENUS_REEQUILIBRAGE,
         'objectifs' => ['energie' => 1700, 'proteines' => 80, 'glucides' => 190, 'lipides' => 60],
@@ -147,7 +154,22 @@ const PROGRAMMES_DEMO = [
         'statut' => 'termine', 'menus' => MENUS_MAINTIEN,
         'objectifs' => ['energie' => 1700, 'proteines' => 70, 'glucides' => 200, 'lipides' => 60],
         'remarques' => 'Pas de sel ajouté à table ; épices et herbes à la place.'],
+    // Phase 8C : Lina a demandé des modifications (voir AVIS_DEMO ci-dessous).
+    ['patient' => 'l.hamidi@patient.dz', 'titre' => 'Saison d\'hiver — entraînements intensifs', 'debut' => 3, 'duree' => 21, 'remplir' => 14,
+        'statut' => 'a_revoir', 'menus' => MENUS_SPORTIVE,
+        'objectifs' => ['energie' => 2500, 'proteines' => 100, 'glucides' => 330, 'lipides' => 85],
+        'remarques' => 'Allergie aux arachides et fruits à coque : aucune recette n\'en contient.'],
 ];
+
+/**
+ * Réponse de démonstration de Lina (phase 8C) : plats signalés (jour du programme à partir de 0,
+ * type de repas, recette, motif, précision) et commentaire général.
+ */
+const AVIS_DEMO = [
+    [2, 'dejeuner', 'Rechta', 'n_aime_pas', 'Je n\'aime pas les navets'],
+    [0, 'dejeuner', 'Couscous aux légumes et à la viande', 'trop_copieux', ''],
+];
+const COMMENTAIRE_DEMO = 'Les entraînements finissent à 20 h : je préfère des dîners plus légers et rapides à préparer.';
 
 // ----------------------------------------------------------------------
 // 3. Suivi de démonstration : commentaires possibles selon le statut
@@ -201,6 +223,27 @@ function remplirSuivi(PDO $db, Programme $programme, DateTimeImmutable $aujourdh
     return $comptes;
 }
 
+/**
+ * Phase 8C : le programme (actif, date de fin à venir) est proposé puis ACCEPTÉ par le patient,
+ * avec les méthodes métier. Les dates sont ensuite ramenées dans le passé : proposition 2 jours
+ * avant le début, acceptation le jour du début (RG24 : tout le programme compte dans l'adhésion).
+ */
+function proposerEtAccepter(PDO $db, Programme $programme, Patient $patient, DateTimeImmutable $debut): Programme
+{
+    $programme->proposer();
+    $programme->accepter($patient, $programme->getNumeroTour());   // RG09
+    dater($db, $programme, $debut->modify('-2 days')->format('Y-m-d 10:00:00'), $debut->format('Y-m-d 08:00:00'), $debut->format('Y-m-d 08:00:00'));
+    return Programme::trouverParId($programme->getId());
+}
+
+/** Date la proposition, l'acceptation (null = inchangée) et la réponse du patient d'un programme de démonstration. */
+function dater(PDO $db, Programme $programme, string $proposition, ?string $acceptation, string $reponse): void
+{
+    $db->prepare('UPDATE programme SET date_proposition = ?, date_acceptation = COALESCE(?, date_acceptation) WHERE id = ?')
+        ->execute([$proposition, $acceptation, $programme->getId()]);
+    $db->prepare('UPDATE retour_programme SET date_retour = ? WHERE programme_id = ?')->execute([$reponse, $programme->getId()]);
+}
+
 // ----------------------------------------------------------------------
 // 4. Création
 // ----------------------------------------------------------------------
@@ -232,6 +275,19 @@ afficher('=== Programmes de démonstration (' . Format::date($aujourdhui) . ') =
 
 $db->beginTransaction();
 try {
+    // Ré-exécution : on retire d'abord TOUS les anciens programmes de démonstration (les repas
+    // suivent par ON DELETE CASCADE), et leurs réponses du patient, qui sinon seraient conservées
+    // sans programme (phase 8C). Tous d'abord : sinon un ancien programme encore « proposé »
+    // empêcherait de proposer le nouveau programme du même patient (RG25).
+    // Réservé aux données de démonstration.
+    foreach (PROGRAMMES_DEMO as $d) {
+        $db->prepare('DELETE r FROM retour_programme r JOIN programme p ON p.id = r.programme_id
+                      JOIN utilisateur u ON u.id = p.patient_id WHERE u.email = ? AND p.titre = ?')
+            ->execute([$d['patient'], $d['titre']]);
+        $db->prepare('DELETE p FROM programme p JOIN utilisateur u ON u.id = p.patient_id WHERE u.email = ? AND p.titre = ?')
+            ->execute([$d['patient'], $d['titre']]);
+    }
+
     foreach (PROGRAMMES_DEMO as $d) {
         $patient = Utilisateur::trouverParEmail($d['patient']);
         if (!$patient instanceof Patient) {
@@ -241,10 +297,6 @@ try {
         if (!$nutritionniste instanceof Nutritionniste) {
             arreter('nutritionniste de ' . $d['patient'] . ' introuvable.');
         }
-
-        // Ré-exécution : on retire l'ancienne version de ce programme de démonstration
-        // (les repas suivent par ON DELETE CASCADE). Réservé aux données de démonstration.
-        $db->prepare('DELETE FROM programme WHERE patient_id = ? AND titre = ?')->execute([$patient->getId(), $d['titre']]);
 
         $debut = $aujourdhui->modify(($d['debut'] >= 0 ? '+' : '') . $d['debut'] . ' days');
         $fin = $debut->modify('+' . ($d['duree'] - 1) . ' days');
@@ -272,15 +324,39 @@ try {
 
         $suivi = null;
         if ($d['statut'] === Programme::STATUT_ACTIF) {
-            $programme->activer();   // RG09
+            $programme = proposerEtAccepter($db, $programme, $patient, $debut);
             $suivi = remplirSuivi($db, $programme, $aujourdhui);
         } elseif ($d['statut'] === Programme::STATUT_TERMINE) {
-            // Programme mené à son terme dans le passé (voir l'en-tête du fichier) : il est
-            // actif le temps d'enregistrer son suivi (RG12), puis passe à « terminé ».
-            $db->prepare('UPDATE programme SET statut = ? WHERE id = ?')->execute([Programme::STATUT_ACTIF, $programme->getId()]);
+            // Programme mené à son terme dans le passé (voir l'en-tête du fichier) : proposé et accepté
+            // au début (1 tour), actif le temps d'enregistrer son suivi (RG12), puis « terminé ».
+            $db->prepare('UPDATE programme SET statut = ?, numero_tour = 1, date_proposition = ?, date_acceptation = ? WHERE id = ?')
+                ->execute([Programme::STATUT_ACTIF, $debut->modify('-2 days')->format('Y-m-d 10:00:00'), $debut->format('Y-m-d 08:00:00'), $programme->getId()]);
+            $db->prepare('INSERT INTO retour_programme (patient_id, programme_id, numero_tour, decision, date_retour) VALUES (?, ?, 1, ?, ?)')
+                ->execute([$patient->getId(), $programme->getId(), 'accepte', $debut->format('Y-m-d 08:00:00')]);
             $programme = Programme::trouverParId($programme->getId());
             $suivi = remplirSuivi($db, $programme, $aujourdhui);
             $db->prepare('UPDATE programme SET statut = ? WHERE id = ?')->execute([Programme::STATUT_TERMINE, $programme->getId()]);
+        } elseif ($d['statut'] === Programme::STATUT_PROPOSE) {
+            // Phase 8C : proposé hier, en attente de la réponse du patient.
+            $programme->proposer();
+            dater($db, $programme, $aujourdhui->modify('-1 day')->format('Y-m-d 18:30:00'), null, $aujourdhui->format('Y-m-d H:i:s'));
+        } elseif ($d['statut'] === Programme::STATUT_A_REVOIR) {
+            // Phase 8C : proposé il y a 2 jours ; le patient a demandé des modifications hier.
+            $programme->proposer();
+            $avis = [];
+            foreach (AVIS_DEMO as [$jour, $type, $nomRecette, $motif, $precision]) {
+                $date = $debut->modify("+$jour days")->format('Y-m-d');
+                foreach ($programme->getRepasDuJour($date) as $repas) {
+                    if ($repas->getTypeRepas() === $type && $repas->getRecette()->getNom() === $nomRecette) {
+                        $avis[] = AvisRepas::depuisRepas($repas, $motif, $precision);
+                    }
+                }
+            }
+            if (count($avis) !== count(AVIS_DEMO)) {
+                arreter('repas à signaler introuvables dans « ' . $d['titre'] . ' ».');
+            }
+            $programme->demanderModifications($patient, $programme->getNumeroTour(), COMMENTAIRE_DEMO, $avis);
+            dater($db, $programme, $aujourdhui->modify('-2 days')->format('Y-m-d 11:00:00'), null, $aujourdhui->modify('-1 day')->format('Y-m-d 20:45:00'));
         }
         afficher(sprintf('%-22s « %s » : %s, du %s au %s, %d repas', $patient->getNomComplet(), $d['titre'],
             Programme::STATUTS[$d['statut']], Format::date($debut), Format::date($fin), $nbRepas));

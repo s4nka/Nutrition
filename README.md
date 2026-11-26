@@ -5,7 +5,7 @@ nutritionnistes et à leurs patients.
 
 > Projet de fin de semestre (S5) — « Conception et réalisation d'une application web de
 > gestion et d'analyse nutritionnelle des repas alimentaires destinée aux nutritionnistes
-> et à leurs patients ». Version de base : **v1.0**.
+> et à leurs patients ». Version de base : **v1.0** ; version actuelle : **v1.1** (phases 8A à 8C).
 
 Les tables nutritionnelles donnent des valeurs pour 100 g d'aliment, alors que les patients
 mangent des **plats complets** : couscous, chorba, rechta, dolma… *Nutrition* calcule les
@@ -60,19 +60,29 @@ accepter et réaffecter, accepter, ou refuser avec une réponse que le patient l
 
 **Programmes alimentaires** — grille *jours réels × repas* (petit-déjeuner, déjeuner, collation,
 dîner) semaine par semaine, portions par repas, totaux du jour comparés aux objectifs (barres
-vertes / orange / rouges), copie d'un jour ou d'une semaine, activation (un seul programme actif).
+vertes / orange / rouges), copie d'un jour ou d'une semaine.
 
-**Espace patient** (pensé pour le téléphone) — « Aujourd'hui », « Mon programme », fiche de
+**Proposition et acceptation** (phase 8C) — le nutritionniste **propose** le programme ; le patient
+le lit, signale les plats qui ne lui conviennent pas (« Ce plat ne me convient pas » : je n'aime pas,
+allergie, difficile à préparer, trop copieux, autre), puis l'**accepte** (il devient actif, son
+ancien programme est terminé) ou **demande des modifications**. Le nutritionniste voit les plats
+signalés dans la grille, corrige et propose de nouveau. Lui ne peut jamais activer un programme.
+Le dossier du patient liste ses « Plats refusés », et une recette déjà refusée porte un avertissement
+quand on l'ajoute à un de ses programmes.
+
+**Espace patient** (pensé pour le téléphone) — « Aujourd'hui » (avec le bandeau d'un programme
+proposé), « Programme proposé », « Mon programme », fiche de
 chaque repas avec les quantités **ajustées à sa portion**, suivi Réalisé / Partiellement /
 Non réalisé avec commentaire, historique.
 
 **Suivi et tableaux de bord** — taux d'adhésion par programme et par semaine (graphiques),
 repas non réalisés, commentaires ; tableau de bord du nutritionniste (patients actifs,
 programmes actifs, adhérence moyenne, commentaires récents, programmes se terminant,
-patients sans programme) ; tableau de bord du chef pour toute la clinique, ventilé par
-nutritionniste avec un graphique.
+patients sans programme, programmes en attente de réponse et à revoir) ; tableau de bord du chef
+pour toute la clinique, ventilé par nutritionniste avec un graphique.
 
-Règles de gestion RG01 à RG23 : voir le cahier des charges, §3.9.
+Règles de gestion RG01 à RG25 : voir le cahier des charges, §3.9 (cycle de vie d'un programme :
+§3.6 bis et diagramme d'états `docs/uml/etats_programme.puml`).
 
 ## Technologies
 
@@ -176,9 +186,10 @@ si l'un d'eux manque. Il peut être relancé (les recettes sont mises à jour, s
 C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 ```
 
-Crée des programmes actifs, un brouillon et des programmes terminés, avec un suivi réaliste
-des jours passés. Les dates sont calculées à partir du jour où le script est lancé : relancez-le
-juste avant une démonstration.
+Crée des programmes actifs (proposés puis acceptés par le patient), un programme **proposé** à
+Rachid (en attente de sa réponse), un programme **à revoir** pour Lina (2 plats signalés et un
+commentaire) et des programmes terminés, avec un suivi réaliste des jours passés. Les dates sont
+calculées à partir du jour où le script est lancé : relancez-le juste avant une démonstration.
 
 ### 8. Ouvrir l'application
 
@@ -260,7 +271,8 @@ annulée ; les tests HTTP (`test_http_*.php`) interrogent l'application avec cur
 leurs données de test. Ils couvrent notamment :
 
 - le calcul des apports (exemple du couscous de la fiche, calculé à la main) et les valeurs inconnues ;
-- les règles de gestion RG01 à RG17 ;
+- les règles de gestion RG01 à RG25, dont toutes les transitions permises et interdites du cycle
+  de vie d'un programme (phase 8C) ;
 - la recherche par critères (requête SQL comparée au calcul PHP sur toutes les recettes) ;
 - les tableaux de bord (comparés au calcul programme par programme) ;
 - la sécurité : jetons CSRF, accès refusés (403), cloisonnement entre nutritionnistes et entre

@@ -18,6 +18,8 @@ use App\Models\RepasProgramme;
  * Contrôle d'accès, en plus du rôle « patient » vérifié par le routeur : chaque
  * programme et chaque repas passent par Patient::peutConsulterProgramme() :
  * le programme doit être À CE PATIENT et ne pas être un brouillon (sinon 403).
+ * Un programme proposé ou à revoir s'examine sur sa page (PropositionController) ;
+ * la fiche d'un de ses repas reste consultable ici, sans suivi possible (RG12).
  *
  * Le suivi des repas (boutons Réalisé / Partiellement / Non réalisé) est enregistré
  * par SuiviController (point d'accès JSON) ; ici, on ne fait qu'afficher.
@@ -66,6 +68,8 @@ final class EspacePatientController extends Controller
             'aujourdhui' => $aujourdhui,
             'programme' => $programme,
             'aDesHistoriques' => $patient->getHistorique() !== [],
+            // Phase 8C : bandeau « Votre nutritionniste vous propose un programme ».
+            'enExamen' => $patient->getProgrammeEnExamen(),
             'scripts' => ['js/suivi-patient.js'],
         ];
         if ($programme !== null) {
@@ -94,11 +98,15 @@ final class EspacePatientController extends Controller
         $patient = $this->patient();
         if (isset($_GET['id'])) {
             $programme = $this->programmeDuPatient($patient, $this->idDepuisUrl());
+            if (!$programme->estAccepte()) {
+                // Phase 8C : un programme proposé ou à revoir se consulte sur sa page d'examen.
+                $this->redirect('patient/programme-propose', ['id' => $programme->getId()]);
+            }
         } else {
             $programme = $patient->getProgrammeActif();
         }
         if ($programme === null) {
-            $this->render('patient/programme', ['titre' => 'Mon programme', 'programme' => null]);
+            $this->render('patient/programme', ['titre' => 'Mon programme', 'programme' => null, 'enExamen' => $patient->getProgrammeEnExamen()]);
             return;
         }
 
@@ -125,6 +133,7 @@ final class EspacePatientController extends Controller
             'numero' => $numero,
             'jours' => $jours,
             'taux' => $programme->getStatut() === Programme::STATUT_TERMINE ? $programme->calculerTauxAdhesion() : null,
+            'enExamen' => $programme->getStatut() === Programme::STATUT_ACTIF ? $patient->getProgrammeEnExamen() : null,
         ]);
     }
 
@@ -233,6 +242,8 @@ final class EspacePatientController extends Controller
             'suivi' => $repas->getSuivi(),
             'raison' => $repas->raisonNonSaisissable($programme),   // null = le patient peut le renseigner (RG12)
             'futur' => $repas->getDateRepas() > (new \DateTimeImmutable('today'))->format('Y-m-d'),
+            // RG24 : repas antérieur à l'acceptation (ou programme pas encore accepté) : jamais suivi.
+            'avant_acceptation' => $repas->getDateRepas() < ($programme->getDebutSuivi() ?? '9999-12-31'),
         ];
     }
 

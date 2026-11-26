@@ -140,7 +140,7 @@ try {
     for ($i = -4; $i <= 1; $i++) {
         $programme->ajouterRepas(jour($i), 'dejeuner', $plat, 1.0);
     }
-    $programme->activer();
+    $programme = accepterPourTest($programme);
     $brouillon = $karim->creerProgramme($sansProgramme, ['titre' => 'Brouillon test', 'date_debut' => jour(1), 'date_fin' => jour(10), 'objectifs' => []]);
 
     $suivis = [-4 => ['realise', null], -3 => ['realise', 'Très bon.'], -2 => ['partiel', 'Portion trop grande.'], -1 => ['non_realise', null]];

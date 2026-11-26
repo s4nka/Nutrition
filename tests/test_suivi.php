@@ -126,7 +126,7 @@ try {
     // ==================================================================
     verifier('programme en brouillon : repas d\'hier non saisissable', !$repasDu(-1)->estSaisissable($p));
     verifierException('… enregistrer() refusé', DomainException::class, fn () => suivre($repasDu(-1), $p, 'realise'));
-    $p->activer();   // l'ancien programme actif de Yasmine est terminé (RG09), annulé à la fin du test
+    $p = accepterPourTest($p);   // acceptation (phase 8C) ; l'ancien programme actif de Yasmine est terminé (RG09), annulé à la fin du test
     verifier('programme actif : repas d\'hier saisissable', $repasDu(-1)->estSaisissable($p));
     verifier('… repas d\'aujourd\'hui saisissable', $repasDu(0)->estSaisissable($p));
     verifier('… repas de demain NON saisissable', !$repasDu(1)->estSaisissable($p));

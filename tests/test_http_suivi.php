@@ -36,6 +36,7 @@ function nettoyer(PDO $db): void
     $ids = "SELECT id FROM (SELECT id FROM utilisateur WHERE email LIKE '%@http-suivi.test') AS t";
     $db->exec("DELETE FROM programme WHERE patient_id IN ($ids)");   // repas et suivis : CASCADE
     // Historique et demandes des patients de test (phase 8A), avant les patients eux-mêmes.
+    $db->exec("DELETE FROM retour_programme WHERE patient_id IN ($ids)");   // phase 8C
     $db->exec("DELETE FROM affectation WHERE patient_id IN ($ids)");
     $db->exec("DELETE FROM demande WHERE patient_id IN ($ids)");
     $db->exec("DELETE FROM patient WHERE utilisateur_id IN ($ids)");
@@ -89,11 +90,11 @@ try {
         $repasA[$i] = $programmeA->ajouterRepas(jour($i), 'dejeuner', $couscous, 1.0)['repas']->getId();
     }
     $chorbaA = $programmeA->ajouterRepas(jour(0), 'diner', $chorba, 1.5)['repas']->getId();
-    $programmeA->activer();
+    $programmeA = accepterPourTest($programmeA);
     $brouillonA = $karimModele->creerProgramme($patientA, ['titre' => 'Brouillon suivi A', 'date_debut' => jour(5), 'date_fin' => jour(9), 'objectifs' => []]);
     $programmeB = $karimModele->creerProgramme($patientB, ['titre' => 'Programme suivi B', 'date_debut' => jour(-1), 'date_fin' => jour(5), 'objectifs' => []]);
     $repasB = $programmeB->ajouterRepas(jour(0), 'dejeuner', $chorba, 1.0)['repas']->getId();
-    $programmeB->activer();
+    $programmeB = accepterPourTest($programmeB);
 
     $alpha = new Navigateur($base);
     $alpha->connecter('alpha@http-suivi.test', 'Patient@2026');
@@ -195,7 +196,7 @@ try {
     $r = $karim->get('patients/voir&id=' . $patientA->getId());
     verifier('dossier patient : taux d\'adhésion et lien « Voir le suivi »', str_contains($r['corps'], 'Taux d\'adhésion') && str_contains($r['corps'], 'Voir le suivi'));
     $r = $karim->get('programmes/suivi&id=' . $brouillonA->getId());
-    verifier('onglet « Suivi » d\'un brouillon : état vide explicite', $r['code'] === 200 && str_contains($r['corps'], 'pas encore visible par le patient'));
+    verifier('onglet « Suivi » d\'un brouillon : état vide explicite', $r['code'] === 200 && str_contains($r['corps'], 'pas encore accepté par le patient'));
 
     $sarah = new Navigateur($base);
     $sarah->connecter('s.meziane@nutrition.dz', 'Demo@2026');

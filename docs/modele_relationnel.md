@@ -32,7 +32,7 @@ INGREDIENT (#id, recette_id* [recette], aliment_id* [aliment], quantite, ordre)
 
 PROGRAMME (#id, patient_id* [patient], nutritionniste_id* [nutritionniste], titre, date_debut, date_fin,
            objectif_energie?, objectif_proteines?, objectif_glucides?, objectif_lipides?,
-           statut, remarques?, date_creation)
+           statut, remarques?, date_creation, date_proposition?, date_acceptation?, numero_tour)
 
 REPAS_PROGRAMME (#id, programme_id* [programme], date_repas, type_repas, recette_id* [recette],
                  nb_portions, remarque?)
@@ -47,6 +47,14 @@ AFFECTATION (#id, patient_id* [patient], ancien_nutritionniste_id?* [nutritionni
              nouveau_nutritionniste_id* [nutritionniste], date_affectation, effectuee_par* [nutritionniste],
              demande_id?* [demande], note?)
              UNIQUE (demande_id)
+
+RETOUR_PROGRAMME (#id, patient_id* [patient], programme_id?* [programme], numero_tour, decision,
+                  commentaire?, date_retour)
+                  UNIQUE (programme_id, numero_tour)
+
+AVIS_REPAS (#id, retour_id* [retour_programme], repas_programme_id?* [repas_programme],
+            recette_id?* [recette], recette_nom, date_repas, type_repas, motif, precision_motif?)
+            UNIQUE (retour_id, repas_programme_id)
 ```
 
 ## 2. Explication des tables
@@ -67,6 +75,8 @@ AFFECTATION (#id, patient_id* [patient], ancien_nutritionniste_id?* [nutritionni
 | `repas_programme` | Une recette planifiée un jour donné, pour un type de repas, avec un nombre de portions. | Clé unique (`programme_id`, `date_repas`, `type_repas`, `recette_id`) : une recette au plus une fois par case (RG16) ; elle commence par (`programme_id`, `date_repas`) et sert donc aussi d'index pour charger un jour ou une semaine. CHECK portions entre 0,5 et 5 par pas de 0,5 (RG14). Recette en RESTRICT (RG05). Supprimé avec le programme (CASCADE). |
 | `suivi_repas` | Statut indiqué par le patient pour un repas planifié. | `repas_programme_id` unique : au plus un suivi par repas (modifiable). `date_saisie` mise à jour à chaque modification. La présence d'une ligne verrouille le repas dans l'éditeur (RG17). La clé étrangère reste en CASCADE : seul un brouillon peut être supprimé (RG11), et un brouillon n'a jamais de suivi (le patient ne voit pas les brouillons). |
 | `demande` (8A) | Demande écrite par un patient au chef : changement de nutritionniste, signalement, autre. | **Confidentielle (RG18)** : lue seulement par le patient et le chef. `type` ENUM, dont `inscription` (phase 8B : écrite dans la même transaction que le compte, qui existe donc déjà ; `patient_id` reste NOT NULL). `adresse_ip` (inscriptions seulement) et l'index (`type`, `adresse_ip`, `date_creation`) servent à la limite de RG23. CHECK : un refus a une réponse (RG20) ; une demande en attente n'a pas de date de traitement, une demande traitée en a une. Index (`statut`, `date_creation`) pour la liste du chef. Toutes les FK en RESTRICT (les comptes ne sont jamais supprimés). |
+| `retour_programme` (8C) | Réponse du patient à une proposition de programme (un « tour ») : accepté, ou modifications demandées avec un commentaire. | `UNIQUE(programme_id, numero_tour)` : une réponse par tour (RG25). `patient_id` (RESTRICT) : la réponse est une information sur le patient ; `programme_id` en **ON DELETE SET NULL** : elle survit à la suppression d'un programme jamais accepté (RG11). Écrite dans la même transaction que le changement de statut (`Programme::accepter()` / `demanderModifications()`). |
+| `avis_repas` (8C) | « Ce plat ne me convient pas » : plat signalé dans une réponse, avec son motif. | **Instantané** du repas (`recette_id`, `recette_nom`, `date_repas`, `type_repas`) : `repas_programme_id` passe à NULL (SET NULL) si le nutritionniste retire le repas, sans perdre l'avis ; `recette_id` passe à NULL si la recette est supprimée (un avis ne bloque jamais RG05). `retour_id` en CASCADE (ligne enfant pure). CHECK : précision obligatoire pour le motif `autre`. Colonne `precision_motif` : « precision » est un mot réservé de MySQL. |
 | `affectation` (8A) | Historique « qui suit ce patient ? » : une ligne à la création du patient (`ancien_nutritionniste_id` NULL), puis une à chaque réaffectation. | Écrite dans la **même transaction** que `UPDATE patient SET nutritionniste_id` (`Patient::reaffecter()`). `demande_id` unique : une demande acceptée produit au plus une réaffectation. `note` = note interne du chef (RG18 : jamais montrée aux nutritionnistes). « ancien ≠ nouveau » est vérifié en PHP : MySQL interdit un CHECK sur une colonne de clé étrangère « ON UPDATE CASCADE ». |
 
 Les apports nutritionnels (par ingrédient, recette, portion, repas, jour) **ne sont pas stockés** : ils sont calculés à la volée (cahier §5).
@@ -85,11 +95,11 @@ Les apports nutritionnels (par ingrédient, recette, portion, repas, jour) **ne 
 | RG06 | Comptes jamais supprimés, seulement désactivés ; compte désactivé = pas de connexion. | `utilisateur.actif` ; toutes les FK vers les utilisateurs en RESTRICT | `NutritionnisteChef::desactiverCompte()`, `Utilisateur::seConnecter()` (refuse si `actif = 0`). Aucune méthode de suppression d'utilisateur. |
 | RG07 | Un patient = au plus un nutritionniste à la fois (aucun seulement pendant une inscription en ligne, RG22). | `patient.nutritionniste_id` (une seule colonne, NULL permis), FK vers `nutritionniste` | `NutritionnisteChef::reaffecterPatient()` et `accepterDemande()` → `Patient::reaffecter()` (remplace la valeur et écrit l'historique `affectation`, même transaction). |
 | RG08 | `date_fin ≥ date_debut` ; repas planifié entre ces deux dates. | `chk_programme_dates` | `Programme::ajouterRepas()`, `copierJour()`, `copierSemaine()` (repas hors dates refusés ou ignorés), modification des dates du programme. |
-| RG09 | Au plus un programme actif par patient ; activer termine l'ancien après confirmation. | — (index `idx_programme_patient_statut` pour la recherche) | `Programme::activer()` dans une transaction ; la confirmation est demandée par le contrôleur via `Patient::getProgrammeActif()`. |
+| RG09 | Au plus un programme actif par patient ; un programme ne devient actif que lorsque le patient l'accepte, ce qui termine l'ancien (phase 8C). | `chk_programme_acceptation` (pas d'actif sans date d'acceptation) ; index `idx_programme_patient_statut` | `Programme::accepter()` (seul chemin vers « actif ») dans une transaction ; la confirmation est demandée par le contrôleur via `Patient::getProgrammeActif()`. |
 | RG10 | Programme dont la date de fin est dépassée → `termine`. | — | `Programme::mettreAJourStatuts()`, appelée à la connexion et à l'ouverture des tableaux de bord. |
-| RG11 | Seul un programme `brouillon` est supprimable. | — (la suppression d'un brouillon supprime ses repas en CASCADE) | `Programme::supprimer()`. |
-| RG12 | Suivi seulement pour les repas du jour ou passés, modifiable tant que le programme est actif. | — | `RepasProgramme::estSaisissable()`, vérifiée par `SuiviRepas::enregistrer()`. |
-| RG13 | Taux d'adhésion = (réalisés + 0,5 × partiels) ÷ repas planifiés jusqu'à aujourd'hui ; sans suivi = non réalisé ; 0 % s'il n'y a aucun repas. | `uq_suivi_repas_repas` (un seul suivi par repas, pas de double comptage) | `Programme::calculerTauxAdhesion()`. |
+| RG11 | Seul un programme jamais accepté (`brouillon`, `a_revoir`) est supprimable. | — (repas en CASCADE ; réponses du patient conservées : `retour_programme.programme_id` SET NULL) | `Programme::supprimer()`, `estSupprimable()`. |
+| RG12 | Suivi seulement pour les repas entre le jour d'acceptation (RG24) et aujourd'hui, modifiable tant que le programme est actif. | — | `RepasProgramme::estSaisissable()`, vérifiée par `SuiviRepas::enregistrer()`. |
+| RG13 | Taux d'adhésion = (réalisés + 0,5 × partiels) ÷ repas planifiés de max(début, acceptation) jusqu'à aujourd'hui (RG24) ; sans suivi = non réalisé ; 0 % s'il n'y a aucun repas. | `uq_suivi_repas_repas` (un seul suivi par repas, pas de double comptage) | `Programme::calculerTauxAdhesion()`. |
 | RG14 | Portions d'un repas planifié : 0,5 à 5, par pas de 0,5. | `chk_repas_programme_portions` | `Programme::ajouterRepas()`, `RepasProgramme::modifierPortions()`. |
 | RG15 | L'accès aux données d'un patient (dossier, programmes actifs et passés, suivi) dépend de son nutritionniste **actuel**, jamais de l'auteur du programme ; après réaffectation, l'ancien nutritionniste reçoit 403 ; le chef accède à tout. Un patient sans nutritionniste n'est accessible qu'au chef. | `patient.nutritionniste_id` (un seul référent) | `Nutritionniste::peutGererPatient()` (compare avec `Patient::getNutritionnisteId()`), redéfinie dans `NutritionnisteChef` (toujours vrai). Pour un programme, les contrôleurs appellent `peutGererPatient($programme->getPatient())`. |
 | RG16 | Une recette au plus une fois par case ; l'ajouter de nouveau augmente ses portions (somme plafonnée à 5) ; en copie « ajouter », elle est ignorée et comptée dans le bilan. | `uq_repas_programme_case_recette` | `Programme::ajouterRepas()` (met à jour les portions si la recette est déjà dans la case), `Programme::copierJour()` / `copierSemaine()` (ignorent et comptent). |
@@ -100,6 +110,8 @@ Les apports nutritionnels (par ingrédient, recette, portion, repas, jour) **ne 
 | RG21 | Inscription en ligne : 18 ans et plus. | — | `Inscription::valider()` → `verifierAge()`. |
 | RG22 | Inscription en ligne : patient sans nutritionniste + demande `inscription` dans une transaction ; validation par le chef = affectation + historique + décision (transaction de RG20). | `patient.nutritionniste_id` NULL permis ; `demande.type` ENUM avec `inscription` | `Inscription::enregistrer()` (`Patient::inscrire()` + `Demande::creerInscription()`, ROLLBACK si la demande échoue) ; `NutritionnisteChef::accepterDemande()` ; garde-fous : `Nutritionniste::peutGererPatient()` (faux si NULL), `Programme::creer()`, `Demande::valider()`, `NutritionnisteChef::reaffecterPatient()` ; contrôleurs `EspacePatientController` / `SuiviController` (page d'attente, 403). |
 | RG23 | Anti-abus : champ piège, ≥ 3 s après l'affichage, ≤ 3 inscriptions par heure et par IP, e-mail unique. | `utilisateur.email` UNIQUE ; index `idx_demande_inscription_ip` | `Inscription::valider()`, `Demande::compterInscriptionsRecentes()` ; heure d'affichage en session (`InscriptionController`). |
+| RG24 | Date d'acceptation enregistrée ; les repas antérieurs ne sont ni suivis ni comptés dans l'adhésion. | `programme.date_acceptation` ; `chk_programme_acceptation` | `Programme::getDebutSuivi()` (max(début, acceptation)), utilisée par `getStatistiquesSuivi()`, `getRepasNonRealises()`, `RepasProgramme::raisonNonSaisissable()` ; requête de `TableauDeBord`. |
+| RG25 | Une seule proposition à la fois par patient ; réponse au tour lu seulement ; une réponse par tour. | `uq_retour_programme_tour` ; `chk_programme_tour` | `Programme::raisonNonProposable()` (verrou `FOR UPDATE`), `verifierReponsePossible()`, UPDATE … `WHERE statut = 'propose' AND numero_tour = ?` dans la transaction. |
 
 ## 4. Remarques techniques
 

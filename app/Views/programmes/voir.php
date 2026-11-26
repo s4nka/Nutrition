@@ -7,7 +7,9 @@
  * données de la semaine ($donneesSemaine, placées dans la page au format JSON) :
  * le même code sert à l'affichage initial et après chaque modification.
  *
- * Variables : $programme, $patient, $semaines, $numero, $donneesSemaine, $concurrent (?Programme, RG09),
+ * Variables : $programme, $patient, $semaines, $numero, $donneesSemaine,
+ *             $retours (RetourProgramme[] par tour), $dernierRetour (?RetourProgramme),
+ *             $raisonNonProposable (?string : pourquoi « Proposer » est impossible),
  *             $categories, $choixPortions, $estChef.
  */
 use App\Core\Csrf;
@@ -27,13 +29,11 @@ $filAriane = [
 $objectifs = [['energie', 'kcal', 'Énergie'], ['proteines', 'g', 'Protéines'], ['glucides', 'g', 'Glucides'], ['lipides', 'g', 'Lipides']];
 $aObjectif = array_filter($pr->getObjectifs(), fn ($v) => $v !== null) !== [];
 
-// RG09 : texte de la confirmation d'activation (nomme le programme qui sera terminé).
-$messageActivation = 'Activer « ' . $pr->getTitre() . ' » ? Il deviendra visible pour ' . $patient->getNomComplet() . '.';
-if ($concurrent !== null) {
-    $messageActivation .= ' Le programme actuellement actif, « ' . $concurrent->getTitre() . ' » (du '
-        . Format::date($concurrent->getDateDebut()) . ' au ' . Format::date($concurrent->getDateFin())
-        . '), passera à l\'état « Terminé ».';
-}
+// Phase 8C : le nutritionniste PROPOSE ; seul le patient accepte (le programme devient alors actif).
+$statut = $pr->getStatut();
+$messageProposition = ($statut === Programme::STATUT_A_REVOIR ? 'Proposer de nouveau' : 'Proposer') . ' « ' . $pr->getTitre() . ' » à '
+    . $patient->getNomComplet() . ' ? Le patient pourra le consulter, signaler des plats, puis l\'accepter ou demander des modifications. '
+    . 'Tant qu\'il n\'a pas répondu, le programme sera en lecture seule.';
 ?>
 <!-- En-tête du programme -->
 <section class="carte entete-programme mb-3">
@@ -54,14 +54,31 @@ if ($concurrent !== null) {
             <p class="small text-body-secondary mb-0">Élaboré par <?= e($pr->getAuteurNom()) ?></p>
         </div>
         <div class="d-flex flex-wrap gap-2">
-            <?php if ($pr->getStatut() === Programme::STATUT_BROUILLON): ?>
-                <form method="post" action="<?= e(url('programmes/activer', ['id' => $id])) ?>" class="m-0"
-                      data-confirmation="<?= e($messageActivation) ?>" data-confirmation-bouton="Activer le programme">
+            <?php if ($statut === Programme::STATUT_BROUILLON || $statut === Programme::STATUT_A_REVOIR): ?>
+                <?php if ($raisonNonProposable === null): ?>
+                    <form method="post" action="<?= e(url('programmes/proposer', ['id' => $id])) ?>" class="m-0"
+                          data-confirmation="<?= e($messageProposition) ?>"
+                          data-confirmation-bouton="<?= $statut === Programme::STATUT_A_REVOIR ? 'Proposer à nouveau' : 'Proposer au patient' ?>">
+                        <?= Csrf::champ() ?>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-send me-1" aria-hidden="true"></i> <?= $statut === Programme::STATUT_A_REVOIR ? 'Proposer à nouveau' : 'Proposer au patient' ?>
+                        </button>
+                    </form>
+                <?php else: ?>
+                    <span class="d-inline-block" tabindex="0" title="<?= e($raisonNonProposable) ?>">
+                        <button type="button" class="btn btn-primary" disabled>
+                            <i class="bi bi-send me-1" aria-hidden="true"></i> <?= $statut === Programme::STATUT_A_REVOIR ? 'Proposer à nouveau' : 'Proposer au patient' ?>
+                        </button>
+                    </span>
+                <?php endif; ?>
+            <?php elseif ($statut === Programme::STATUT_PROPOSE): ?>
+                <form method="post" action="<?= e(url('programmes/retirer-proposition', ['id' => $id])) ?>" class="m-0"
+                      data-confirmation="Retirer la proposition « <?= e($pr->getTitre()) ?> » ? Le patient ne la verra plus et le programme redeviendra un brouillon modifiable. Une nouvelle proposition sera nécessaire."
+                      data-confirmation-bouton="Retirer la proposition" data-confirmation-style="danger">
                     <?= Csrf::champ() ?>
-                    <input type="hidden" name="termine_id" value="<?= e((string) ($concurrent?->getId() ?? 0)) ?>">
-                    <button type="submit" class="btn btn-primary"><i class="bi bi-play-circle me-1" aria-hidden="true"></i> Activer</button>
+                    <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i> Retirer la proposition</button>
                 </form>
-            <?php elseif ($pr->getStatut() === Programme::STATUT_ACTIF): ?>
+            <?php elseif ($statut === Programme::STATUT_ACTIF): ?>
                 <form method="post" action="<?= e(url('programmes/terminer', ['id' => $id])) ?>" class="m-0"
                       data-confirmation="Terminer « <?= e($pr->getTitre()) ?> » dès maintenant ? Il rejoindra l'historique et ne pourra plus être modifié."
                       data-confirmation-bouton="Terminer le programme" data-confirmation-style="danger">
@@ -74,9 +91,9 @@ if ($concurrent !== null) {
                     <i class="bi bi-pencil me-1" aria-hidden="true"></i> Modifier les infos
                 </a>
             <?php endif; ?>
-            <?php if ($pr->getStatut() === Programme::STATUT_BROUILLON): ?>
+            <?php if ($pr->estSupprimable()): ?>
                 <form method="post" action="<?= e(url('programmes/supprimer', ['id' => $id])) ?>" class="m-0"
-                      data-confirmation="Êtes-vous sûr de vouloir supprimer le brouillon « <?= e($pr->getTitre()) ?> » et tous ses repas ? Cette action est définitive."
+                      data-confirmation="Êtes-vous sûr de vouloir supprimer le programme « <?= e($pr->getTitre()) ?> » et tous ses repas ? Cette action est définitive (les retours du patient restent dans son dossier)."
                       data-confirmation-bouton="Supprimer" data-confirmation-style="danger">
                     <?= Csrf::champ() ?>
                     <button type="submit" class="btn btn-outline-danger"><i class="bi bi-trash me-1" aria-hidden="true"></i> Supprimer</button>
@@ -103,10 +120,67 @@ if ($concurrent !== null) {
     <?php if ($patient->getAllergies() !== null): ?>
         <p class="small mb-0 mt-2 text-warning-emphasis"><i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i><strong>Allergies ou aliments à éviter :</strong> <?= e($patient->getAllergies()) ?></p>
     <?php endif; ?>
-    <?php if (!$modifiable): ?>
+    <?php if ($statut === Programme::STATUT_TERMINE): ?>
         <p class="small mb-0 mt-2 text-body-secondary"><i class="bi bi-lock me-1" aria-hidden="true"></i>Programme terminé : affiché en lecture seule (historique).</p>
     <?php endif; ?>
+
+    <?php // Phase 8C : bandeau d'état de la proposition ?>
+    <?php if ($statut === Programme::STATUT_PROPOSE): ?>
+        <div class="bandeau-etat-programme bandeau-etat-propose mt-3" role="status">
+            <i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>
+            <strong>En attente de la réponse du patient</strong> depuis le <?= e(Format::dateHeure($pr->getDateProposition())) ?>
+            (proposition n° <?= e((string) $pr->getNumeroTour()) ?>).
+            Le programme est en lecture seule : pour le modifier, retirez d'abord la proposition.
+        </div>
+    <?php elseif ($statut === Programme::STATUT_A_REVOIR): ?>
+        <div class="bandeau-etat-programme bandeau-etat-a-revoir mt-3" role="status">
+            <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>
+            <strong>À revoir : le patient a demandé des modifications</strong>
+            <?php if ($dernierRetour !== null): ?> le <?= e(Format::dateHeure($dernierRetour->getDateRetour())) ?><?php endif; ?>.
+            Corrigez le programme (les plats signalés sont mis en évidence), puis proposez-le de nouveau.
+        </div>
+    <?php elseif ($statut === Programme::STATUT_BROUILLON): ?>
+        <p class="small mb-0 mt-3 text-body-secondary">
+            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Brouillon : le patient ne le voit pas.
+            Une fois la grille prête, proposez-le au patient ; il deviendra actif quand le patient l'aura accepté.
+            <?php if ($raisonNonProposable !== null): ?><br><span class="text-warning-emphasis"><?= e($raisonNonProposable) ?></span><?php endif; ?>
+        </p>
+    <?php elseif ($pr->getDateAcceptation() !== null): ?>
+        <p class="small mb-0 mt-2 text-body-secondary">
+            <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Accepté par le patient le <?= e(Format::dateHeure($pr->getDateAcceptation())) ?>.
+        </p>
+    <?php endif; ?>
 </section>
+
+<?php if ($statut === Programme::STATUT_A_REVOIR && $dernierRetour !== null): ?>
+    <!-- Phase 8C : retours du patient (dernière demande de modifications) -->
+    <section class="carte panneau-retours mb-3" aria-labelledby="titreRetours">
+        <h2 class="h6" id="titreRetours">
+            <i class="bi bi-chat-square-quote text-primary me-1" aria-hidden="true"></i>
+            Retours du patient — proposition n° <?= e((string) $dernierRetour->getNumeroTour()) ?>, le <?= e(Format::dateHeure($dernierRetour->getDateRetour())) ?>
+        </h2>
+        <?php if ($dernierRetour->getCommentaire() !== null): ?>
+            <blockquote class="commentaire-patient texte-multiligne mb-2"><?= e($dernierRetour->getCommentaire()) ?></blockquote>
+        <?php endif; ?>
+        <?php if ($dernierRetour->getAvis() === []): ?>
+            <p class="small text-body-secondary mb-0">Aucun plat signalé.</p>
+        <?php else: ?>
+            <ul class="liste-avis mb-0">
+                <?php foreach ($dernierRetour->getAvis() as $avis): ?>
+                    <li>
+                        <i class="bi bi-hand-thumbs-down-fill text-warning me-1" aria-hidden="true"></i>
+                        <strong><?= e($avis->getRecetteNom()) ?></strong>
+                        — <?= e($avis->getLibelleType()) ?> du <?= e(Format::dateLongue($avis->getDateRepas())) ?> :
+                        <?= e($avis->getTexteMotif()) ?>
+                        <?php if ($avis->estRepasRetire()): ?>
+                            <span class="badge text-bg-light border ms-1">repas retiré depuis</span>
+                        <?php endif; ?>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+    </section>
+<?php endif; ?>
 
 <?php $ongletActif = 'grille'; require __DIR__ . '/_onglets.php'; ?>
 
@@ -136,6 +210,9 @@ if ($concurrent !== null) {
     <span><span class="puce-niveau puce-orange" aria-hidden="true"></span> ≤ 20 %</span>
     <span><span class="puce-niveau puce-rouge" aria-hidden="true"></span> &gt; 20 %</span>
     <span><i class="bi bi-lock-fill" aria-hidden="true"></i> repas déjà suivi par le patient : verrouillé</span>
+    <?php if ($statut === Programme::STATUT_A_REVOIR): ?>
+        <span><i class="bi bi-hand-thumbs-down-fill text-warning" aria-hidden="true"></i> plat signalé par le patient</span>
+    <?php endif; ?>
 </p>
 
 <div id="grilleProgramme" class="grille-programme" aria-live="polite"
@@ -155,6 +232,40 @@ if ($concurrent !== null) {
 // refermer la balise <script> (protection contre l'injection de code).
 ?>
 <script type="application/json" id="donneesSemaine"><?= json_encode($donneesSemaine, JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+
+<!-- Phase 8C : historique des propositions (une ligne par réponse du patient) -->
+<section class="carte mt-3" aria-labelledby="titreHistoriquePropositions">
+    <h2 class="h6" id="titreHistoriquePropositions"><i class="bi bi-clock-history text-primary me-1" aria-hidden="true"></i>Historique des propositions</h2>
+    <?php if ($retours === []): ?>
+        <p class="small text-body-secondary mb-0">
+            <?php if ($pr->getNumeroTour() === 0): ?>
+                Ce programme n'a pas encore été proposé au patient.
+            <?php else: ?>
+                Le patient n'a pas encore répondu.
+            <?php endif; ?>
+        </p>
+    <?php else: ?>
+        <ol class="historique-propositions small mb-0">
+            <?php foreach ($retours as $retour): ?>
+                <li>
+                    <strong>Proposition n° <?= e((string) $retour->getNumeroTour()) ?></strong> —
+                    <span class="badge <?= $retour->estAcceptation() ? 'text-bg-success' : 'text-bg-warning' ?>"><?= e($retour->getLibelleDecision()) ?></span>
+                    le <?= e(Format::dateHeure($retour->getDateRetour())) ?>
+                    <?php if ($retour->getAvis() !== []): ?>
+                        · <?= e((string) count($retour->getAvis())) ?> plat<?= count($retour->getAvis()) > 1 ? 's' : '' ?> signalé<?= count($retour->getAvis()) > 1 ? 's' : '' ?> :
+                        <?= e(implode(' ; ', array_map(fn ($a) => $a->getRecetteNom() . ' (' . mb_strtolower($a->getTexteMotif()) . ')', $retour->getAvis()))) ?>
+                    <?php endif; ?>
+                    <?php if ($retour->getCommentaire() !== null): ?>
+                        <br><span class="text-body-secondary texte-multiligne">« <?= e($retour->getCommentaire()) ?> »</span>
+                    <?php endif; ?>
+                </li>
+            <?php endforeach; ?>
+            <?php if ($statut === Programme::STATUT_PROPOSE): ?>
+                <li><strong>Proposition n° <?= e((string) $pr->getNumeroTour()) ?></strong> — en attente de réponse depuis le <?= e(Format::dateHeure($pr->getDateProposition())) ?></li>
+            <?php endif; ?>
+        </ol>
+    <?php endif; ?>
+</section>
 
 <?php if ($modifiable): ?>
     <!-- Fenêtre « Ajouter une recette » -->

@@ -5,7 +5,9 @@
  *             $nbCommentaires, $programmesSeTerminant, $commentaires, $patientsSansProgramme,
  *             $parNutritionniste et $graphique (chef seulement), $nbNutritionnistesActifs,
  *             $nbDemandesEnAttente (chef : demandes des patients en attente, calculé par Controller::render()),
- *             $nbInscriptionsEnAttente (chef : dont les inscriptions en ligne, RG22).
+ *             $nbInscriptionsEnAttente (chef : dont les inscriptions en ligne, RG22),
+ *             $nbEnAttenteReponse, $enAttenteReponse (Programme[]), $nbARevoir,
+ *             $aRevoir (liste de ['programme' => Programme, 'retour' => ?RetourProgramme]) : phase 8C.
  * Toutes les valeurs viennent de la base (TableauDeBord) : aucune donnée fictive.
  */
 use App\Core\Format;
@@ -126,6 +128,70 @@ $echeance = function (int $jours): string {
             </a>
         </div>
     <?php endif; ?>
+</div>
+
+<!-- Phase 8C : programmes en cours d'examen par le patient -->
+<div class="row g-4 mb-4">
+    <div class="col-xl-6">
+        <section class="carte h-100" id="programmes-en-attente">
+            <h2 class="h5 mb-3">
+                <i class="bi bi-envelope-paper text-primary me-1" aria-hidden="true"></i> Programmes en attente de réponse
+                <span class="badge badge-categorie ms-1"><?= e((string) $nbEnAttenteReponse) ?></span>
+            </h2>
+            <?php if ($enAttenteReponse === []): ?>
+                <p class="text-body-secondary mb-0">Aucune proposition n'attend la réponse d'un patient.</p>
+            <?php else: ?>
+                <ul class="liste-tableau-bord">
+                    <?php foreach ($enAttenteReponse as $p): ?>
+                        <li>
+                            <div class="me-auto">
+                                <a href="<?= e(url('programmes/voir', ['id' => $p->getId()])) ?>" class="fw-semibold text-decoration-none"><?= e($p->getTitre()) ?></a>
+                                <span class="d-block small text-body-secondary"><?= e($p->getPatientNom()) ?></span>
+                            </div>
+                            <span class="small text-body-secondary text-end">proposé le <?= e(Format::date($p->getDateProposition())) ?></span>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+                <?php if ($nbEnAttenteReponse > count($enAttenteReponse)): ?>
+                    <a href="<?= e(url('programmes/liste', ['statut' => 'propose'])) ?>" class="small">Voir les <?= e((string) $nbEnAttenteReponse) ?> programmes</a>
+                <?php endif; ?>
+            <?php endif; ?>
+        </section>
+    </div>
+    <div class="col-xl-6">
+        <section class="carte h-100" id="programmes-a-revoir">
+            <h2 class="h5 mb-3">
+                <i class="bi bi-exclamation-circle text-primary me-1" aria-hidden="true"></i> Programmes à revoir
+                <span class="badge <?= $nbARevoir > 0 ? 'text-bg-warning' : 'badge-categorie' ?> ms-1"><?= e((string) $nbARevoir) ?></span>
+            </h2>
+            <?php if ($aRevoir === []): ?>
+                <p class="text-body-secondary mb-0">Aucun patient n'a demandé de modifications.</p>
+            <?php else: ?>
+                <ul class="liste-tableau-bord">
+                    <?php foreach ($aRevoir as $ligne): ?>
+                        <?php [$p, $retour] = [$ligne['programme'], $ligne['retour']]; ?>
+                        <li>
+                            <div class="me-auto">
+                                <a href="<?= e(url('programmes/voir', ['id' => $p->getId()])) ?>" class="fw-semibold text-decoration-none"><?= e($p->getTitre()) ?></a>
+                                <span class="d-block small text-body-secondary">
+                                    <?= e($p->getPatientNom()) ?>
+                                    <?php if ($retour !== null && $retour->getAvis() !== []): ?>
+                                        · <?= e((string) count($retour->getAvis())) ?> plat<?= count($retour->getAvis()) > 1 ? 's' : '' ?> signalé<?= count($retour->getAvis()) > 1 ? 's' : '' ?>
+                                    <?php endif; ?>
+                                </span>
+                            </div>
+                            <?php if ($retour !== null): ?>
+                                <span class="small text-body-secondary text-end">demande du <?= e(Format::date($retour->getDateRetour())) ?></span>
+                            <?php endif; ?>
+                        </li>
+                    <?php endforeach; ?>
+                </ul>
+                <?php if ($nbARevoir > count($aRevoir)): ?>
+                    <a href="<?= e(url('programmes/liste', ['statut' => 'a_revoir'])) ?>" class="small">Voir les <?= e((string) $nbARevoir) ?> programmes</a>
+                <?php endif; ?>
+            <?php endif; ?>
+        </section>
+    </div>
 </div>
 
 <div class="row g-4 mb-4">

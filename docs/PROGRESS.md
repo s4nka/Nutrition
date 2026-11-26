@@ -38,6 +38,7 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 **État : VERSION DE BASE TERMINÉE (v1.0, phase 7, 25/11/2026).** Installation pas à pas : `README.md`.
 **Phase 8A terminée (25/11/2026)** : demandes des patients au nutritionniste chef, historique des nutritionnistes.
 **Phase 8B terminée (25/11/2026)** : page d'accueil publique (`http://localhost/nutrition/`) et inscription en ligne des patients (RG21 à RG23).
+**Phase 8C terminée (26/11/2026) — v1.1** : le nutritionniste propose, le patient examine, signale des plats et accepte (seul chemin vers « actif ») ou demande des modifications (RG24, RG25).
 
 **Comptes de démonstration** (mot de passe pour tous : `Demo@2026`) :
 
@@ -47,7 +48,7 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 | Nutritionniste | Karim Haddad | k.haddad@nutrition.dz |
 | Nutritionniste | Sarah Meziane | s.meziane@nutrition.dz |
 
-Patients de démonstration (même mot de passe) : tableau de la phase 4. Leurs programmes : phase 5 ; leur suivi : phase 6. Leurs demandes et l'historique des nutritionnistes : phase 8A. Inscription en ligne en attente : Nadia Saadi, `n.saadi@patient.dz` (phase 8B).
+Patients de démonstration (même mot de passe) : tableau de la phase 4. Leurs programmes : phase 5 ; leur suivi : phase 6. Leurs demandes et l'historique des nutritionnistes : phase 8A. Inscription en ligne en attente : Nadia Saadi, `n.saadi@patient.dz` (phase 8B). Phase 8C : Rachid a un programme **proposé**, Lina un programme **à revoir**.
 
 ---
 
@@ -632,3 +633,53 @@ Demande de l'encadrante. Conception validée par l'étudiant avant le code, avec
 - Une base créée avant la phase 8B doit être réinstallée (chaîne complète ci-dessus) : aucun script de migration.
 - Pas de récupération de mot de passe en ligne (pas de serveur de courrier) : la personne appelle la clinique.
 - Pendant une démonstration, au plus 3 inscriptions par heure depuis le même ordinateur (RG23) ; pour en refaire, réinstaller la base ou attendre une heure.
+
+---
+
+## Phase 8C — Proposition et acceptation des programmes — 25/11/2026 → 26/11/2026 — v1.1
+
+Demande de l'encadrante : le nutritionniste **propose** le programme, le patient l'examine, peut signaler les plats qui ne lui conviennent pas et doit l'**accepter** pour qu'il devienne actif. Conception (statuts, transitions, tables, règles, écrans, UML) validée par l'étudiant avant le code, avec les choix par défaut : un programme actif reste modifiable (RG17) ; signalements gardés en session jusqu'à la réponse ; plats signalés puis programme accepté = avis transmis « pour information » ; une seule proposition à la fois (RG25) ; `retour_programme.patient_id` ajouté et `programme_id` en SET NULL ; le chef propose et retire comme un nutritionniste, mais n'accepte jamais.
+
+**Fait :**
+- **Base** : `programme.statut` + `propose`, `a_revoir` ; colonnes `date_proposition`, `date_acceptation`, `numero_tour` ; CHECK « actif ou terminé ⇔ date d'acceptation » (aucun programme actif sans acceptation, même en SQL) et « proposé / à revoir ⇒ au moins un tour » ; tables `retour_programme` (UNIQUE(programme_id, numero_tour)) et `avis_repas` (instantané de la recette, du nom, de la date et du type de repas ; CHECK précision obligatoire pour `autre`). **17 tables.**
+- **Modèles** :
+  - `Programme` : `activer()` **supprimée** ; `raisonNonProposable()`, `proposer()` (verrou `FOR UPDATE`, RG25), `retirerProposition()`, `accepter(Patient, tour, avis)` (seul chemin vers « actif » ; RG09 dans la même transaction), `demanderModifications(Patient, tour, commentaire, avis)`, `getRetours()`, `getDernierRetour()`, `estAccepte()`, `estSupprimable()` (RG11), `getDebutSuivi()` (RG24) ; lecture seule pendant la proposition (`estModifiable()` / `verifierModifiable()`) ; statistiques de suivi et repas non réalisés à partir de l'acceptation (RG13 + RG24) ; `parStatutPourReferent()` / `compterParStatutPourReferent()`.
+  - Nouveaux : `RetourProgramme` (`enregistrer()` dans la transaction de la réponse, `pourProgramme()`, `getAvisParRepas()`) et `AvisRepas` (`depuisRepas()`, `erreurMotif()`, `pourPatient()`, `recettesRefuseesPar()`).
+  - `RepasProgramme::raisonNonSaisissable()` (RG12 + RG24), `Patient::getProgrammeEnExamen()`, `getRecettesRefusees()`, `getPlatsRefuses()`, `TableauDeBord` (2 compteurs, 2 listes ; adhésion RG24 dans la requête agrégée).
+- **Routes** : `programmes/activer` supprimée ; `programmes/proposer`, `programmes/retirer-proposition` (équipe) ; `patient/programme-propose`, `patient/signaler-repas-json`, `patient/annuler-signalement-json`, `patient/accepter-programme`, `patient/demander-modifications` (patient, nouveau `PropositionController`). Toutes les actions en POST + jeton CSRF, contrôle de propriété dans le contrôleur et revérification dans le modèle.
+- **Écrans** :
+  - Patient : bandeau sur « Aujourd'hui » et « Mon programme » ; page « Programme proposé » (explication, objectifs, semaines, repas avec apports et lien vers la fiche, « Ce plat ne me convient pas » en fenêtre, plats marqués, résumé, « Accepter le programme » avec une confirmation qui nomme le programme qui sera terminé, « Demander des modifications ») ; lecture seule une fois la demande envoyée ; fiche d'un repas sans suivi ; badge « Avant l'acceptation » (RG24).
+  - Nutritionniste : boutons selon le statut, bandeau d'état, plats signalés mis en évidence dans la grille (raison en info-bulle), panneau « Retours du patient » (« repas retiré depuis »), « Historique des propositions » ; badge « Déjà refusé par le patient : … » dans la fenêtre d'ajout et dans « Ajouter au programme… » ; dossier : « Plats refusés par le patient », section « En préparation » avec les 3 statuts ; tableaux de bord : « Programmes en attente de réponse » et « Programmes à revoir » ; onglet « Suivi » d'un programme non accepté : état vide ; calendrier : « Avant l'acceptation ».
+  - `assets/js/programme-propose.js` (fetch, `textContent`), `programme-editeur.js` et `recherche-repas.js` complétés ; `app.css` §17.
+- **Démonstration** : programmes actifs et terminés proposés puis acceptés (tour 1, acceptation = date de début) ; « Programme d'intersaison » de Rachid **proposé** (RG09 démontrable : son programme actuel sera terminé) ; nouveau programme de Lina **à revoir** (rechta : « Je n'aime pas les navets », couscous : trop copieux, commentaire général). Le script reste ré-exécutable (il supprime aussi les réponses de ses programmes).
+- **UML** : nouveaux `etats_programme.puml` (diagramme d'états-transitions, gardes et acteur de chaque transition) et `sequence_acceptation_programme.puml` ; `sequence_elaboration_programme.puml` (l'activation est remplacée par la proposition) ; cas d'utilisation patient, nutritionniste et global ; diagramme de classes. Images rendues de nouveau (kroki.io) et relues.
+- **Documents** : cahier des charges (§2, §3.4, §3.5, §3.6, nouveau §3.6 bis, §3.7, §3.9 RG09–RG13 modifiées, RG24 et RG25, §6.3, §6.4, §10), `modele_relationnel.md`, README.
+
+**Fichiers principaux :** `database/schema.sql`, `database/seed_programmes_demo.php`, `app/Models/{Programme,RetourProgramme,AvisRepas,RepasProgramme,Patient,TableauDeBord}.php`, `app/Controllers/{PropositionController,ProgrammeController,EspacePatientController,PatientController,RechercheController,TableauDeBordController}.php`, `app/Core/Router.php`, `app/Views/patient/{programme_propose,_bandeau_proposition,aujourdhui,programme,repas,_repas}.php`, `app/Views/programmes/{voir,suivi}.php`, `app/Views/patients/voir.php`, `app/Views/tableau-de-bord/index.php`, `app/Views/recherche/repas.php`, `assets/js/{programme-propose,programme-editeur,recherche-repas}.js`, `assets/css/app.css`, `tests/{test_proposition,test_http_proposition,outils}.php`, `docs/uml/*`.
+
+**Décisions prises / écarts par rapport à la demande :**
+1. Colonne ajoutée `retour_programme.patient_id` et `programme_id` en ON DELETE SET NULL (choix validé) : un retour est une information sur le patient, il survit à la suppression d'un programme jamais accepté. `avis_repas.recette_id` en SET NULL : un avis ne bloque jamais RG05.
+2. Colonne `precision_motif` (et non `precision`, mot réservé de MySQL).
+3. Nouvelle règle **RG25** (une seule proposition à la fois ; réponse au tour lu ; une réponse par tour), en plus de RG24.
+4. Le tour est vérifié deux fois : avant la transaction (message clair) et dans l'UPDATE (`WHERE statut = 'propose' AND numero_tour = ?`) : si le nutritionniste retire ou repropose pendant que le patient répond, rien n'est écrit.
+5. Une proposition dont la date de fin est dépassée n'est pas terminée par RG10 (elle n'a jamais été active) ; le patient ne peut plus l'accepter, le nutritionniste la retire et change les dates.
+6. Un programme sans repas ne peut pas être proposé (« Proposer au patient » désactivé, raison en info-bulle et sous l'en-tête).
+7. Tests : les anciens tests qui activaient un programme passent maintenant par l'acceptation du patient, avec l'outil `accepterPourTest()` (étape « proposé » écrite directement, acceptation ramenée au début du programme pour garder les valeurs calculées à la main) ; `test_schema` attend 17 tables, la cascade `fk_avis_repas_retour` et les 3 SET NULL.
+8. Contrôle visuel : bouton « Ce plat ne me convient pas » d'abord en jaune Bootstrap, contraste insuffisant → texte brun foncé (#7A4F12) ; dates des résumés en minuscules (« du dimanche 13 décembre 2026 », côté patient et dans « Retours du patient ») ; « 2 000 caractères ».
+9. `seed_programmes_demo.php` supprime maintenant **tous** les anciens programmes de démonstration avant d'en recréer : relancé alors que le programme d'intersaison de Rachid était encore « proposé », il échouait sur RG25 en reproposant son programme actif (corrigé, relancé deux fois de suite sans erreur).
+10. Le 25/11 à 16 h 23, le programme de Lina a été proposé de nouveau puis accepté depuis l'interface (2 réponses cohérentes en base) — sans doute un essai manuel ; les données de démonstration ont été remises en place par le script.
+
+**Tests effectués :**
+- `php -l` sur les 40 fichiers PHP créés ou modifiés : aucune erreur.
+- `schema.sql` exécuté deux fois sur une base neuve ; chaîne complète `installer.php --demo --force` → import Ciqual → 34 recettes → programmes de démonstration (7 programmes : 3 actifs, 1 proposé, 1 à revoir, 2 terminés ; adhésions inchangées : 71 %, 59 %, 75 %, 80 %, 84 %) ; script de démonstration relancé : mêmes comptes (6 réponses, 2 avis).
+- `tests/lancer_tests.php` : **1 645 OK, 0 ÉCHEC** (26 scripts ; 1 463 avant la phase), dont :
+  - `test_proposition.php` (93) : toutes les transitions permises et interdites (brouillon vide, date dépassée, double proposition, RG25, `activer()` absente, CHECK de la base, brouillon / autre patient / proposition retirée / tour périmé / objet périmé refusés, double réponse), lecture seule (ajout, informations, copies, vider, suppression), validation des avis, demande de modifications (commentaire tel quel, 2 avis), recettes refusées, instantané conservé après le retrait du repas, tableaux de bord (Karim, chef, Sarah), RG09 à l'acceptation (ancien terminé, un seul actif, avis « pour information »), **RG24 calculé à la main** (accepté aujourd'hui : 1 prévu ; acceptation ramenée au jour −2 : 3 prévus, 1 réalisé, 1 partiel, 1 sans suivi → 50 % ; semaine 1 ; repas non réalisés ; tableau de bord), RG10 et RG11 (réponse conservée après suppression).
+  - `test_http_proposition.php` (85) : scénario complet par HTTP (proposer → signaler → demander des modifications → retours → remplacer le plat → proposer à nouveau → tour périmé refusé → accepter) ; 405 / 403 (sans jeton, faux jeton) sur les nouvelles routes ; `programmes/activer` → 404 ; Sarah, Beta (autre patiente) et Karim sur les routes du patient → 403 ; 401 sans session ; lecture seule (422) ; XSS échappé (précision, commentaire) ; badge dans `recettes-json` et « Rechercher un repas » ; dossier ; tableau de bord ; liste filtrée « À revoir ».
+- Navigateur intégré (375 px) : bandeau de Rachid, page « Programme proposé », fenêtre de signalement, plat marqué sans rechargement, section « Ma réponse » avec l'avertissement RG09 ; aucune erreur dans la console, aucun défilement horizontal. Éditeur de Sarah (programme de Lina à revoir) : bandeau « À revoir », bouton « Proposer à nouveau », panneau « Retours du patient », couscous et rechta mis en évidence dans la grille avec leur raison, badge « Déjà refusé par le patient : n'aime pas » dans la fenêtre « Ajouter une recette ».
+- Suite complète relancée après les dernières corrections : **1 645 OK, 0 ÉCHEC**.
+
+**À tester manuellement par l'étudiant :** liste de contrôle donnée en fin de phase 8C (scénario complet : proposer → signaler et demander des modifications → remplacer et proposer de nouveau → accepter).
+
+**Reste à faire / problèmes connus :**
+- Une base créée avant la phase 8C doit être réinstallée (chaîne complète) : aucun script de migration.
+- Les signalements en cours sont gardés en session : ils sont perdus si le patient se déconnecte ou après 60 minutes d'inactivité avant d'avoir répondu (choix validé).

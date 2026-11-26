@@ -382,8 +382,45 @@ class Patient extends Utilisateur
     }
 
     /**
-     * Le patient peut-il consulter ce programme ? Seulement s'il est À LUI
-     * et s'il n'est pas un brouillon (un brouillon n'est visible qu'après activation).
+     * Programme qui attend la réponse du patient (« proposé », au plus un : RG25)
+     * ou, à défaut, celui pour lequel il a demandé des modifications (« à revoir »). Null sinon.
+     * Sert au bandeau « Votre nutritionniste vous propose un programme » de l'espace patient.
+     */
+    public function getProgrammeEnExamen(): ?Programme
+    {
+        $aRevoir = null;
+        foreach ($this->getProgrammes() as $programme) {
+            if ($programme->getStatut() === Programme::STATUT_PROPOSE) {
+                return $programme;
+            }
+            if ($aRevoir === null && $programme->getStatut() === Programme::STATUT_A_REVOIR) {
+                $aRevoir = $programme;
+            }
+        }
+        return $aRevoir;
+    }
+
+    /**
+     * Recettes que ce patient a déjà signalées (« Ce plat ne me convient pas »).
+     * @return array<int, string> identifiant de la recette => motifs (« trop copieux, n'aime pas »)
+     */
+    public function getRecettesRefusees(): array
+    {
+        return AvisRepas::recettesRefuseesPar([$this->id])[$this->id] ?? [];
+    }
+
+    /**
+     * « Plats refusés par le patient » (dossier) : ses avis, du plus récent au plus ancien.
+     * @return array<int, array{avis: AvisRepas, date_retour: string, programme_titre: ?string, decision: string}>
+     */
+    public function getPlatsRefuses(): array
+    {
+        return AvisRepas::pourPatient($this->id);
+    }
+
+    /**
+     * Le patient peut-il consulter ce programme ? Seulement s'il est À LUI et s'il n'est
+     * pas un brouillon (un brouillon, ou une proposition retirée, ne lui est jamais montré).
      * Toutes les pages de l'espace patient passent par cette vérification.
      */
     public function peutConsulterProgramme(Programme $programme): bool

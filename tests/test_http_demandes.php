@@ -32,6 +32,7 @@ $db = Database::getConnexion();
 function nettoyer(PDO $db): void
 {
     $ids = "SELECT id FROM (SELECT id FROM utilisateur WHERE email LIKE '%@http-demandes.test') AS t";
+    $db->exec("DELETE FROM retour_programme WHERE patient_id IN ($ids)");   // phase 8C
     $db->exec("DELETE FROM affectation WHERE patient_id IN ($ids)");
     $db->exec("DELETE FROM demande WHERE patient_id IN ($ids)");
     $db->exec("DELETE FROM patient WHERE utilisateur_id IN ($ids)");

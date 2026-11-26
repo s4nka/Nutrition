@@ -6,6 +6,7 @@
  *             $programmeActif (?Programme), $tauxActif (?float, RG13), $brouillons (Programme[]),
  *             $historique (Programme[]), $tauxHistorique (identifiant du programme => taux d'adhésion),
  *             $affectations (Affectation[] : historique des nutritionnistes),
+ *             $platsRefuses (phase 8C : plats signalés par le patient, AvisRepas::pourPatient()),
  *             $demandesPatient (Demande[], chef seulement), $changementEnAttente (?Demande, chef seulement),
  *             $inscription (?Demande : demande d'inscription en ligne, chef seulement).
  * RG22 : un patient inscrit en ligne sans nutritionniste n'est visible que par le chef ; pas de
@@ -221,7 +222,7 @@ $aCompleter = 'À compléter lors de la première consultation';
                 </div>
             <?php endif; ?>
             <?php if ($brouillons !== []): ?>
-                <h3 class="h6 mt-3 mb-2">En préparation (brouillons)</h3>
+                <h3 class="h6 mt-3 mb-2">En préparation (pas encore acceptés par le patient)</h3>
                 <ul class="liste-programmes">
                     <?php foreach ($brouillons as $b): ?>
                         <li>
@@ -229,10 +230,39 @@ $aCompleter = 'À compléter lors de la première consultation';
                                 <a href="<?= e(url('programmes/voir', ['id' => $b->getId()])) ?>" class="fw-semibold text-decoration-none"><?= e($b->getTitre()) ?></a>
                                 <span class="d-block small text-body-secondary">Du <?= e(Format::date($b->getDateDebut())) ?> au <?= e(Format::date($b->getDateFin())) ?></span>
                             </span>
-                            <span class="badge badge-etat badge-programme-brouillon">Brouillon</span>
+                            <span class="badge badge-etat badge-programme-<?= e($b->getStatut()) ?>"><?= e($b->getLibelleStatut()) ?></span>
                         </li>
                     <?php endforeach; ?>
                 </ul>
+            <?php endif; ?>
+        </section>
+    </div>
+
+    <?php // Phase 8C : plats signalés par le patient (« Ce plat ne me convient pas »), toutes propositions confondues. ?>
+    <div class="col-12">
+        <section class="carte" id="plats-refuses">
+            <h2 class="h5 mb-3"><i class="bi bi-hand-thumbs-down text-primary me-1" aria-hidden="true"></i> Plats refusés par le patient</h2>
+            <?php if ($platsRefuses === []): ?>
+                <p class="text-body-secondary mb-0">Le patient n'a signalé aucun plat pour l'instant.</p>
+            <?php else: ?>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr><th scope="col">Plat</th><th scope="col">Raison</th><th scope="col">Signalé le</th><th scope="col">Programme</th></tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($platsRefuses as $ligne): ?>
+                                <?php $avis = $ligne['avis']; ?>
+                                <tr>
+                                    <td class="fw-semibold"><?= e($avis->getRecetteNom()) ?></td>
+                                    <td><?= e($avis->getTexteMotif()) ?></td>
+                                    <td><?= e(Format::date($ligne['date_retour'])) ?></td>
+                                    <td class="small text-body-secondary"><?= e($ligne['programme_titre'] ?? 'Programme supprimé') ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
             <?php endif; ?>
         </section>
     </div>

@@ -35,6 +35,7 @@ function nettoyer(PDO $db): void
     $ids = "SELECT id FROM (SELECT id FROM utilisateur WHERE email LIKE '%@http-programmes.test') AS t";
     $db->exec("DELETE FROM programme WHERE patient_id IN ($ids)");
     // Historique et demandes des patients de test (phase 8A), avant les patients eux-mêmes.
+    $db->exec("DELETE FROM retour_programme WHERE patient_id IN ($ids)");   // phase 8C
     $db->exec("DELETE FROM affectation WHERE patient_id IN ($ids)");
     $db->exec("DELETE FROM demande WHERE patient_id IN ($ids)");
     $db->exec("DELETE FROM patient WHERE utilisateur_id IN ($ids)");
@@ -87,7 +88,7 @@ try {
 
     // RG10 à la connexion : programme « actif » dont la date de fin était hier (simulé en SQL).
     $perime = $karimModele->creerProgramme($patient, ['titre' => 'Test périmé', 'date_debut' => jour(-10), 'date_fin' => jour(-1), 'objectifs' => []]);
-    $db->prepare('UPDATE programme SET statut = ? WHERE id = ?')->execute([Programme::STATUT_ACTIF, $perime->getId()]);
+    $db->prepare('UPDATE programme SET statut = ?, date_acceptation = ? WHERE id = ?')->execute([Programme::STATUT_ACTIF, jour(-10), $perime->getId()]);
 
     $karim = new Navigateur($base);
     $karim->connecter('k.haddad@nutrition.dz', 'Demo@2026');
@@ -122,7 +123,9 @@ try {
     $r = $karim->get('programmes/voir&id=' . $id);
     verifier('éditeur : 200 sans erreur PHP', $r['code'] === 200 && sansErreurPhp($r['corps']));
     verifier('« Élaboré par Karim Haddad » (RG15)', str_contains($r['corps'], 'Élaboré par Karim Haddad'));
-    verifier('boutons du brouillon : Activer, Modifier les infos, Supprimer', str_contains($r['corps'], 'route=programmes/activer')
+    verifier('brouillon vide : « Proposer au patient » désactivé et expliqué, Modifier les infos, Supprimer (plus de bouton « Activer »)',
+        str_contains($r['corps'], 'Proposer au patient') && !str_contains($r['corps'], 'route=programmes/proposer')
+        && str_contains($r['corps'], 'Planifiez au moins un repas avant de proposer') && !str_contains($r['corps'], 'programmes/activer')
         && str_contains($r['corps'], 'Modifier les infos') && str_contains($r['corps'], 'route=programmes/supprimer'));
     verifier('navigation par semaine (2 semaines)', str_contains($r['corps'], 'Semaine 2 — du'));
     verifier('données de la semaine intégrées en JSON et script de l\'éditeur', str_contains($r['corps'], 'id="donneesSemaine"') && str_contains($r['corps'], 'js/programme-editeur.js'));
@@ -226,7 +229,8 @@ try {
     verifierEgal('copier-jour-json → 403', 403, appelJson($sarah, 'POST', 'programmes/copier-jour-json&id=' . $id, ['source' => jour(1), 'cibles' => [jour(4)], 'mode' => 'ajouter'], $jetonSarah)['code']);
     verifierEgal('copier-semaine-json → 403', 403, appelJson($sarah, 'POST', 'programmes/copier-semaine-json&id=' . $id, ['semaine_source' => '1', 'semaine_cible' => '2', 'mode' => 'remplacer'], $jetonSarah)['code']);
     verifierEgal('vider-jour-json → 403', 403, appelJson($sarah, 'POST', 'programmes/vider-jour-json&id=' . $id, ['date' => jour(8)], $jetonSarah)['code']);
-    verifierEgal('activer (formulaire) → 403', 403, $sarah->requete('POST', 'programmes/activer&id=' . $id, ['csrf_jeton' => $jetonSarah, 'termine_id' => '0'])['code']);
+    verifierEgal('proposer (formulaire) → 403', 403, $sarah->requete('POST', 'programmes/proposer&id=' . $id, ['csrf_jeton' => $jetonSarah])['code']);
+    verifierEgal('retirer la proposition (formulaire) → 403', 403, $sarah->requete('POST', 'programmes/retirer-proposition&id=' . $id, ['csrf_jeton' => $jetonSarah])['code']);
     verifier('… le programme n\'a pas changé (repas et statut)', nbRepas($db, $id) === $avant && statut($db, $id) === 'brouillon');
     verifier('… et n\'apparaît pas dans sa liste', !str_contains($sarah->get('programmes/liste')['corps'], 'Programme HTTP'));
 
@@ -243,20 +247,25 @@ try {
     verifierEgal('compte patient : semaine-json → 403', 403, appelJson($compte, 'GET', 'programmes/semaine-json&id=' . $id)['code']);
 
     // ------------------------------------------------------------------
-    section('Modification des informations (RG08) et activation (RG09)');
+    section('Modification des informations (RG08), proposition et acceptation (RG09, phase 8C)');
     // ------------------------------------------------------------------
     $r = $karim->requete('POST', 'programmes/mettre-a-jour&id=' . $id, ['csrf_jeton' => $jeton, 'titre' => 'Programme HTTP',
         'date_debut' => jour(0), 'date_fin' => jour(5), 'objectif_energie' => '1800', 'objectif_proteines' => '', 'objectif_glucides' => '', 'objectif_lipides' => '', 'remarques' => '']);
     verifier('raccourcir en excluant des repas → refusé avec le nombre de repas', $r['code'] === 200 && preg_match('/\d+ repas planifiés? serai(en)?t en dehors/u', $r['corps']) === 1);
 
     $actif = $karimModele->creerProgramme($patient, ['titre' => 'Test actif en cours', 'date_debut' => jour(-2), 'date_fin' => jour(5), 'objectifs' => []]);
-    $actif->activer();
-    $r = $karim->get('programmes/voir&id=' . $id);
-    verifier('fenêtre d\'activation : nomme le programme qui sera terminé', str_contains($r['corps'], 'Test actif en cours') && str_contains($r['corps'], 'passera à l&#039;état « Terminé »'));
-    $r = $karim->requete('POST', 'programmes/activer&id=' . $id, ['csrf_jeton' => $jeton, 'termine_id' => '0']);
-    verifier('confirmation obsolète (programme annoncé différent) → pas d\'activation', $r['code'] === 302 && statut($db, $id) === 'brouillon');
-    $karim->requete('POST', 'programmes/activer&id=' . $id, ['csrf_jeton' => $jeton, 'termine_id' => (string) $actif->getId()]);
-    verifier('activation confirmée → nouveau actif, ancien terminé', statut($db, $id) === 'actif' && statut($db, $actif->getId()) === 'termine');
+    $actif = accepterPourTest($actif);
+    verifierEgal('l\'ancienne route « programmes/activer » n\'existe plus → 404', 404,
+        $karim->requete('POST', 'programmes/activer&id=' . $id, ['csrf_jeton' => $jeton, 'termine_id' => '0'])['code']);
+    verifierEgal('… le programme reste un brouillon', 'brouillon', statut($db, $id));
+    $karim->requete('POST', 'programmes/proposer&id=' . $id, ['csrf_jeton' => $jeton]);
+    verifierEgal('« Proposer au patient » → proposé (jamais actif)', 'propose', statut($db, $id));
+    $tour = (string) Programme::trouverParId($id)->getNumeroTour();
+    $r = $compte->get('patient/programme-propose&id=' . $id);
+    verifier('page « Programme proposé » : la confirmation nomme le programme qui sera terminé (RG09)', $r['code'] === 200
+        && str_contains($r['corps'], 'Test actif en cours') && str_contains($r['corps'], 'sera terminé'));
+    $compte->requete('POST', 'patient/accepter-programme&id=' . $id, ['csrf_jeton' => $compte->jeton('patient/programme-propose&id=' . $id), 'tour' => $tour]);
+    verifier('acceptation par la patiente → nouveau actif, ancien terminé', statut($db, $id) === 'actif' && statut($db, $actif->getId()) === 'termine');
     $karim->requete('POST', 'programmes/supprimer&id=' . $id, ['csrf_jeton' => $jeton]);
     verifierEgal('RG11 : suppression d\'un programme actif refusée', 'actif', statut($db, $id));
 

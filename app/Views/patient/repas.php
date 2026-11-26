@@ -14,11 +14,17 @@ $avecBoutons = true;
 $avecLien = false;
 $incompletsPrincipaux = $apports->getIncompletsParNutriment(array_map(fn ($n) => $n->getCode(), $principaux));
 $etapes = $recette->getEtapes();
-$retour = $programme->getStatut() === Programme::STATUT_TERMINE
-    ? url('patient/programme', ['id' => $programme->getId(), 'semaine' => $programme->numeroSemaineDe($repas->getDateRepas())])
-    : url('patient/programme', ['semaine' => $programme->numeroSemaineDe($repas->getDateRepas())]);
+$semaineDuRepas = $programme->numeroSemaineDe($repas->getDateRepas());
+if (!$programme->estAccepte()) {
+    // Phase 8C : repas d'un programme proposé (ou à revoir) → retour à la page d'examen.
+    [$retour, $libelleRetour] = [url('patient/programme-propose', ['id' => $programme->getId(), 'semaine' => $semaineDuRepas]), 'Programme proposé'];
+} elseif ($programme->getStatut() === Programme::STATUT_TERMINE) {
+    [$retour, $libelleRetour] = [url('patient/programme', ['id' => $programme->getId(), 'semaine' => $semaineDuRepas]), 'Mon programme'];
+} else {
+    [$retour, $libelleRetour] = [url('patient/programme', ['semaine' => $semaineDuRepas]), 'Mon programme'];
+}
 ?>
-<a href="<?= e($retour) ?>" class="lien-retour"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Mon programme</a>
+<a href="<?= e($retour) ?>" class="lien-retour"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i><?= e($libelleRetour) ?></a>
 <p class="text-body-secondary small mb-1">
     <?= e($repas->getLibelleType()) ?> · <?= e(Format::majuscule(Format::dateLongue($repas->getDateRepas()))) ?>
 </p>

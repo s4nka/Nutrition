@@ -51,6 +51,14 @@ final class TableauDeBordController extends Controller
             'programmesSeTerminant' => $tableau->getProgrammesSeTerminant(),
             'commentaires' => $tableau->getDerniersCommentaires(),
             'patientsSansProgramme' => $tableau->getPatientsSansProgrammeActif(),
+            // Phase 8C : propositions en attente de la réponse du patient, et programmes à revoir.
+            'nbEnAttenteReponse' => $tableau->compterProgrammesEnAttenteReponse(),
+            'enAttenteReponse' => $tableau->getProgrammesEnAttenteReponse(),
+            'nbARevoir' => $tableau->compterProgrammesARevoir(),
+            'aRevoir' => array_map(
+                fn (Programme $p) => ['programme' => $p, 'retour' => $p->getDernierRetour()],
+                $tableau->getProgrammesARevoir()
+            ),
             'parNutritionniste' => $parNutritionniste,
             'graphique' => $graphique,
             'scripts' => $scripts,

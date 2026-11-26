@@ -14,6 +14,7 @@ use App\Controllers\DemandeController;
 use App\Controllers\NutrimentController;
 use App\Controllers\PatientController;
 use App\Controllers\ProgrammeController;
+use App\Controllers\PropositionController;
 use App\Controllers\RechercheController;
 use App\Controllers\RecetteController;
 use App\Controllers\SuiviController;
@@ -115,7 +116,9 @@ final class Router
         'programmes/voir' => [ProgrammeController::class, 'voir', [self::CHEF, self::NUTRITIONNISTE]],
         'programmes/modifier' => [ProgrammeController::class, 'modifier', [self::CHEF, self::NUTRITIONNISTE]],
         'programmes/mettre-a-jour' => [ProgrammeController::class, 'mettreAJour', [self::CHEF, self::NUTRITIONNISTE]],
-        'programmes/activer' => [ProgrammeController::class, 'activer', [self::CHEF, self::NUTRITIONNISTE]],
+        // Phase 8C : le nutritionniste PROPOSE ; aucune route ne lui permet de rendre un programme actif.
+        'programmes/proposer' => [ProgrammeController::class, 'proposer', [self::CHEF, self::NUTRITIONNISTE]],
+        'programmes/retirer-proposition' => [ProgrammeController::class, 'retirerProposition', [self::CHEF, self::NUTRITIONNISTE]],
         'programmes/terminer' => [ProgrammeController::class, 'terminer', [self::CHEF, self::NUTRITIONNISTE]],
         'programmes/supprimer' => [ProgrammeController::class, 'supprimer', [self::CHEF, self::NUTRITIONNISTE]],
         'programmes/semaine-json' => [ProgrammeController::class, 'semaineJson', [self::CHEF, self::NUTRITIONNISTE]],
@@ -148,6 +151,13 @@ final class Router
         'patient/repas' => [EspacePatientController::class, 'repas', [self::PATIENT]],
         'patient/historique' => [EspacePatientController::class, 'historique', [self::PATIENT]],
         'suivi/enregistrer-json' => [SuiviController::class, 'enregistrerJson', [self::PATIENT]],
+
+        // Phase 8C : examen d'un programme proposé ; SEUL le patient l'accepte (le programme devient alors actif).
+        'patient/programme-propose' => [PropositionController::class, 'voir', [self::PATIENT]],
+        'patient/signaler-repas-json' => [PropositionController::class, 'signalerJson', [self::PATIENT]],
+        'patient/annuler-signalement-json' => [PropositionController::class, 'annulerSignalementJson', [self::PATIENT]],
+        'patient/accepter-programme' => [PropositionController::class, 'accepter', [self::PATIENT]],
+        'patient/demander-modifications' => [PropositionController::class, 'demanderModifications', [self::PATIENT]],
 
         // Demandes des patients au nutritionniste chef — RG18 : confidentielles.
         // Le patient ne voit que les siennes ; seul le chef les traite ; un nutritionniste

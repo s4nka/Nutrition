@@ -71,7 +71,10 @@ rectangle "Application Nutrition" {
 
   package "Programmes" {
     usecase "Élaborer un programme\nalimentaire" as UC_PR1
-    usecase "Activer / terminer\nun programme" as UC_PR2
+    usecase "Proposer un programme\n/ traiter les retours" as UC_PR2
+    usecase "Terminer un programme" as UC_PR3
+    usecase "Examiner un programme\nproposé" as UC_PR4
+    usecase "Accepter le programme\nou demander des modifications" as UC_PR5
   }
 
   package "Suivi" {
@@ -123,9 +126,12 @@ N -- UC_PA1
 N -- UC_PA2
 N -- UC_PR1
 N -- UC_PR2
+N -- UC_PR3
 N -- UC_SU1
 
 ' --- Patient ---
+UC_PR4 -- P
+UC_PR4 <.. UC_PR5 : <<extend>>
 UC_SU2 -- P
 UC_SU3 -- P
 UC_SU4 -- P
@@ -143,6 +149,7 @@ UC_DE3 ..> UC_AD3 : <<include>>\n(changement accepté)
 UC_DE3 <.. UC_DE4 : <<extend>>
 
 note "Le chef hérite de tous les cas\nd'utilisation du nutritionniste.\nTous les cas (sauf la partie publique\net S'authentifier) nécessitent\nd'être connecté." as NOTE1
+note "Phase 8C : le nutritionniste propose,\nSEUL le patient rend un programme actif\nen l'acceptant (RG09, RG24)." as NOTE3
 note "Un visiteur inscrit en ligne devient un\npatient SANS nutritionniste (RG22) :\nil n'accède qu'à sa page d'attente,\nà ses demandes et à son compte\njusqu'à la validation par le chef." as NOTE2
 
 @enduml

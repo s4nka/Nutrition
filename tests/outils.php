@@ -61,3 +61,27 @@ function resume(): void
     echo "\nBilan : {$r['ok']} OK, {$r['echec']} ÉCHEC\n";
     exit($r['echec'] === 0 ? 0 : 1);
 }
+
+/**
+ * Phase 8C : rend un programme ACTIF comme dans la vraie vie, c'est-à-dire par l'acceptation
+ * du patient (Programme::accepter(), seul chemin vers « actif » ; RG09 s'applique).
+ *
+ * Pour que les anciens tests restent simples, l'étape « proposé » est écrite directement
+ * (sans les contrôles de proposer() : au moins un repas, RG25), puis la date d'acceptation est
+ * ramenée au jour du début (programme accepté dès le premier jour : tous ses repas comptent, RG24).
+ * Les tests de la phase 8C (test_proposition.php) vérifient proposer() lui-même.
+ *
+ * @param Programme|null $termine reçoit le programme terminé par RG09 (null s'il n'y en avait pas)
+ * @return Programme le programme relu depuis la base (actif)
+ */
+function accepterPourTest(App\Models\Programme $programme, ?App\Models\Programme &$termine = null): App\Models\Programme
+{
+    $db = App\Core\Database::getConnexion();
+    $db->prepare("UPDATE programme SET statut = 'propose', numero_tour = numero_tour + 1, date_proposition = NOW() WHERE id = ?")
+        ->execute([$programme->getId()]);
+    $propose = App\Models\Programme::trouverParId($programme->getId());
+    $termine = $propose->accepter($propose->getPatient(), $propose->getNumeroTour());
+    $db->prepare('UPDATE programme SET date_acceptation = LEAST(date_acceptation, CONCAT(date_debut, \' 08:00:00\')) WHERE id = ?')
+        ->execute([$programme->getId()]);
+    return App\Models\Programme::trouverParId($programme->getId());
+}

@@ -282,6 +282,7 @@ final class TableauDeBord extends Model
              JOIN patient pa ON pa.utilisateur_id = pr.patient_id
              JOIN utilisateur pu ON pu.id = pa.utilisateur_id
              LEFT JOIN repas_programme rp ON rp.programme_id = pr.id AND rp.date_repas <= :aujourdhui
+                  AND rp.date_repas >= DATE(pr.date_acceptation)   -- RG24 : rien avant l'acceptation
              LEFT JOIN suivi_repas s ON s.repas_programme_id = rp.id
              WHERE pr.statut = 'actif' AND pu.actif = 1 $filtre
              GROUP BY pr.id, pa.nutritionniste_id",
@@ -301,6 +302,34 @@ final class TableauDeBord extends Model
             ];
         }
         return $this->adhesions;
+    }
+
+    // ------------------------------------------------------------------
+    // Phase 8C : programmes en cours d'examen
+    // ------------------------------------------------------------------
+
+    /** Nombre de programmes proposés qui attendent la réponse du patient. */
+    public function compterProgrammesEnAttenteReponse(): int
+    {
+        return Programme::compterParStatutPourReferent($this->nutritionnisteId, Programme::STATUT_PROPOSE);
+    }
+
+    /** Nombre de programmes pour lesquels le patient a demandé des modifications. */
+    public function compterProgrammesARevoir(): int
+    {
+        return Programme::compterParStatutPourReferent($this->nutritionnisteId, Programme::STATUT_A_REVOIR);
+    }
+
+    /** Programmes en attente de réponse, ceux qui attendent depuis le plus longtemps d'abord. @return Programme[] */
+    public function getProgrammesEnAttenteReponse(int $limite = 5): array
+    {
+        return Programme::parStatutPourReferent($this->nutritionnisteId, Programme::STATUT_PROPOSE, $limite);
+    }
+
+    /** Programmes à revoir (le patient a demandé des modifications). @return Programme[] */
+    public function getProgrammesARevoir(int $limite = 5): array
+    {
+        return Programme::parStatutPourReferent($this->nutritionnisteId, Programme::STATUT_A_REVOIR, $limite);
     }
 
     /**

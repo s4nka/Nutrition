@@ -216,14 +216,16 @@ $rechercheActive = $filtres !== [] || $saisieDe('q') !== '' || isset($criteres['
                                         data-debut="<?= e($p->getDateDebut()) ?>" data-fin="<?= e($p->getDateFin()) ?>"
                                         data-url-ajouter="<?= e(url('programmes/ajouter-repas-json', ['id' => $p->getId()])) ?>"
                                         data-url-voir="<?= e(url('programmes/voir', ['id' => $p->getId()])) ?>"
+                                        data-refus="<?= e(json_encode((object) ($refusParPatient[$p->getPatientId()] ?? []), JSON_UNESCAPED_UNICODE)) ?>"
                                         <?= $p->getId() === $programmePreselectionne ? 'selected' : '' ?>>
                                     <?= e($p->getPatientNom() . ' — ' . $p->getTitre() . ' (' . $p->getLibelleStatut() . ', du '
                                         . Format::date($p->getDateDebut()) . ' au ' . Format::date($p->getDateFin()) . ')') ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
-                        <div class="form-text">Programmes brouillons ou actifs de vos patients.</div>
+                        <div class="form-text">Programmes en brouillon, à revoir ou actifs de vos patients (un programme proposé au patient est en lecture seule).</div>
                     </div>
+                    <div class="alert alert-warning py-2 small d-none" role="status" id="ajoutRefus"></div>
                     <div class="row g-2">
                         <div class="col-sm-6">
                             <label for="ajoutDate" class="form-label">Date <span class="text-danger" aria-hidden="true">*</span></label>

@@ -4,6 +4,7 @@
  * journée prévue comparée aux objectifs, puis les jours suivants.
  *
  * Variables : $utilisateurConnecte, $aujourdhui (AAAA-MM-JJ), $programme (?Programme), $aDesHistoriques,
+ *             $enExamen (?Programme proposé ou à revoir : bandeau de la phase 8C),
  *             et si un programme est actif : $jour (EspacePatientController::donneesJour()),
  *             $joursSuivants (date => type => noms des recettes), $numeroSemaine.
  */
@@ -16,7 +17,12 @@ $avecLien = true;
 <p class="text-body-secondary mb-1"><?= e(Format::majuscule(Format::dateLongue($aujourdhui))) ?></p>
 <h1 class="titre-page">Bonjour, <?= e($utilisateurConnecte->getPrenom()) ?></h1>
 
+<?php require __DIR__ . '/_bandeau_proposition.php'; ?>
+
 <?php if ($programme === null): ?>
+    <?php if ($enExamen !== null) {
+        return;   // le bandeau ci-dessus suffit : pas d'état vide « Aucun programme »
+    } ?>
     <div class="etat-vide carte">
         <i class="bi bi-calendar2-heart etat-vide-icone" aria-hidden="true"></i>
         <h2 class="h5">Aucun programme pour l'instant</h2>

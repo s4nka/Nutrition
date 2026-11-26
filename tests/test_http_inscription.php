@@ -38,6 +38,7 @@ const XSS = '<script>alert("xss")</script>';
 function nettoyer(PDO $db): void
 {
     $patients = "SELECT id FROM (SELECT id FROM utilisateur WHERE email LIKE '%" . DOMAINE . "' AND role = 'patient') AS t";
+    $db->exec("DELETE FROM retour_programme WHERE patient_id IN ($patients)");   // phase 8C
     $db->exec("DELETE FROM affectation WHERE patient_id IN ($patients)");
     $db->exec("DELETE FROM demande WHERE patient_id IN ($patients)");
     $db->exec("DELETE FROM patient WHERE utilisateur_id IN ($patients)");

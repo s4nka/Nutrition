@@ -198,7 +198,8 @@ class RepasProgramme extends Model
 
     /**
      * RG12 : le patient peut-il indiquer (ou modifier) le suivi de ce repas ?
-     * Oui si le programme est actif et si la date du repas est passée ou égale à aujourd'hui.
+     * Oui si le programme est actif et si la date du repas est entre le premier jour suivi
+     * (RG24 : max(début, acceptation)) et aujourd'hui inclus.
      */
     public function estSaisissable(Programme $programme): bool
     {
@@ -214,11 +215,17 @@ class RepasProgramme extends Model
         if ($programme->getId() !== $this->programmeId) {
             throw new \LogicException('Ce repas n\'appartient pas à ce programme.');
         }
-        if ($programme->getStatut() === Programme::STATUT_BROUILLON) {
-            return 'Ce programme n\'est pas encore actif : son suivi n\'est pas encore possible.';
-        }
         if ($programme->getStatut() === Programme::STATUT_TERMINE) {
             return 'Ce programme est terminé : son suivi est conservé tel quel et ne peut plus être modifié.';
+        }
+        if ($programme->getStatut() !== Programme::STATUT_ACTIF) {
+            // Brouillon, proposé ou à revoir : le programme n'a pas encore été accepté par le patient.
+            return 'Ce programme n\'a pas encore été accepté : son suivi n\'est pas encore possible.';
+        }
+        // RG24 : les repas antérieurs à l'acceptation ne se suivent pas.
+        if ($this->dateRepas < (string) $programme->getDebutSuivi()) {
+            return 'Ce repas est antérieur à l\'acceptation du programme (le ' . Format::date($programme->getDateAcceptation())
+                . ') : il n\'est pas suivi.';
         }
         $aujourdhui = (new \DateTimeImmutable('today'))->format('Y-m-d');
         if ($this->dateRepas > $aujourdhui) {   // dates AAAA-MM-JJ : comparaison de textes correcte

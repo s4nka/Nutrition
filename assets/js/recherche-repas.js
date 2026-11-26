@@ -42,6 +42,24 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
+    /**
+     * Phase 8C : si le patient du programme choisi a déjà signalé cette recette
+     * (« Ce plat ne me convient pas »), on l'indique avant l'ajout.
+     */
+    function adapterAvertissementRefus() {
+        const zone = document.getElementById('ajoutRefus');
+        const option = choixProgramme.selectedOptions[0];
+        let refus = {};
+        try {
+            refus = JSON.parse(option.dataset.refus || '{}');
+        } catch (e) {
+            refus = {};
+        }
+        const motifs = refus[document.getElementById('ajoutRecetteId').value];
+        zone.textContent = motifs ? 'Déjà refusé par le patient : ' + motifs : '';
+        zone.classList.toggle('d-none', !motifs);
+    }
+
     function afficherErreur(message) {
         zoneErreur.textContent = message;
         zoneErreur.classList.toggle('d-none', !message);
@@ -61,9 +79,13 @@ document.addEventListener('DOMContentLoaded', function () {
         afficherErreur('');
         chargement(false);
         adapterDate();
+        adapterAvertissementRefus();
     });
     fenetre.addEventListener('shown.bs.modal', function () { choixProgramme.focus(); });
-    choixProgramme.addEventListener('change', adapterDate);
+    choixProgramme.addEventListener('change', function () {
+        adapterDate();
+        adapterAvertissementRefus();
+    });
 
     formulaire.addEventListener('submit', async function (e) {
         e.preventDefault();

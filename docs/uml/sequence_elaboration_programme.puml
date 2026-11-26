@@ -1,6 +1,6 @@
 @startuml sequence_elaboration_programme
 ' ============================================================
-' Séquence — Élaboration et activation d'un programme (MVC)
+' Séquence — Élaboration et proposition d'un programme (MVC, phase 8C)
 ' ============================================================
 ' --- Style commun à tous les diagrammes ---
 skinparam shadowing false
@@ -114,30 +114,41 @@ C --> V : JSON (repas, ajouté ou mis à jour,\ntotaux du jour, niveaux)
 V --> U : met à jour la case et les barres de progression ;\nsi mise à jour : toast « Portions mises à jour : 2,5 portions »
 deactivate C
 
-== 4. Activation (RG09) ==
-U -> C : POST ?route=programmes/activer (id, csrf_token)
+== 4. Proposition au patient (phase 8C : le nutritionniste ne peut jamais activer) ==
+U -> C : POST ?route=programmes/proposer (id, csrf_jeton)
 activate C
+C -> C : requirePost() + Csrf::verifier()
 C -> P : Programme::trouverParId(id)
 P --> C : programme
 C -> UC : peutGererPatient(programme.getPatient())
 UC --> C : true (sinon 403)
-C -> PA : patient.getProgrammeActif()
-PA -> DB : SELECT … FROM programme\nWHERE patient_id = :id AND statut = 'actif'
-alt un autre programme est actif et pas encore confirmé
-  C -> V : render('programmes/confirmer-activation', ancienProgramme)
-  V --> U : « Le programme X sera terminé. Confirmer ? »
-  U -> C : POST ?route=programmes/activer (id, confirmation=1, csrf_token)
-end
-C -> P : activer()
+C -> P : proposer()
 activate P
 P -> DB : BEGIN
-P -> DB : UPDATE programme SET statut = 'termine'\nWHERE patient_id = :p AND statut = 'actif'
-P -> DB : UPDATE programme SET statut = 'actif' WHERE id = :id
-P -> DB : COMMIT
-P --> C : ancien programme terminé (ou null)
-deactivate P
-C -> C : Flash::succes('Programme activé : il est visible par le patient.')
-C --> U : redirect(?route=programmes/editeur&id=…)
+P -> DB : SELECT id FROM programme WHERE patient_id = :p FOR UPDATE
+P -> P : raisonNonProposable()
+note right of P
+  brouillon ou à revoir ; au moins 1 repas ;
+  date_fin ≥ aujourd'hui ; patient actif et affecté ;
+  RG25 : aucun autre programme « proposé »
+end note
+alt une condition n'est pas remplie
+  P -> DB : ROLLBACK
+  P --> C : DomainException (message en français)
+  C --> U : redirect + Flash::erreur(message)
+else conditions remplies
+  P -> DB : UPDATE programme SET statut = 'propose',\nnumero_tour = numero_tour + 1, date_proposition = NOW()
+  P -> DB : COMMIT
+  P --> C : (programme proposé, en lecture seule)
+  deactivate P
+  C -> C : Flash::succes('… proposé à … : il deviendra\nactif quand le patient l\'aura accepté')
+  C --> U : redirect(?route=programmes/voir&id=…)
+end
 deactivate C
+note over U, DB
+  La suite (examen par le patient, « Ce plat ne me convient pas »,
+  acceptation ou demande de modifications) est décrite dans
+  sequence_acceptation_programme.puml.
+end note
 
 @enduml

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Models\AvisRepas;
 use App\Models\CategorieRecette;
 use App\Models\Nutriment;
 use App\Models\Nutritionniste;
@@ -72,6 +73,8 @@ final class RechercheController extends Controller
             'categories' => CategorieRecette::trouverToutes(),
             'unites' => $this->unites(),
             'programmes' => $programmes,
+            // Phase 8C : recettes déjà refusées par le patient de chaque programme (badge d'avertissement).
+            'refusParPatient' => AvisRepas::recettesRefuseesPar(array_unique(array_map(fn (Programme $p) => $p->getPatientId(), $programmes))),
             'programmePreselectionne' => $programmePreselectionne,
             'choixPortions' => RepasProgramme::choixPortions(),
             'pagination' => [

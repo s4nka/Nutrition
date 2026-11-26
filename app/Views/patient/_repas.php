@@ -27,6 +27,8 @@ $saisissable = $carte['raison'] === null;
                 <i class="bi bi-<?= e($suivi->getIcone()) ?>" aria-hidden="true"></i> <?= e($suivi->getLibelleStatut()) ?>
             <?php elseif ($saisissable): ?>
                 À renseigner
+            <?php elseif ($carte['avant_acceptation'] && !$carte['futur']): ?>
+                Avant l'acceptation
             <?php elseif ($carte['futur']): ?>
                 À venir
             <?php else: ?>

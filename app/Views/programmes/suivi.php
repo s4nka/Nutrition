@@ -44,11 +44,11 @@ $legende = [
 
 <?php $ongletActif = 'suivi'; require __DIR__ . '/_onglets.php'; ?>
 
-<?php if ($pr->getStatut() === Programme::STATUT_BROUILLON): ?>
+<?php if (!$pr->estAccepte()): ?>
     <div class="etat-vide carte">
         <i class="bi bi-eye-slash etat-vide-icone" aria-hidden="true"></i>
-        <h2 class="h5">Programme pas encore visible par le patient</h2>
-        <p class="text-body-secondary">Ce programme est un brouillon : le patient pourra indiquer ses repas une fois le programme activé.</p>
+        <h2 class="h5">Programme pas encore accepté par le patient</h2>
+        <p class="text-body-secondary">Statut : <?= e(mb_strtolower($pr->getLibelleStatut())) ?>. Le patient pourra indiquer ses repas une fois le programme accepté (RG24 : seuls les repas à partir du jour de l'acceptation sont suivis).</p>
         <a href="<?= e(url('programmes/voir', ['id' => $pr->getId()])) ?>" class="btn btn-primary">
             <i class="bi bi-grid-3x3-gap me-1" aria-hidden="true"></i> Revenir à la grille
         </a>

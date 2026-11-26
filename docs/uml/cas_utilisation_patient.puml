@@ -37,6 +37,13 @@ rectangle "Espace patient" {
     usecase "Voir les ingrédients ajustés\nà sa portion et les apports" as PA4
   }
 
+  package "Programme proposé (phase 8C)" {
+    usecase "Examiner un programme\nproposé" as EX1
+    usecase "Signaler un plat\n(« Ce plat ne me convient pas »)" as EX2
+    usecase "Accepter le programme" as EX3
+    usecase "Demander des\nmodifications" as EX4
+  }
+
   package "Suivi" {
     usecase "Indiquer le statut d'un repas\n(Réalisé, Partiellement,\nNon réalisé)" as SU1
     usecase "Ajouter un commentaire" as SU2
@@ -59,6 +66,7 @@ rectangle "Espace patient" {
 }
 
 P -- PA1
+P -- EX1
 P -- PA2
 P -- SU1
 P -- HI1
@@ -70,6 +78,9 @@ P -- DE2
 PA1 <.. PA3 : <<extend>>
 PA3 ..> PA4 : <<include>>
 SU1 <.. SU2 : <<extend>>
+EX1 <.. EX2 : <<extend>>
+EX1 <.. EX3 : <<extend>>
+EX1 <.. EX4 : <<extend>>
 DE1 <.. DE1a : <<extend>>
 DE1 <.. DE1b : <<extend>>
 
@@ -78,6 +89,16 @@ note as NOTE_RG12
   RG12 : seulement pour les repas
   d'aujourd'hui ou passés, et tant
   que le programme est actif.
+end note
+
+note as NOTE_8C
+  <b>Programme proposé</b> (phase 8C)
+  Seul le patient rend un programme actif,
+  en l'acceptant (RG09 : son programme actif
+  est alors terminé). RG24 : les repas d'avant
+  l'acceptation ne sont pas suivis.
+  « Demander des modifications » exige au moins
+  un plat signalé ou un commentaire.
 end note
 
 note as NOTE_RG18

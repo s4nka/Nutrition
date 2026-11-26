@@ -1,0 +1,133 @@
+@startuml sequence_acceptation_programme
+' ============================================================
+' Séquence — Examen d'un programme proposé et acceptation par le patient (phase 8C)
+' ============================================================
+' --- Style commun à tous les diagrammes ---
+skinparam shadowing false
+skinparam roundCorner 10
+skinparam defaultFontSize 12
+skinparam ArrowColor #2E7D5B
+skinparam ArrowFontColor #333333
+skinparam ArrowFontSize 11
+skinparam ActorBorderColor #2E7D5B
+skinparam ActorBackgroundColor #EAF4EF
+skinparam ParticipantBackgroundColor #EAF4EF
+skinparam ParticipantBorderColor #2E7D5B
+skinparam DatabaseBackgroundColor #EAF4EF
+skinparam DatabaseBorderColor #2E7D5B
+skinparam SequenceLifeLineBorderColor #8FB9A6
+skinparam SequenceGroupBorderColor #8FB9A6
+skinparam SequenceGroupHeaderFontColor #2E7D5B
+skinparam SequenceBoxBorderColor #8FB9A6
+skinparam NoteBackgroundColor #FDF3E1
+skinparam NoteBorderColor #E8A33D
+skinparam TitleFontSize 16
+skinparam TitleFontColor #2E7D5B
+' ------------------------------------------
+autonumber "<b>0."
+hide footbox
+
+title Nutrition — Séquence : examen et acceptation d'un programme proposé
+
+actor "Patient" as U
+participant "Vue patient/programme_propose\n(+ programme-propose.js)" as V <<View>>
+participant "PropositionController" as C <<Controller>>
+participant "Session\n(panier des signalements)" as S
+participant "Programme" as P <<Model>>
+participant "AvisRepas" as A <<Model>>
+participant "RetourProgramme" as R <<Model>>
+database "MySQL" as DB <<Database>>
+
+== 1. Examen du programme proposé ==
+U -> C : GET ?route=patient/programme-propose&id=…
+activate C
+C -> P : Programme::trouverParId(id)
+P --> C : programme (statut 'propose', tour n)
+C -> C : patient.peutConsulterProgramme(programme)
+note right of C : son programme, jamais un brouillon\n(sinon 403)
+C -> P : getRepasSemaine(semaine), getProgrammeActifConcurrent()
+C --> V : render (repas, apports, programme actif qui sera terminé)
+deactivate C
+V --> U : semaine, plats, boutons\n« Ce plat ne me convient pas »
+
+== 2. « Ce plat ne me convient pas » ==
+U -> V : choisit une raison (« Trop copieux »)
+V -> C : fetch POST ?route=patient/signaler-repas-json&repas=…\n(motif, precision, en-tête X-CSRF-Token)
+activate C
+C -> C : requirePost() + Csrf::verifier()
+C -> P : repas → programme : à ce patient ET « proposé » ?
+note right of C : sinon 403 ou 422
+C -> A : AvisRepas::erreurMotif(motif, precision)
+A --> C : null (sinon 422 « Précisez la raison… »)
+C -> S : panier[programme] = {tour n, avis[repas] = motif}
+C --> V : JSON (texte du signalement, nombre)
+deactivate C
+V --> U : plat marqué « Signalé »
+
+== 3. Acceptation (RG09, RG24, RG25) ==
+U -> V : « Accepter le programme »
+V --> U : confirmation : « Votre programme actuel X\nsera terminé. » (RG09)
+U -> C : POST ?route=patient/accepter-programme&id=…\n(tour = n, csrf_jeton)
+activate C
+C -> C : requirePost() + Csrf::verifier()
+C -> S : lire le panier du tour n
+loop pour chaque plat signalé
+  C -> A : AvisRepas::depuisRepas(repas, motif, precision)
+  note right of A : INSTANTANÉ : recette, nom,\ndate, type de repas
+end
+C -> P : accepter(patient, n, avis[])
+activate P
+P -> P : verifierReponsePossible()
+note right of P
+  son programme ; statut « proposé » ;
+  tour n = tour actuel (RG25 : sinon
+  « Ce programme a changé ») ;
+  date_fin ≥ aujourd'hui
+end note
+P -> DB : BEGIN
+P -> DB : SELECT id FROM programme WHERE patient_id = :p\nAND statut = 'actif' AND id <> :id FOR UPDATE
+opt un autre programme est actif (RG09)
+  P -> DB : UPDATE programme SET statut = 'termine' WHERE id = :ancien
+end
+P -> DB : UPDATE programme SET statut = 'actif', date_acceptation = NOW()\nWHERE id = :id AND statut = 'propose' AND numero_tour = :n
+alt 0 ligne modifiée (proposition retirée ou reproposée entre-temps)
+  P -> DB : ROLLBACK
+  P --> C : DomainException « Ce programme a changé… »
+  C --> U : redirect(page d'examen) + Flash::erreur
+else 1 ligne modifiée
+  P -> R : RetourProgramme::enregistrer(programme, 'accepte', null, avis[])
+  activate R
+  R -> DB : INSERT INTO retour_programme (patient_id, programme_id,\nnumero_tour, decision)
+  loop pour chaque avis
+    R -> A : enregistrer(retourId)
+    A -> DB : INSERT INTO avis_repas (… instantané …)
+  end
+  deactivate R
+  P -> DB : COMMIT
+  P --> C : ancien programme terminé (ou null)
+  deactivate P
+  C -> S : vider le panier
+  C --> U : redirect(?route=patient/aujourdhui)\n+ « Vous avez accepté le programme… »
+end
+deactivate C
+
+== 4. Variante : « Demander des modifications » ==
+U -> C : POST ?route=patient/demander-modifications&id=…\n(tour = n, commentaire, csrf_jeton)
+activate C
+C -> P : demanderModifications(patient, n, commentaire, avis[])
+activate P
+note right of P : ≥ 1 plat signalé ou un commentaire\n(2 000 caractères au plus)
+P -> DB : BEGIN
+P -> DB : UPDATE programme SET statut = 'a_revoir'\nWHERE id = :id AND statut = 'propose' AND numero_tour = :n
+P -> R : RetourProgramme::enregistrer(programme,\n'modifications_demandees', commentaire, avis[])
+R -> DB : INSERT retour_programme + avis_repas
+P -> DB : COMMIT
+deactivate P
+C --> U : redirect(?route=patient/aujourdhui)\n« Votre demande est envoyée »
+deactivate C
+note over U, DB
+  Le nutritionniste voit les plats signalés dans l'éditeur (« Retours du patient »),
+  corrige le programme, puis le propose de nouveau : nouveau tour (n + 1).
+end note
+
+@enduml

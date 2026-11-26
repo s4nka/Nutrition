@@ -4,7 +4,7 @@
 >
 > **Nom provisoire de l'application :** Nutrition
 > **Contexte de présentation :** Projet de fin de semestre (S5), soutenance en Algérie — rendu prévu vers février 2027.
-> **Statut du document :** version 1 — référence pour toutes les sessions de développement. Toute décision nouvelle doit y être reportée.
+> **Statut du document :** version 1.1 (phase 8C) — référence pour toutes les sessions de développement. Toute décision nouvelle doit y être reportée.
 
 ---
 
@@ -28,8 +28,8 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 | Acteur | Description | Droits principaux |
 |---|---|---|
 | **Nutritionniste chef** (administrateur) | Responsable de la clinique ou du cabinet. C'est un nutritionniste, avec des droits supplémentaires. | Tout ce que fait un nutritionniste, et en plus : créer, modifier et désactiver les comptes des nutritionnistes ; gérer les catégories et les nutriments suivis ; voir l'ensemble des patients et les réaffecter à un autre nutritionniste ; modifier ou supprimer n'importe quel aliment ou recette ; tableau de bord global de la clinique ; valider ou refuser les inscriptions en ligne (§3.11). |
-| **Nutritionniste** | Membre de l'équipe, travaille sous la supervision du chef. | Ajouter des aliments ; créer et gérer ses recettes ; consulter toutes les recettes de la clinique ; gérer **ses** patients ; créer et attribuer des programmes à **ses** patients ; consulter leur suivi. |
-| **Patient** | Personne suivie par un nutritionniste. Son compte est créé par le nutritionniste, ou par la personne elle-même en s'inscrivant en ligne (§3.11). | Se connecter ; consulter son programme actif, ses repas recommandés, leurs ingrédients, quantités et apports ; indiquer les repas réalisés (avec un commentaire facultatif) ; consulter l'historique de ses programmes ; modifier son mot de passe ; écrire une demande confidentielle au nutritionniste chef (§3.10). Tant que son inscription en ligne n'est pas validée : page d'attente, « Mes demandes » et « Mon compte » seulement. |
+| **Nutritionniste** | Membre de l'équipe, travaille sous la supervision du chef. | Ajouter des aliments ; créer et gérer ses recettes ; consulter toutes les recettes de la clinique ; gérer **ses** patients ; élaborer des programmes pour **ses** patients et les leur **proposer** (phase 8C : il ne peut jamais les rendre actifs lui-même) ; traiter leurs retours ; consulter leur suivi. |
+| **Patient** | Personne suivie par un nutritionniste. Son compte est créé par le nutritionniste, ou par la personne elle-même en s'inscrivant en ligne (§3.11). | Se connecter ; examiner un programme proposé, signaler les plats qui ne lui conviennent pas, puis **l'accepter** (il devient actif) ou demander des modifications (phase 8C) ; consulter son programme actif, ses repas recommandés, leurs ingrédients, quantités et apports ; indiquer les repas réalisés (avec un commentaire facultatif) ; consulter l'historique de ses programmes ; modifier son mot de passe ; écrire une demande confidentielle au nutritionniste chef (§3.10). Tant que son inscription en ligne n'est pas validée : page d'attente, « Mes demandes » et « Mon compte » seulement. |
 | **Visiteur** (phase 8B) | Personne non connectée. | Consulter la page d'accueil publique de la clinique ; s'inscrire en ligne (§3.11). |
 
 **Règles d'accès :**
@@ -81,17 +81,18 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 - Combinables avec le nom, la catégorie et l'origine.
 - Tri par énergie, protéines ou nom.
 - Depuis les résultats : consultation de la fiche ou ajout direct au programme en cours d'édition.
-- Précisions de la phase 7 : bornes incluses (« ≤ 600 kcal » garde 600 kcal) ; une valeur **inconnue** (aucune valeur connue pour ce nutriment) ne satisfait aucun critère numérique ; une estimation incomplète est filtrée sur sa valeur partielle et marquée « * ». « Ajouter au programme… » propose les programmes **brouillons ou actifs** des patients du nutritionniste (tous pour le chef), une date comprise dans le programme et un type de repas ; la fenêtre « Ajouter une recette » de l'éditeur utilise la même recherche (`Recette::rechercherParCriteres()`).
+- Précisions de la phase 7 : bornes incluses (« ≤ 600 kcal » garde 600 kcal) ; une valeur **inconnue** (aucune valeur connue pour ce nutriment) ne satisfait aucun critère numérique ; une estimation incomplète est filtrée sur sa valeur partielle et marquée « * ». « Ajouter au programme… » propose les programmes **brouillons, à revoir ou actifs** des patients du nutritionniste (tous pour le chef ; jamais un programme proposé, en lecture seule), une date comprise dans le programme et un type de repas ; la fenêtre « Ajouter une recette » de l'éditeur utilise la même recherche (`Recette::rechercherParCriteres()`).
+- Phase 8C : dans ces deux fenêtres, une recette que le patient a déjà signalée porte l'avertissement « Déjà refusé par le patient : trop copieux » (les raisons de tous ses signalements).
 
 ### 3.5 Dossiers patients
 - Liste des patients du nutritionniste, avec recherche. Le chef voit tous les patients, avec un filtre par nutritionniste.
 - Dossier : nom, prénom, sexe, date de naissance (l'âge est calculé), téléphone, e-mail, taille, poids, niveau d'activité, objectif (perte de poids, prise de masse, maintien, rééquilibrage, autre), allergies ou aliments à éviter (texte libre), notes du nutritionniste.
-- Vue dossier : informations, programme actif, historique des programmes, taux de suivi.
+- Vue dossier : informations, programme actif, programmes en préparation (brouillon, proposé, à revoir), historique des programmes, taux de suivi, et (phase 8C) « Plats refusés par le patient » : chaque plat signalé, sa raison et la date, toutes propositions confondues (conservés même si le programme, jamais accepté, a été supprimé).
 - Le chef peut réaffecter un patient à un autre nutritionniste. Le nouveau nutritionniste accède alors à tout le dossier, y compris les programmes passés ; l'ancien n'y a plus accès (RG15).
 - Phase 8A : la réaffectation directe demande une **note interne** facultative (visible par le chef seulement). Le dossier (chef et nutritionniste actuel) affiche l'**historique des nutritionnistes** : date, ancien → nouveau, par qui ; jamais le motif d'une demande (RG18).
 
 ### 3.6 Programmes alimentaires
-- Un programme appartient à un patient et porte : titre, **date de début**, **date de fin**, objectifs journaliers saisis par le nutritionniste (énergie, protéines, glucides, lipides), remarques, et un statut (`brouillon`, `actif` ou `terminé`).
+- Un programme appartient à un patient et porte : titre, **date de début**, **date de fin**, objectifs journaliers saisis par le nutritionniste (énergie, protéines, glucides, lipides), remarques, et un statut (`brouillon`, `propose`, `a_revoir`, `actif` ou `terminé`) — cycle de vie au §3.6 bis et dans le diagramme d'états `docs/uml/etats_programme.puml`.
 - Un seul programme **actif** par patient à la fois. Les programmes passés constituent l'historique.
 - **Éditeur de programme :** une grille *jours réels × types de repas* (petit-déjeuner, déjeuner, collation, dîner), affichée semaine par semaine.
   - Chaque case accepte une ou plusieurs recettes différentes, avec un **nombre de portions** pour le patient (1 par défaut, par pas de 0,5). Ajouter une recette déjà présente dans la case augmente ses portions au lieu de créer une seconde ligne (RG16) ; un message l'indique (« Portions mises à jour : 2 portions »).
@@ -106,11 +107,32 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
   - En mode « ajouter », une recette déjà présente dans la case cible n'est pas copiée : elle est ignorée et comptée dans le bilan de la copie (RG16).
   - Un repas que le patient a déjà suivi est **verrouillé** (RG17) : « Vider ce jour » et la copie en mode « remplacer » le conservent, et le bilan l'indique (« 2 repas déjà suivis conservés »).
 - Dans l'éditeur, un repas verrouillé s'affiche avec un cadenas et la couleur de son statut de suivi, sans menu d'actions (décision de la phase 5, avant la phase 6).
-- Le passage d'un programme de `brouillon` à `actif` le rend visible au patient.
+- Le programme devient visible au patient quand le nutritionniste le **propose** ; il ne devient **actif** que lorsque le patient l'**accepte** (§3.6 bis).
+
+### 3.6 bis Proposition et acceptation d'un programme (phase 8C, demande de l'encadrante)
+
+Le nutritionniste **propose** le programme ; le patient l'examine, peut signaler les plats qui ne lui conviennent pas, et doit l'**accepter** pour qu'il devienne actif. Le nutritionniste ne peut jamais activer un programme lui-même.
+
+| Transition | Qui | Conditions (gardes) | Effet |
+|---|---|---|---|
+| `brouillon` → `propose` « Proposer au patient » | nutritionniste (ou chef) | au moins 1 repas planifié, date de fin ≥ aujourd'hui, patient actif et affecté, aucun autre programme proposé à ce patient (RG25) | tour + 1, date de proposition ; visible par le patient ; **lecture seule** pour le nutritionniste |
+| `propose` → `brouillon` « Retirer la proposition » | nutritionniste (ou chef) | le patient n'a pas encore répondu | de nouveau modifiable ; invisible pour le patient |
+| `propose` → `actif` « Accepter le programme » | **patient seulement**, après confirmation | son programme, tour lu = tour actuel, date de fin ≥ aujourd'hui | date d'acceptation (RG24) ; RG09 : son programme actif passe à `terminé` dans la même transaction ; réponse « accepté » enregistrée |
+| `propose` → `a_revoir` « Demander des modifications » | patient seulement | au moins un plat signalé ou un commentaire général (2 000 caractères au plus) | réponse « modifications demandées » avec ses plats signalés |
+| `a_revoir` → `propose` « Proposer à nouveau » | nutritionniste (ou chef) | mêmes conditions que la première proposition | nouveau tour |
+| `actif` → `terminé` | automatique (RG10) ou nutritionniste | inchangé | historique |
+
+- **Données** : `programme.date_proposition`, `programme.date_acceptation` (NULL tant que le patient n'a pas accepté), `programme.numero_tour` (nombre de propositions) ; tables `retour_programme` (une réponse par tour : décision, commentaire, date) et `avis_repas` (plat signalé : motif `n_aime_pas`, `allergie_intolerance`, `difficile_a_preparer`, `trop_copieux` ou `autre`, précision obligatoire pour `autre` ; **instantané** de la recette, de son nom, de la date et du type de repas, pour que l'avis survive au retrait du repas).
+- **Signalements en cours** : gardés dans la session du patient (comme un panier) jusqu'à sa réponse ; ils ne valent que pour le tour en cours. S'il accepte avec des plats signalés, ils sont transmis à titre d'information avec la réponse « accepté ».
+- **Tour** : le formulaire de réponse renvoie le numéro du tour affiché ; si le nutritionniste a retiré ou reproposé le programme entre-temps, la réponse est refusée (« Ce programme a changé depuis que vous l'avez ouvert : relisez-le avant de répondre »). La mise à jour revérifie le statut et le tour dans la transaction.
+- **Patient** : bandeau sur « Aujourd'hui » et « Mon programme » (« Votre nutritionniste vous propose un programme — Consulter », ou « Demande de modifications envoyée ») ; page « Programme proposé » (titre, dates, objectifs, explication, navigation par semaine, chaque repas avec plat, portions et apports, lien vers la fiche du repas, bouton « Ce plat ne me convient pas » avec fenêtre motif + précision ; plats signalés marqués ; en bas « Accepter le programme » — la confirmation nomme le programme actif qui sera terminé — et « Demander des modifications » avec un commentaire général). La fiche d'un repas d'un programme proposé se consulte sans suivi. « Historique » : inchangé (programmes acceptés puis terminés).
+- **Nutritionniste** : bandeau d'état dans l'éditeur (« En attente de la réponse du patient depuis le … » / « À revoir : le patient a demandé des modifications ») ; en `a_revoir`, les plats signalés sont mis en évidence dans la grille (icône, raison en info-bulle) et un panneau « Retours du patient » les liste (tour, date, motif, commentaire, « repas retiré depuis ») ; boutons selon le statut (Proposer au patient / Retirer la proposition / Proposer à nouveau) ; « Historique des propositions » (toutes les réponses). Liste des programmes : filtre sur les 5 statuts. Tableaux de bord : « Programmes en attente de réponse » et « Programmes à revoir » (ses patients ; toute la clinique pour le chef).
+- Un programme `actif` reste modifiable par le nutritionniste, comme avant (repas suivis verrouillés, RG17) : choix de l'étudiant.
 
 ### 3.7 Espace patient
 - Page d'accueil « **Aujourd'hui** » : les repas du jour, puis les jours suivants.
 - Navigation par jour et par semaine dans le programme actif.
+- Examen d'un programme proposé, signalement des plats et réponse (acceptation ou demande de modifications) : §3.6 bis.
 - Fiche de chaque repas : nom du plat, portions recommandées, ingrédients avec les quantités **ajustées à sa portion**, apports estimés et étapes de préparation.
 - Pour chaque repas passé ou du jour : statut **Réalisé**, **Partiellement** ou **Non réalisé**, avec un commentaire facultatif (par exemple « portion trop grande »).
 - Historique des programmes terminés, consultables en lecture seule.
@@ -138,11 +160,11 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 | RG06 | Les comptes (nutritionnistes, patients) ne sont jamais supprimés, seulement désactivés. Un compte désactivé ne peut plus se connecter. |
 | RG07 | Un patient est rattaché à **au plus un** nutritionniste à la fois. Il n'en a aucun seulement pendant que son inscription en ligne est en attente ou après son refus (RG22). |
 | RG08 | La date de fin d'un programme est supérieure ou égale à sa date de début. Un repas planifié a une date comprise entre ces deux dates. |
-| RG09 | Un patient a au plus un programme `actif`. Activer un nouveau programme fait passer l'ancien à `terminé`, après confirmation. |
-| RG10 | Un programme dont la date de fin est dépassée passe automatiquement à `terminé`. |
-| RG11 | Seul un programme `brouillon` peut être supprimé. Un programme `actif` ou `terminé` est conservé pour l'historique. |
-| RG12 | Le patient ne peut renseigner le suivi que pour les repas dont la date est passée ou égale à aujourd'hui. Il peut modifier ce suivi tant que le programme est actif. |
-| RG13 | Taux d'adhésion = (nb réalisés + 0,5 × nb partiels) ÷ nb de repas planifiés jusqu'à aujourd'hui inclus. Un repas sans suivi compte comme non réalisé. Le taux vaut 0 % s'il n'y a encore aucun repas planifié. |
+| RG09 | Un patient a au plus un programme `actif`. Un programme devient actif **uniquement quand le patient l'accepte** (§3.6 bis) ; s'il a déjà un programme actif, la confirmation le lui indique et l'ancien passe à `terminé` dans la même transaction. |
+| RG10 | Un programme **actif** dont la date de fin est dépassée passe automatiquement à `terminé`. (Un programme proposé dont la date de fin est dépassée ne peut plus être accepté : le nutritionniste retire la proposition et modifie les dates.) |
+| RG11 | Seul un programme **jamais accepté** peut être supprimé : `brouillon` (y compris une proposition retirée) ou `a_revoir` ; un programme `propose` doit d'abord être retiré. Un programme `actif` ou `terminé` est conservé pour l'historique. Les réponses du patient sont conservées. |
+| RG12 | Le patient ne peut renseigner le suivi que pour les repas dont la date est comprise entre le **jour de l'acceptation** (RG24, ou la date de début si elle est postérieure) et aujourd'hui inclus. Il peut modifier ce suivi tant que le programme est actif. |
+| RG13 | Taux d'adhésion = (nb réalisés + 0,5 × nb partiels) ÷ nb de repas planifiés de **max(date de début, date d'acceptation)** jusqu'à aujourd'hui inclus (RG24). Un repas sans suivi compte comme non réalisé. Le taux vaut 0 % s'il n'y a encore aucun repas planifié dans cette période. |
 | RG14 | Le nombre de portions d'un repas planifié est compris entre 0,5 et 5, par pas de 0,5. |
 | RG15 | L'accès aux données d'un patient (dossier, programme actif, programmes passés, suivi) est décidé par son nutritionniste **actuel** (`patient.nutritionniste_id`), jamais par l'auteur d'un programme (`programme.nutritionniste_id`). Ce dernier est conservé pour la traçabilité et affiché « Élaboré par … » sur les pages du programme. Après une réaffectation, l'ancien nutritionniste perd tout accès à ce patient (403). Le chef garde l'accès à tout. |
 | RG16 | Une recette apparaît au plus une fois par case (même programme, même date, même type de repas). Ajouter une recette déjà présente dans la case augmente ses portions (somme, plafonnée à 5 selon RG14) et l'interface affiche « Portions mises à jour : N portions ». Lors d'une copie de jour ou de semaine en mode « ajouter », une recette déjà présente dans la case cible est ignorée et comptée dans le bilan de la copie. |
@@ -154,6 +176,8 @@ Le patient dispose de son propre espace. Il y consulte ses repas du jour et de l
 | RG21 | L'inscription en ligne est réservée aux personnes **majeures** (18 ans et plus le jour de l'inscription). Un mineur est inscrit à la clinique par un nutritionniste ; le formulaire l'explique et donne le téléphone de la clinique. |
 | RG22 | Une personne inscrite en ligne n'a **pas de nutritionniste** tant que le chef n'en a pas choisi un (`patient.nutritionniste_id` NULL). L'inscription crée, dans **une** transaction, les lignes `utilisateur` et `patient` (avec la date du consentement) et une `demande` de type `inscription` (nutritionniste souhaité facultatif, motif facultatif). Le chef la valide en choisissant le nutritionniste (présélection : le souhait), ce qui écrit la première ligne d'`affectation` avec la décision (logique de RG20), ou la refuse avec une réponse obligatoire (compte conservé, en consultation). Pendant l'attente : aucun nutritionniste ne voit le dossier (RG15 : `peutGererPatient()` faux), aucun programme ne peut être créé, le patient n'écrit pas de nouvelle demande, et l'affectation directe par le chef est remplacée par la validation de l'inscription. |
 | RG23 | Protections de l'inscription en ligne, sans serveur de courrier : champ piège invisible (rempli = refus) ; formulaire refusé s'il est envoyé moins de **3 secondes** après son affichage (heure gardée en session) ; au plus **3 inscriptions par heure** et par adresse IP (comptées sur `demande.adresse_ip`) ; e-mail unique, avec un message clair. |
+| RG24 | La **date d'acceptation** du programme par le patient est enregistrée (`programme.date_acceptation`). Les repas datés d'**avant** ce jour ne comptent pas dans l'adhésion (RG13) et ne peuvent pas être suivis (RG12) ; ils sont affichés « Avant l'acceptation ». La base refuse un programme `actif` ou `terminé` sans date d'acceptation (contrainte CHECK). |
+| RG25 | Un patient a au plus **un** programme `propose` à la fois. Le patient répond au tour qu'il a lu : une réponse à un tour périmé (proposition retirée ou reproposée entre-temps) est refusée. Une réponse par tour (`UNIQUE(programme_id, numero_tour)`). |
 
 ### 3.10 Demandes des patients au nutritionniste chef (phase 8A, demande de l'encadrante)
 
@@ -295,7 +319,9 @@ nutrition/
 - **`Nutriment`** : code, nom, unité, principal.
 - **`Recette`**, **`CategorieRecette`**, **`Ingredient`** (association Recette–Aliment, avec la quantité). Méthodes clés : `Recette::calculerApports()` et `Recette::calculerApportsParPortion()`.
 - **`ApportsNutritionnels`** : objet-valeur qui contient les valeurs par nutriment. Méthodes : `ajouter()`, `multiplier()`, `diviser()`, `estComplet()`. Il est utilisé pour les ingrédients, les recettes, les repas et les journées.
-- **`Programme`** : patient, nutritionniste, dates, objectifs, statut. Méthodes : `getRepasDuJour()`, `calculerApportsJour()`, `calculerTauxAdhesion()`, `copierJour()`, `copierSemaine()`, `activer()`.
+- **`Programme`** : patient, nutritionniste, dates, objectifs, statut, date de proposition, date d'acceptation, numéro du tour. Méthodes : `getRepasDuJour()`, `calculerApportsJour()`, `calculerTauxAdhesion()`, `copierJour()`, `copierSemaine()`, et (phase 8C, à la place de `activer()`) `proposer()`, `retirerProposition()`, `accepter(Patient, tour, avis)`, `demanderModifications(Patient, tour, commentaire, avis)`, `getDebutSuivi()` (RG24).
+- **`RetourProgramme`** (phase 8C) : réponse du patient à un tour (décision, commentaire, date) et ses avis. Méthodes : `enregistrer()` (dans la transaction de `accepter()` / `demanderModifications()`), `pourProgramme()`, `getAvisParRepas()`.
+- **`AvisRepas`** (phase 8C) : plat signalé, avec l'instantané du repas et le motif. Méthodes : `depuisRepas()`, `erreurMotif()`, `enregistrer()`, `pourPatient()`, `recettesRefuseesPar()`.
 - **`RepasProgramme`** : date, type de repas, recette, portions.
 - **`SuiviRepas`** : statut (réalisé, partiel, non réalisé), commentaire, date de saisie.
 - **`TableauDeBord`** (ajoutée en phase 7, non persistante) : indicateurs du tableau de bord pour un périmètre (les patients d'un nutritionniste, ou toute la clinique).
@@ -322,11 +348,13 @@ nutrition/
 | `categorie_recette` | id, nom |
 | `recette` | id, nom, categorie_id, origine (`traditionnelle`, `moderne`), description, instructions, nb_portions, temps_preparation, auteur_id, date_creation, date_modification |
 | `ingredient` | id, recette_id, aliment_id, quantite, ordre |
-| `programme` | id, patient_id, nutritionniste_id, titre, date_debut, date_fin, objectif_energie, objectif_proteines, objectif_glucides, objectif_lipides, statut, remarques, date_creation |
+| `programme` | id, patient_id, nutritionniste_id, titre, date_debut, date_fin, objectif_energie, objectif_proteines, objectif_glucides, objectif_lipides, statut (`brouillon`, `propose`, `a_revoir`, `actif`, `termine`), remarques, date_creation, date_proposition, date_acceptation, numero_tour (8C) |
 | `repas_programme` | id, programme_id, date_repas, type_repas (`petit_dejeuner`, `dejeuner`, `collation`, `diner`), recette_id, nb_portions, remarque — UNIQUE(programme_id, date_repas, type_repas, recette_id) (RG16) |
 | `suivi_repas` | id, repas_programme_id (unique), statut (`realise`, `partiel`, `non_realise`), commentaire, date_saisie |
 | `demande` (8A) | id, patient_id, type (`changement_nutritionniste`, `signalement`, `autre`, `inscription` en 8B), motif, nutritionniste_souhaite_id, statut (`en_attente`, `acceptee`, `refusee`), reponse, traitee_par, date_creation, date_traitement, adresse_ip (8B, inscriptions seulement : RG23) |
 | `affectation` (8A) | id, patient_id, ancien_nutritionniste_id (NULL à la création), nouveau_nutritionniste_id, date_affectation, effectuee_par, demande_id (NULL = décision directe), note (note interne du chef) |
+| `retour_programme` (8C) | id, patient_id, programme_id (NULL si le programme a été supprimé : ON DELETE SET NULL), numero_tour, decision (`accepte`, `modifications_demandees`), commentaire, date_retour — UNIQUE(programme_id, numero_tour) |
+| `avis_repas` (8C) | id, retour_id (CASCADE), repas_programme_id (NULL, ON DELETE SET NULL), recette_id (NULL, SET NULL), recette_nom, date_repas, type_repas (instantané), motif, precision_motif (obligatoire pour `autre` ; « precision » est un mot réservé de MySQL) |
 
 ---
 
@@ -390,6 +418,7 @@ Les recettes sont saisies avec des quantités standard estimées, **à faire val
 - Diagramme de **classes**, cohérent avec la section 6.3 et le code.
 - Diagrammes de **séquence** : authentification, création d'une recette avec calcul des apports, élaboration d'un programme, marquage d'un repas comme réalisé, demande de changement de nutritionniste acceptée par le chef (phase 8A, avec la transaction), inscription en ligne puis validation par le chef (phase 8B, `sequence_inscription.puml`).
 - Phase 8B : acteur « Visiteur » (cas « Consulter la page d'accueil », « S'inscrire en ligne ») et cas « Valider une inscription » du chef.
+- Phase 8C : diagramme d'**états-transitions** d'un programme (`etats_programme.puml`, avec les gardes et l'acteur de chaque transition) ; séquence `sequence_acceptation_programme.puml` ; la séquence d'élaboration se termine par la proposition (plus d'activation) ; cas d'utilisation « Examiner un programme proposé », « Accepter le programme », « Demander des modifications » (patient), « Proposer un programme », « Traiter les retours du patient » (nutritionniste).
 - Diagramme d'**activité** : calcul des apports d'une recette.
 - **Modèle relationnel** dérivé du diagramme de classes (section 6.4).
 

@@ -2300,3 +2300,138 @@ a.carte-historique:focus {
     color: var(--texte-doux);
     font-style: italic;
 }
+
+/* ---------- 17. Proposition et acceptation des programmes (phase 8C) ---------- */
+
+/* Badges des nouveaux statuts du programme. */
+.badge-programme-propose {
+    background: #E6F0FA;
+    color: #1F4E79;
+}
+
+.badge-programme-a_revoir {
+    background: var(--ambre-clair);
+    color: var(--ambre-fonce);
+    border: 1px solid var(--ambre);
+}
+
+/* Éditeur : bandeau d'état (en attente de réponse / à revoir). */
+.bandeau-etat-programme {
+    border-radius: 10px;
+    padding: .65rem .9rem;
+    font-size: .9rem;
+}
+
+.bandeau-etat-propose {
+    background: #E6F0FA;
+    color: #1F4E79;
+}
+
+.bandeau-etat-a-revoir {
+    background: var(--ambre-clair);
+    color: #7A4F12;
+    border: 1px solid var(--ambre);
+}
+
+/* Éditeur : plat signalé par le patient (programme à revoir). */
+.grille-programme .repas-avis {
+    border-left: 4px solid var(--ambre);
+    background: var(--ambre-clair);
+}
+
+.repas-avis-texte {
+    display: block;
+    font-size: .78rem;
+    color: #7A4F12;
+}
+
+.repas-avis-texte .bi {
+    color: var(--ambre-fonce);
+}
+
+/* Fenêtre « Ajouter une recette » : recette déjà refusée par ce patient. */
+.badge-deja-refuse {
+    display: inline-block;
+    margin-top: .25rem;
+    background: var(--ambre-clair);
+    color: #7A4F12;
+    border: 1px solid var(--ambre);
+    font-weight: 600;
+    white-space: normal;
+    text-align: left;
+}
+
+/* Panneau « Retours du patient » et historique des propositions. */
+.panneau-retours {
+    border-left: 4px solid var(--ambre);
+}
+
+.liste-avis,
+.historique-propositions {
+    padding-left: 1.2rem;
+}
+
+.liste-avis li,
+.historique-propositions li {
+    margin-bottom: .4rem;
+}
+
+/* Espace patient : bandeau « Votre nutritionniste vous propose un programme ». */
+.bandeau-proposition {
+    border-left: 4px solid var(--vert);
+    background: #fff;
+}
+
+.bandeau-proposition-attente {
+    border-left-color: var(--ambre);
+}
+
+/* Espace patient : repas signalé (« Ce plat ne me convient pas »). */
+.repas-propose.repas-signale {
+    border-color: var(--ambre);
+    background: var(--ambre-clair);
+}
+
+.badge-signalement {
+    background: var(--ambre);
+    color: #1F2A24;
+}
+
+.texte-signalement {
+    color: #7A4F12;
+}
+
+.btn-signaler {
+    min-height: 44px;   /* grande zone de toucher sur téléphone */
+    /* Texte brun foncé sur fond blanc : contraste suffisant (le jaune de Bootstrap était trop pâle). */
+    --bs-btn-color: #7A4F12;
+    --bs-btn-border-color: var(--ambre);
+    --bs-btn-hover-color: #1F2A24;
+    --bs-btn-hover-bg: var(--ambre);
+    --bs-btn-hover-border-color: var(--ambre);
+    --bs-btn-active-color: #1F2A24;
+    --bs-btn-active-bg: var(--ambre);
+    --bs-btn-active-border-color: var(--ambre-fonce);
+}
+
+.choix-motif {
+    padding-top: .35rem;
+    padding-bottom: .35rem;
+}
+
+.choix-motif .form-check-input {
+    width: 1.25em;
+    height: 1.25em;
+}
+
+.reponse-proposition {
+    border-top: 4px solid var(--vert);
+}
+
+.liste-signalements {
+    padding-left: 1.2rem;
+}
+
+/* Onglet « Suivi » : repas avant l'acceptation du programme (RG24, non suivis). */
+.puce-suivi-avant { background: var(--hachures); border: 1px solid var(--suivi-sans); }
+.pastille-suivi-avant { background: #F3F5F4; border-color: var(--suivi-sans); color: var(--texte-doux); font-style: italic; }
