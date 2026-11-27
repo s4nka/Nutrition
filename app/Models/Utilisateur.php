@@ -29,7 +29,7 @@ abstract class Utilisateur extends Model
      * d'inscription en ligne (NULL si son dossier a été créé à la clinique).
      */
     protected const SQL_SELECTION = "SELECT u.id, u.nom, u.prenom, u.email, u.mot_de_passe, u.role, u.actif,
-            u.date_creation, u.derniere_connexion,
+            u.date_creation, u.derniere_connexion, u.tour_vu_le,
             n.telephone AS nutritionniste_telephone, n.specialite,
             p.nutritionniste_id, p.sexe, p.date_naissance, p.telephone AS patient_telephone,
             p.taille_cm, p.poids_kg, p.niveau_activite, p.objectif, p.allergies, p.notes, p.date_consentement,
@@ -47,6 +47,8 @@ abstract class Utilisateur extends Model
     protected bool $actif = true;
     protected ?string $dateCreation = null;
     protected ?string $derniereConnexion = null;
+    /** Phase 8F : date à laquelle la visite guidée a été vue ou passée (null = à montrer). */
+    protected ?string $tourVuLe = null;
 
     // ------------------------------------------------------------------
     // Méthodes que chaque sous-classe doit définir
@@ -133,6 +135,7 @@ abstract class Utilisateur extends Model
         $this->actif = (bool) $ligne['actif'];
         $this->dateCreation = $ligne['date_creation'] ?? null;
         $this->derniereConnexion = $ligne['derniere_connexion'] ?? null;
+        $this->tourVuLe = $ligne['tour_vu_le'] ?? null;
     }
 
     // ------------------------------------------------------------------
@@ -291,5 +294,30 @@ abstract class Utilisateur extends Model
     public function getDerniereConnexion(): ?string
     {
         return $this->derniereConnexion;
+    }
+
+    // ------------------------------------------------------------------
+    // Visite guidée (phase 8F)
+    // ------------------------------------------------------------------
+
+    public function getTourVuLe(): ?string
+    {
+        return $this->tourVuLe;
+    }
+
+    /** Vrai si la visite guidée a déjà été vue ou passée : elle n'est montrée qu'une fois. */
+    public function aVuLeTour(): bool
+    {
+        return $this->tourVuLe !== null;
+    }
+
+    /**
+     * Note que la visite guidée a été vue (terminée ou passée). La première date est conservée :
+     * appeler la méthode deux fois ne change rien.
+     */
+    public function marquerTourVu(): void
+    {
+        self::executer('UPDATE utilisateur SET tour_vu_le = COALESCE(tour_vu_le, NOW()) WHERE id = ?', [$this->id]);
+        $this->tourVuLe = $this->tourVuLe ?? date('Y-m-d H:i:s');
     }
 }

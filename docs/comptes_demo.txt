@@ -1,0 +1,11 @@
+Mot de passe pour tous : Demo@2026
+
+chef@nutrition.dz        Dr Amina Benali - nutritionniste chef
+k.haddad@nutrition.dz    Karim Haddad - nutritionniste
+s.meziane@nutrition.dz   Sarah Meziane - nutritionniste
+
+y.boudiaf@patient.dz     Yasmine Boudiaf - patiente
+r.belkacem@patient.dz    Rachid Belkacem - patient
+m.cherif@patient.dz      Mohamed Cherif - patient
+l.hamidi@patient.dz      Lina Hamidi - patiente
+f.mansouri@patient.dz    Fatima Zohra Mansouri - patiente

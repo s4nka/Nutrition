@@ -84,6 +84,21 @@ final class CompteController extends Controller
     }
 
     /**
+     * Phase 8F : le patient a terminé ou passé la visite guidée de son espace (POST, jeton CSRF).
+     * Elle n'est plus jamais montrée ensuite (date enregistrée dans utilisateur.tour_vu_le).
+     */
+    public function tourVuJson(): void
+    {
+        $this->requirePost();
+        $patient = $this->getUtilisateur();
+        if (!$patient instanceof Patient) {
+            $this->json(['erreur' => 'Accès refusé.'], 403);
+        }
+        $patient->marquerTourVu();
+        $this->json(['ok' => true]);
+    }
+
+    /**
      * @param PatientExclusion[]|null $saisies étiquettes envoyées (réaffichées après une erreur),
      *                                         null = celles enregistrées
      */

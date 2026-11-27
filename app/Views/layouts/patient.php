@@ -79,9 +79,20 @@ if ($enAttente) {
 </nav>
 
 <?php require RACINE . '/app/Views/partials/modal_confirmation.php'; ?>
+<?php
+// Phase 8F : visite guidée, une seule fois, sur « Aujourd'hui » (pas pendant l'attente d'un nutritionniste).
+$avecVisite = $moduleActuel === 'patient/aujourdhui' && !$enAttente
+    && $utilisateurConnecte instanceof Patient && !$utilisateurConnecte->aVuLeTour();
+if ($avecVisite) {
+    require RACINE . '/app/Views/partials/visite_guidee.php';
+}
+?>
 <script src="<?= e(asset('vendor/bootstrap/js/bootstrap.bundle.min.js')) ?>"></script>
 <script src="<?= e(asset('js/app.js')) ?>"></script>
 <script src="<?= e(asset('js/animations.js')) ?>"></script>
+<?php if ($avecVisite): ?>
+    <script src="<?= e(asset('js/visite-guidee.js')) ?>"></script>
+<?php endif; ?>
 <?php foreach ($scripts ?? [] as $script): ?>
     <script src="<?= e(asset($script)) ?>"></script>
 <?php endforeach; ?>

@@ -27,10 +27,11 @@ $ancre = fn (string $id): string => ($surAccueil ? '' : url('accueil/index')) . 
             <img src="<?= e(asset('img/logo.svg')) ?>" alt="" width="36" height="36">
             <span><?= e(APP_NAME) ?></span>
         </a>
-        <nav class="menu-public d-none d-lg-flex" aria-label="Sections de la page d'accueil">
-            <a href="<?= e($ancre('services')) ?>">Nos services</a>
-            <a href="<?= e($ancre('fonctionnement')) ?>">Comment ça marche</a>
-            <a href="<?= e($ancre('equipe')) ?>">Notre équipe</a>
+        <nav class="menu-public d-none d-xl-flex" aria-label="Sections de la page d'accueil">
+            <a href="<?= e($ancre('calcul')) ?>">Le calcul</a>
+            <a href="<?= e($ancre('fonctionnalites')) ?>">Fonctionnalités</a>
+            <a href="<?= e($ancre('equipe')) ?>">Équipe</a>
+            <a href="<?= e($ancre('questions')) ?>">Questions</a>
             <a href="<?= e($ancre('contact')) ?>">Contact</a>
         </nav>
         <div class="ms-auto d-flex align-items-center gap-2">

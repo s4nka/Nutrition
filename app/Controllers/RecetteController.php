@@ -187,6 +187,21 @@ final class RecetteController extends Controller
     }
 
     /**
+     * Phase 8F : aperçu d'une recette au survol ou au focus de son nom (GET, équipe seulement) :
+     * nom, catégorie, illustration et apports par portion (Vitrine::resume, mêmes calculs que la fiche).
+     * La bibliothèque est partagée par toute l'équipe : aucun contrôle de propriétaire à faire ici.
+     */
+    public function apercuJson(): void
+    {
+        $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        $recette = $id ? Recette::trouverParId($id) : null;
+        if ($recette === null) {
+            $this->json(['erreur' => 'Recette introuvable.'], 404);
+        }
+        $this->json(['recette' => Vitrine::resume($recette)]);
+    }
+
+    /**
      * Totaux en direct pour le formulaire (POST fetch, jeton dans l'en-tête X-CSRF-Token).
      * Utilise exactement les mêmes classes que la fiche recette : aucun calcul en JavaScript.
      * Les lignes incomplètes (sans aliment ou sans quantité valable) sont ignorées.

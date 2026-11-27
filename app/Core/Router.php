@@ -48,6 +48,8 @@ final class Router
         // Pages publiques (phase 8B) : présentation de la clinique et inscription en ligne.
         // Un utilisateur déjà connecté est renvoyé vers sa page d'accueil (dans le contrôleur).
         'accueil/index' => [AccueilController::class, 'index', self::PUBLIQUE],
+        // Phase 8F : plats de la bibliothèque et apports par portion (démonstration de la page d'accueil).
+        'accueil/plats-json' => [AccueilController::class, 'platsJson', self::PUBLIQUE],
         'inscription/formulaire' => [InscriptionController::class, 'formulaire', self::PUBLIQUE],
         'inscription/enregistrer' => [InscriptionController::class, 'enregistrer', self::PUBLIQUE],
 
@@ -60,6 +62,8 @@ final class Router
         'compte/mot-de-passe' => [CompteController::class, 'motDePasse', [self::CHEF, self::NUTRITIONNISTE, self::PATIENT]],
         // Phase 8D : le patient déclare SES allergies et exclusions dans « Mon compte ».
         'compte/exclusions' => [CompteController::class, 'exclusions', [self::PATIENT]],
+        // Phase 8F : visite guidée de l'espace patient vue ou passée.
+        'compte/tour-vu-json' => [CompteController::class, 'tourVuJson', [self::PATIENT]],
 
         // Phase 8D : suggestions de la saisie par étiquettes (familles d'allergènes puis aliments).
         // Utilisateurs connectés, et visiteur qui a ouvert le formulaire d'inscription : la route est

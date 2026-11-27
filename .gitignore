@@ -17,3 +17,7 @@ database/data/
 # Éditeurs
 .vscode/
 .idea/
+
+# Cache des pages publiques (phase 8F)
+cache/*
+!cache/.htaccess

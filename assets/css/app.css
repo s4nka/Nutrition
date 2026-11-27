@@ -4820,3 +4820,1731 @@ a.carte:hover,
         background: rgba(255, 255, 255, .35);
     }
 }
+
+/* ==========================================================================
+   20. Page d'accueil interactive (phase 8F)
+   Mêmes règles que le §19 : transform et opacity, durées et courbes en variables,
+   mouvement réduit respecté (§20.9). Sans JavaScript, tout reste lisible.
+   ========================================================================== */
+
+:root {
+    --macro-proteines: #2A9D8F;
+    --macro-glucides: #E8A33D;
+    --macro-lipides: #E07A5F;
+}
+
+/* --- 20.1 Hero et démonstration --- */
+.hero-demo {
+    padding: 2.5rem 0 4rem;
+}
+
+@media (min-width: 992px) {
+    .hero-demo {
+        padding: 3.5rem 0 5rem;
+        min-height: calc(100vh - 64px);
+        display: flex;
+        align-items: center;
+    }
+}
+
+.tache-4 {
+    width: 300px;
+    height: 300px;
+    bottom: 10%;
+    right: 30%;
+    background: #BFE3F0;
+    opacity: .35;
+    animation: derive1 30s ease-in-out infinite alternate-reverse;
+}
+
+/* Titre du hero : plus compact que celui de la phase 8E (la démonstration occupe la colonne de droite). */
+.hero-demo .hero-titre {
+    font-size: clamp(2rem, 4.2vw, 3rem);
+}
+
+.menu-public a {
+    white-space: nowrap;
+}
+
+/* Fin du titre qui change : le mot sort vers le haut, le suivant arrive par le bas. */
+.mot-tournant {
+    white-space: nowrap;
+}
+
+.mot-tournant-texte {
+    display: inline-block;
+    transition: transform 300ms var(--courbe-sortie), opacity 300ms ease;
+}
+
+.mot-tournant-texte.mot-sortie {
+    transform: translateY(-55%);
+    opacity: 0;
+}
+
+.mot-tournant-texte.mot-entree {
+    transform: translateY(55%);
+    opacity: 0;
+    transition: none;
+}
+
+.demo-assiette {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    padding: 1.25rem;
+    border-radius: var(--rayon-lg);
+    background: var(--surface-verre);
+    backdrop-filter: blur(14px);
+    box-shadow: var(--ombre-3);
+    max-width: 560px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+/* Lumière qui suit la souris (position donnée par accueil.js dans --x et --y). */
+.projecteur {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: -1;
+    width: 380px;
+    height: 380px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(232, 163, 61, .22), rgba(63, 162, 115, .1) 45%, transparent 70%);
+    transform: translate(calc(var(--x, 50%) - 190px), calc(var(--y, 0px) - 190px));
+    opacity: 0;
+    transition: opacity var(--duree-lente) ease;
+    pointer-events: none;
+}
+
+.demo-assiette:hover .projecteur,
+[data-lumiere]:hover::before {
+    opacity: 1;
+}
+
+.demo-entete {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .5rem;
+    margin-bottom: .8rem;
+}
+
+.demo-titre {
+    font-size: 1.15rem;
+    font-weight: 900;
+    margin: 0;
+    color: var(--vert-fonce);
+}
+
+.demo-titre .bi {
+    color: var(--ambre);
+}
+
+.demo-badge {
+    background: var(--vert-clair);
+    color: var(--vert-fonce);
+    font-weight: 800;
+}
+
+.demo-choix {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    margin-bottom: .6rem;
+}
+
+.puce-plat {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .3rem .7rem .3rem .35rem;
+    border: 2px solid var(--bordure);
+    border-radius: var(--rayon-pilule);
+    background: var(--surface);
+    color: var(--texte);
+    font-weight: 700;
+    font-size: .88rem;
+    transition: transform var(--duree-rapide) var(--courbe-sortie), border-color var(--duree-rapide) ease,
+        background-color var(--duree-rapide) ease;
+}
+
+.puce-plat img {
+    border-radius: 50%;
+    transition: transform var(--duree) var(--courbe-ressort);
+}
+
+.puce-plat:hover {
+    transform: translateY(-2px);
+    border-color: var(--vert-moyen);
+}
+
+.puce-plat:hover img {
+    transform: rotate(-12deg) scale(1.1);
+}
+
+.puce-plat.active {
+    border-color: var(--vert);
+    background: var(--vert-clair);
+    color: var(--vert-fonce);
+}
+
+.demo-select {
+    max-width: 100%;
+    margin-bottom: 1rem;
+}
+
+.demo-corps {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    gap: 1rem;
+    align-items: center;
+    margin-bottom: 1rem;
+}
+
+.demo-illustration {
+    width: 120px;
+    height: 120px;
+}
+
+.demo-illustration-change {
+    animation: platArrive var(--duree-lente) var(--courbe-ressort);
+}
+
+@keyframes platArrive {
+    from { transform: scale(.7) rotate(-20deg); opacity: 0; }
+}
+
+.demo-nom {
+    font-size: 1.15rem;
+    font-weight: 900;
+    line-height: 1.2;
+}
+
+.demo-categorie {
+    font-size: .85rem;
+    color: var(--texte-doux);
+}
+
+.demo-curseur {
+    accent-color: var(--vert);
+}
+
+.demo-resultats {
+    display: grid;
+    grid-template-columns: 136px 1fr;
+    gap: 1rem;
+    align-items: center;
+    padding: 1rem;
+    border-radius: var(--rayon);
+    background: var(--surface-2);
+}
+
+.anneau-macros {
+    position: relative;
+    width: 136px;
+    height: 136px;
+}
+
+.anneau-macros svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+}
+
+.anneau-macros circle {
+    fill: none;
+    stroke-width: 11;
+}
+
+.anneau-macros-fond {
+    stroke: var(--neutre-clair);
+}
+
+.anneau-macros-part {
+    transition: stroke-dasharray 600ms var(--courbe-sortie), stroke-dashoffset 600ms var(--courbe-sortie);
+}
+
+.part-proteines { stroke: var(--macro-proteines); }
+.part-glucides { stroke: var(--macro-glucides); }
+.part-lipides { stroke: var(--macro-lipides); }
+
+.anneau-macros-centre {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.anneau-macros-valeur {
+    font-size: 1.75rem;
+    font-weight: 900;
+    color: var(--vert-fonce);
+    font-variant-numeric: tabular-nums;
+}
+
+.anneau-macros-unite {
+    font-size: .8rem;
+    font-weight: 800;
+    color: var(--texte-doux);
+}
+
+.demo-macros {
+    margin: 0;
+    display: grid;
+    gap: .5rem;
+}
+
+.demo-macro {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: .5rem;
+    padding-bottom: .4rem;
+    border-bottom: 1px dashed var(--bordure);
+}
+
+.demo-macro:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+.demo-macro dt {
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+}
+
+.demo-macro dd {
+    margin: 0;
+    font-weight: 800;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+.point-macro {
+    width: .7rem;
+    height: .7rem;
+    border-radius: 3px;
+}
+
+.macro-proteines .point-macro { background: var(--macro-proteines); }
+.macro-glucides .point-macro { background: var(--macro-glucides); }
+.macro-lipides .point-macro { background: var(--macro-lipides); }
+
+.demo-part {
+    display: block;
+    font-size: .75rem;
+    font-weight: 600;
+    color: var(--texte-doux);
+}
+
+.demo-note {
+    margin-top: .75rem;
+    color: var(--texte-doux);
+}
+
+@media (max-width: 420px) {
+    .demo-corps {
+        grid-template-columns: 84px 1fr;
+    }
+
+    .demo-illustration {
+        width: 84px;
+        height: 84px;
+    }
+
+    .demo-resultats {
+        grid-template-columns: 1fr;
+        justify-items: center;
+    }
+
+    .demo-macros {
+        width: 100%;
+    }
+}
+
+/* --- 20.2 « Du plat aux chiffres » --- */
+/* Par défaut (téléphone, mouvement réduit, sans JavaScript) : légendes puis 4 blocs empilés. */
+.histoire-scene {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);   /* le tableau ne doit pas élargir la page sur téléphone */
+    gap: 1.5rem;
+}
+
+.histoire-legendes {
+    display: grid;
+    gap: .75rem;
+    margin: 0;
+}
+
+.histoire-legendes li {
+    display: flex;
+    gap: .75rem;
+    align-items: flex-start;
+    transition: opacity var(--duree) ease, transform var(--duree) var(--courbe-sortie);
+}
+
+.histoire-numero {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: 2.1rem;
+    height: 2.1rem;
+    border-radius: 50%;
+    background: var(--vert-clair);
+    color: var(--vert-fonce);
+    font-weight: 900;
+    transition: transform var(--duree) var(--courbe-ressort), background-color var(--duree) ease, color var(--duree) ease;
+}
+
+.histoire-etapes {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+/* Étape 3 sur téléphone : tableau plus compact, défilement horizontal dans la carte seulement. */
+.histoire-etape[data-etape="3"] {
+    overflow-x: auto;
+}
+
+@media (max-width: 575.98px) {
+    .histoire-tableau {
+        font-size: .8rem;
+    }
+
+    .histoire-tableau > :not(caption) > * > * {
+        padding: .45rem .35rem;
+    }
+}
+
+.histoire-etape {
+    padding: 1.25rem;
+    border-radius: var(--rayon-lg);
+    background: var(--surface);
+    border: 1px solid var(--bordure);
+    box-shadow: var(--ombre-1);
+}
+
+.histoire-plat {
+    text-align: center;
+}
+
+.histoire-plat img {
+    width: 180px;
+    height: 180px;
+}
+
+.histoire-plat-nom {
+    font-size: 1.2rem;
+    font-weight: 900;
+    margin: .5rem 0 .2rem;
+}
+
+.histoire-ingredients {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: .5rem;
+    margin: 0;
+}
+
+.histoire-ingredients li {
+    display: inline-flex;
+    gap: .4rem;
+    align-items: baseline;
+    padding: .4rem .8rem;
+    border-radius: var(--rayon-pilule);
+    background: var(--ambre-clair);
+    border: 1px solid var(--ambre-bord);
+}
+
+.ingredient-nom {
+    font-weight: 700;
+}
+
+.ingredient-quantite {
+    font-weight: 900;
+    color: var(--ambre-texte);
+    font-variant-numeric: tabular-nums;
+}
+
+.histoire-tableau {
+    font-variant-numeric: tabular-nums;
+}
+
+.histoire-tableau td {
+    white-space: nowrap;
+}
+
+.histoire-tableau th[scope="row"] {
+    font-weight: 700;
+}
+
+.histoire-autres th,
+.histoire-autres td {
+    color: var(--texte-doux);
+}
+
+.histoire-total {
+    text-align: center;
+}
+
+.histoire-total-ligne {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: .25rem;
+}
+
+.histoire-total-libelle {
+    font-weight: 800;
+    color: var(--texte-doux);
+    text-transform: uppercase;
+    letter-spacing: .04em;
+    font-size: .8rem;
+}
+
+.histoire-total-valeur {
+    font-size: 2.2rem;
+    font-weight: 900;
+    color: var(--vert-fonce);
+    font-variant-numeric: tabular-nums;
+}
+
+.histoire-portion .histoire-total-valeur {
+    font-size: 3rem;
+    background: var(--degrade-primaire);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.histoire-division {
+    display: inline-block;
+    margin: .25rem 0 .5rem;
+    padding: .3rem 1rem;
+    border-radius: var(--rayon-pilule);
+    background: var(--degrade-safran);
+    color: var(--texte-sur-ambre);
+    font-weight: 900;
+}
+
+/* Grand écran avec JavaScript : la scène reste fixe, le défilement fait avancer les étapes. */
+.histoire-active .histoire-piste {
+    height: 360vh;
+}
+
+.histoire-active .histoire-scene {
+    position: sticky;
+    top: 70px;
+    height: calc(100vh - 90px);
+    grid-template-columns: 360px 1fr;
+    align-items: center;
+    gap: 3rem;
+}
+
+/* Légende active : carte blanche et numéro en couleur (les autres restent lisibles, sans transparence). */
+.histoire-legendes li {
+    padding: .6rem .75rem;
+    border-radius: var(--rayon);
+    color: var(--texte-doux);
+}
+
+.histoire-legendes strong {
+    color: var(--texte);
+}
+
+.histoire-active .histoire-etapes {
+    position: relative;
+    height: min(560px, 72vh);
+}
+
+.histoire-active .histoire-etape {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    padding: 2rem;
+    opacity: 0;
+    transform: translateY(32px) scale(.98);
+    transition: opacity var(--duree-lente) ease, transform var(--duree-lente) var(--courbe-sortie);
+    pointer-events: none;
+    box-shadow: var(--ombre-2);
+}
+
+.histoire-active .histoire-plat img {
+    width: 260px;
+    height: 260px;
+}
+
+/* Étape active (data-etape-active posé sur la section par accueil.js). */
+[data-etape-active="1"] [data-etape="1"],
+[data-etape-active="2"] [data-etape="2"],
+[data-etape-active="3"] [data-etape="3"],
+[data-etape-active="4"] [data-etape="4"] {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+}
+
+[data-etape-active="1"] [data-legende="1"],
+[data-etape-active="2"] [data-legende="2"],
+[data-etape-active="3"] [data-legende="3"],
+[data-etape-active="4"] [data-legende="4"] {
+    background: var(--surface);
+    box-shadow: var(--ombre-1);
+    color: var(--texte);
+    transform: translateX(6px);
+}
+
+[data-etape-active="1"] [data-legende="1"] .histoire-numero,
+[data-etape-active="2"] [data-legende="2"] .histoire-numero,
+[data-etape-active="3"] [data-legende="3"] .histoire-numero,
+[data-etape-active="4"] [data-legende="4"] .histoire-numero {
+    background: var(--degrade-primaire);
+    color: #fff;
+    transform: scale(1.12);
+}
+
+/* Étape 2 : les ingrédients jaillissent du plat, l'un après l'autre. */
+.histoire-active .histoire-ingredients li {
+    opacity: 0;
+    transform: translateY(60px) scale(.4);
+    transition: opacity var(--duree-lente) ease, transform 500ms var(--courbe-ressort);
+    transition-delay: calc(var(--i, 0) * 45ms);
+}
+
+[data-etape-active="2"] [data-etape="2"] .histoire-ingredients li {
+    opacity: 1;
+    transform: none;
+}
+
+/* Étape 3 : les lignes du calcul glissent depuis la gauche. */
+.histoire-active .histoire-tableau tbody tr {
+    opacity: 0;
+    transform: translateX(-40px);
+    transition: opacity var(--duree-lente) ease, transform var(--duree-lente) var(--courbe-sortie);
+    transition-delay: calc(var(--i, 0) * 70ms);
+    animation: none;
+}
+
+[data-etape-active="3"] [data-etape="3"] .histoire-tableau tbody tr {
+    opacity: 1;
+    transform: none;
+}
+
+/* Étape 4 : la division apparaît, puis la portion. */
+.histoire-active .histoire-division,
+.histoire-active .histoire-portion {
+    opacity: 0;
+    transform: scale(.8);
+    transition: opacity var(--duree-lente) ease, transform var(--duree-lente) var(--courbe-ressort);
+}
+
+.histoire-active .histoire-division { transition-delay: 500ms; }
+.histoire-active .histoire-portion { transition-delay: 800ms; }
+
+[data-etape-active="4"] .histoire-division,
+[data-etape-active="4"] .histoire-portion {
+    opacity: 1;
+    transform: none;
+}
+
+/* --- 20.3 Grille « bento » --- */
+.bento {
+    display: grid;
+    gap: 1rem;
+    grid-template-columns: 1fr;
+}
+
+@media (min-width: 768px) {
+    .bento {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (min-width: 1200px) {
+    .bento {
+        grid-template-columns: repeat(4, 1fr);
+        grid-auto-flow: dense;
+    }
+
+    .bento-haute {
+        grid-row: span 2;
+    }
+
+    .bento-large {
+        grid-column: span 2;
+    }
+}
+
+.bento-carte {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    padding: 1.25rem;
+    border-radius: var(--rayon-lg);
+    background: var(--surface);
+    border: 1px solid var(--bordure);
+    box-shadow: var(--ombre-1);
+    transition: transform var(--duree) var(--courbe-sortie), box-shadow var(--duree) var(--courbe-sortie);
+}
+
+/* Lumière qui suit la souris (accueil.js) et légère montée au survol. */
+[data-lumiere]::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: -1;
+    width: 320px;
+    height: 320px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(63, 162, 115, .16), transparent 65%);
+    transform: translate(calc(var(--x, 50%) - 160px), calc(var(--y, 0px) - 160px));
+    opacity: 0;
+    transition: opacity var(--duree-lente) ease;
+    pointer-events: none;
+}
+
+.bento-carte:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--ombre-3), 0 0 0 1px rgba(63, 162, 115, .25);
+}
+
+.bento-apercu {
+    position: relative;
+    flex-grow: 1;
+    min-height: 130px;
+    margin-bottom: 1rem;
+    padding: 1rem;
+    border-radius: var(--rayon);
+    background: var(--surface-2);
+    border: 1px solid var(--bordure);
+    overflow: hidden;
+}
+
+.bento-titre {
+    font-size: 1.05rem;
+    font-weight: 900;
+    margin-bottom: .3rem;
+}
+
+.bento-texte {
+    margin: 0;
+    font-size: .92rem;
+    color: var(--texte-doux);
+}
+
+/* Miniature 1 : journée du patient (anneau qui se remplit, dernier repas coché). */
+.apercu-journee {
+    display: grid;
+    grid-template-columns: 90px 1fr;
+    gap: .75rem;
+    align-items: center;
+    align-content: center;
+}
+
+.apercu-anneau {
+    width: 90px;
+    height: 90px;
+    transform: rotate(-90deg);
+}
+
+.apercu-compte {
+    display: inline-block;
+    height: 1.2em;
+    overflow: hidden;
+    line-height: 1.2em;
+    vertical-align: bottom;
+}
+
+.apercu-compte-pile {
+    display: flex;
+    flex-direction: column;
+}
+
+.en-vue .apercu-compte-pile {
+    animation: compteJournee 300ms var(--courbe-sortie) 1.5s forwards;
+}
+
+@keyframes compteJournee {
+    to { transform: translateY(-1.2em); }
+}
+
+.apercu-anneau circle,
+.mini-anneau circle {
+    fill: none;
+    stroke-width: 10;
+    stroke-linecap: round;
+}
+
+.apercu-anneau .fond,
+.mini-anneau .fond {
+    stroke: var(--vert-clair);
+}
+
+.apercu-anneau .valeur,
+.mini-anneau .valeur {
+    stroke: var(--vert);
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+}
+
+.en-vue .apercu-anneau .valeur {
+    animation: anneauApercu 2.2s var(--courbe-sortie) forwards;
+}
+
+@keyframes anneauApercu {
+    0% { stroke-dashoffset: 100; }
+    50% { stroke-dashoffset: 25; }
+    70% { stroke-dashoffset: 25; }
+    100% { stroke-dashoffset: 0; stroke: var(--ambre); }
+}
+
+.apercu-anneau-zone {
+    position: relative;
+    width: 90px;
+    height: 90px;
+}
+
+.apercu-anneau-texte {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-weight: 900;
+    color: var(--texte-doux);
+    font-size: .9rem;
+}
+
+.apercu-repas {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: .35rem;
+    grid-column: 1 / -1;
+}
+
+.apercu-repas li {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    padding: .4rem .6rem;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--bordure);
+    font-size: .85rem;
+    font-weight: 700;
+}
+
+.apercu-coche {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.4rem;
+    height: 1.4rem;
+    border-radius: 50%;
+    background: var(--vert-bouton);
+    color: #fff;
+    font-size: .8rem;
+}
+
+.apercu-repas .a-cocher .apercu-coche {
+    opacity: 0;
+    transform: scale(.3);
+}
+
+.en-vue .apercu-repas .a-cocher .apercu-coche {
+    animation: rebondFin var(--duree-lente) var(--courbe-ressort) 1.4s forwards;
+}
+
+@keyframes rebondFin {
+    to { opacity: 1; transform: none; }
+}
+
+/* Miniature 2 : saisie « Arach… » qui devient une étiquette rouge. */
+.apercu-allergie {
+    display: flex;
+    align-items: center;
+}
+
+.apercu-champ {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: .2rem;
+    width: 100%;
+    min-height: 2.8rem;
+    padding: .5rem .75rem;
+    border-radius: var(--rayon-sm);
+    background: var(--surface);
+    border: 2px solid var(--vert);
+    box-shadow: 0 0 0 4px rgba(46, 125, 91, .15);
+    font-weight: 700;
+}
+
+.apercu-frappe {
+    display: inline-block;
+    clip-path: inset(0 100% 0 0);
+}
+
+.en-vue .apercu-frappe {
+    animation: frappe 1.1s steps(5) .3s forwards, disparait 200ms ease 1.9s forwards;
+}
+
+@keyframes frappe {
+    to { clip-path: inset(0 0 0 0); }
+}
+
+@keyframes disparait {
+    to { opacity: 0; }
+}
+
+.apercu-curseur {
+    width: 2px;
+    height: 1.2rem;
+    background: var(--vert);
+    animation: clignote 1s steps(2) infinite;
+}
+
+@keyframes clignote {
+    to { opacity: 0; }
+}
+
+.apercu-etiquette {
+    position: absolute;
+    left: .6rem;
+    display: inline-flex;
+    align-items: center;
+    gap: .3rem;
+    padding: .25rem .65rem;
+    border-radius: var(--rayon-pilule);
+    background: var(--allergie, #B42318);
+    color: #fff;
+    font-size: .82rem;
+    opacity: 0;
+    transform: scale(.5);
+}
+
+.en-vue .apercu-etiquette {
+    animation: rebondFin var(--duree-lente) var(--courbe-ressort) 2s forwards;
+}
+
+[data-bs-theme="dark"] .apercu-etiquette {
+    background: #B42318;
+}
+
+/* Miniature 3 : un plat reçoit un avertissement. */
+.apercu-alerte {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: .6rem;
+}
+
+.apercu-plat {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .5rem .65rem;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--bordure);
+    font-weight: 700;
+    font-size: .9rem;
+}
+
+.apercu-badge-alerte {
+    align-self: flex-start;
+    padding: .3rem .7rem;
+    border-radius: var(--rayon-pilule);
+    background: var(--allergie-fond, #FDECEA);
+    color: var(--allergie, #B42318);
+    border: 1px solid var(--allergie-bord, #F2B8B2);
+    font-weight: 800;
+    font-size: .82rem;
+    opacity: 0;
+    transform: translateY(10px);
+}
+
+.en-vue .apercu-badge-alerte {
+    animation: rebondFin var(--duree-lente) var(--courbe-ressort) .8s forwards, secousse 500ms ease 1.3s;
+}
+
+@keyframes secousse {
+    25% { transform: translateX(-3px); }
+    75% { transform: translateX(3px); }
+}
+
+/* Miniature 4 : grille de la semaine qui se remplit. */
+.apercu-grille {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: .35rem;
+    align-content: center;
+}
+
+.apercu-jour {
+    text-align: center;
+    font-size: .72rem;
+    font-weight: 800;
+    color: var(--texte-doux);
+}
+
+.apercu-case {
+    height: 1.25rem;
+    border-radius: 6px;
+    background: var(--type-fond);
+    border-left: 3px solid var(--type);
+    transform: scale(0);
+}
+
+.apercu-case.type-petit_dejeuner,
+.mini-grille .type-petit_dejeuner,
+.mini-repas .type-petit_dejeuner { --type: var(--repas-petit_dejeuner); --type-fond: var(--repas-petit_dejeuner-fond); }
+.apercu-case.type-dejeuner,
+.mini-grille .type-dejeuner,
+.mini-repas .type-dejeuner { --type: var(--repas-dejeuner); --type-fond: var(--repas-dejeuner-fond); }
+.apercu-case.type-collation,
+.mini-grille .type-collation { --type: var(--repas-collation); --type-fond: var(--repas-collation-fond); }
+.apercu-case.type-diner,
+.mini-grille .type-diner,
+.mini-repas .type-diner { --type: var(--repas-diner); --type-fond: var(--repas-diner-fond); }
+
+.en-vue .apercu-case {
+    animation: caseArrive 350ms var(--courbe-ressort) forwards;
+    animation-delay: calc(var(--i, 0) * 45ms);
+}
+
+@keyframes caseArrive {
+    to { transform: none; }
+}
+
+/* Miniature 5 : barres d'adhésion qui montent. */
+.apercu-barres {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-around;
+    gap: .6rem;
+    height: 140px;
+}
+
+.apercu-barres span {
+    position: relative;
+    flex: 1;
+    max-width: 36px;
+    height: 100%;
+    border-radius: 8px 8px 4px 4px;
+    background: var(--degrade-primaire);
+    transform-origin: bottom;
+    transform: scaleY(0);
+}
+
+.en-vue .apercu-barres span {
+    animation: barreMonte 800ms var(--courbe-sortie) forwards;
+    animation-delay: calc(var(--i, 0) * 130ms);
+}
+
+@keyframes barreMonte {
+    to { transform: scaleY(var(--h, 1)); }
+}
+
+/* Miniature 6 : la série compte de 1 à 7. */
+.apercu-serie {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .75rem;
+}
+
+.apercu-serie .flamme {
+    width: 3rem;
+    height: 3rem;
+    font-size: 1.6rem;
+    border-radius: 14px;
+    background: var(--degrade-safran);
+    color: var(--texte-sur-ambre);
+}
+
+.en-vue .apercu-serie .flamme .bi {
+    display: inline-block;
+    transform-origin: 50% 90%;
+    animation: flamme 1.6s ease-in-out infinite alternate;
+}
+
+.apercu-serie-nombre {
+    display: inline-block;
+    height: 3.2rem;
+    overflow: hidden;
+    font-size: 2.6rem;
+    font-weight: 900;
+    line-height: 3.2rem;
+    color: var(--vert-fonce);
+}
+
+.apercu-serie-chiffres {
+    display: flex;
+    flex-direction: column;
+    transform: translateY(0);
+}
+
+.en-vue .apercu-serie-chiffres {
+    animation: compteSerie 2.4s steps(6, end) .3s forwards;
+}
+
+@keyframes compteSerie {
+    to { transform: translateY(calc(-6 * 3.2rem)); }
+}
+
+.apercu-serie-unite {
+    font-weight: 800;
+    color: var(--texte-doux);
+}
+
+/* Miniature 7 : une demande arrive en haut de la liste. */
+.apercu-demandes {
+    display: grid;
+    gap: .4rem;
+    align-content: center;
+}
+
+.apercu-demande {
+    padding: .45rem .7rem;
+    border-radius: 10px;
+    background: var(--surface);
+    border: 1px solid var(--bordure);
+    font-size: .82rem;
+}
+
+.apercu-demande.nouvelle {
+    box-shadow: inset 4px 0 0 var(--ambre);
+    opacity: 0;
+    transform: translateY(-14px);
+}
+
+.en-vue .apercu-demande.nouvelle {
+    animation: rebondFin 500ms var(--courbe-ressort) .5s forwards;
+}
+
+/* --- 20.4 Bandeau défilant des plats --- */
+.section-plats {
+    padding: 3rem 0 3.5rem;
+    overflow: hidden;
+}
+
+.defilant {
+    display: flex;
+    overflow: hidden;
+    margin-bottom: .9rem;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent);
+}
+
+.defilant-piste {
+    display: flex;
+    flex-shrink: 0;
+    gap: .9rem;
+    margin: 0;
+    padding: 0 .9rem 0 0;
+    animation: defile 70s linear infinite;
+}
+
+.defilant-inverse .defilant-piste {
+    animation-direction: reverse;
+    animation-duration: 80s;
+}
+
+.defilant:hover .defilant-piste,
+.defilant:focus-within .defilant-piste {
+    animation-play-state: paused;
+}
+
+@keyframes defile {
+    to { transform: translateX(-100%); }
+}
+
+.plat-defilant {
+    display: inline-flex;
+    align-items: center;
+    gap: .6rem;
+    padding: .45rem 1rem .45rem .5rem;
+    border-radius: var(--rayon-pilule);
+    background: var(--surface);
+    border: 1px solid var(--bordure);
+    box-shadow: var(--ombre-1);
+    white-space: nowrap;
+}
+
+.plat-defilant-nom {
+    font-weight: 800;
+}
+
+.plat-defilant-kcal {
+    padding: .1rem .55rem;
+    border-radius: var(--rayon-pilule);
+    background: var(--ambre-clair);
+    color: var(--ambre-texte);
+    font-weight: 800;
+    font-size: .82rem;
+}
+
+/* --- 20.5 Téléphone et ordinateur --- */
+.appareils {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 0;
+    padding: 1rem 0;
+}
+
+.ordinateur {
+    width: min(560px, 78%);
+}
+
+.ordinateur-ecran {
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    border-radius: 14px 14px 0 0;
+    border: 10px solid #1F2A24;
+    border-bottom-width: 14px;
+    background: var(--fond);
+    display: grid;
+    grid-template-columns: 17% 1fr;
+    box-shadow: var(--ombre-3);
+}
+
+/* Menu latéral vert de l'espace équipe, en miniature. */
+.mini-menu {
+    display: flex;
+    flex-direction: column;
+    gap: .45rem;
+    padding: .8rem .5rem;
+    background: linear-gradient(180deg, #23684D, #1F5E45);
+}
+
+.mini-menu span {
+    height: .45rem;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, .3);
+}
+
+.mini-menu .actif {
+    background: rgba(255, 255, 255, .75);
+    box-shadow: inset 3px 0 0 var(--ambre);
+}
+
+.mini-contenu {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: .5rem;
+    padding: .7rem;
+    min-height: 0;
+}
+
+.ordinateur-socle {
+    height: 14px;
+    margin: 0 -6%;
+    border-radius: 0 0 14px 14px;
+    background: linear-gradient(#3A4740, #1F2A24);
+}
+
+.mini-barre {
+    display: flex;
+    gap: .3rem;
+}
+
+.mini-barre span {
+    width: 3rem;
+    height: .5rem;
+    border-radius: 4px;
+    background: var(--vert-clair);
+}
+
+.mini-barre span:first-child {
+    background: var(--vert);
+}
+
+.mini-grille {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    grid-auto-rows: 1fr;
+    gap: .3rem;
+    min-height: 0;
+}
+
+.mini-grille span {
+    border-radius: 5px;
+    background: var(--type-fond);
+    border-left: 3px solid var(--type);
+    transform: scale(0);
+}
+
+.en-vue .mini-grille span {
+    animation: caseBoucle 7s var(--courbe-sortie) infinite;
+    animation-delay: calc(var(--i, 0) * 70ms);
+}
+
+@keyframes caseBoucle {
+    0% { transform: scale(0); }
+    8%, 85% { transform: none; }
+    100% { transform: scale(0); }
+}
+
+.mini-totaux {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: .5rem;
+}
+
+.mini-totaux span {
+    height: .45rem;
+    border-radius: 4px;
+    background: var(--degrade-primaire);
+    transform-origin: left;
+    transform: scaleX(0);
+}
+
+.en-vue .mini-totaux span {
+    animation: totalBoucle 7s var(--courbe-sortie) infinite;
+}
+
+@keyframes totalBoucle {
+    0%, 30% { transform: scaleX(0); }
+    45%, 85% { transform: scaleX(var(--l, 1)); }
+    100% { transform: scaleX(0); }
+}
+
+.telephone {
+    position: relative;
+    width: 190px;
+    margin-left: -60px;
+    margin-bottom: -10px;
+    padding: 10px;
+    border-radius: 32px;
+    background: #1F2A24;
+    box-shadow: var(--ombre-3);
+    z-index: 1;
+}
+
+.telephone-ecran {
+    position: relative;
+    aspect-ratio: 9 / 18;
+    overflow: hidden;
+    padding: .8rem .6rem;
+    border-radius: 24px;
+    background: var(--degrade-aube);
+    display: flex;
+    flex-direction: column;
+    gap: .45rem;
+}
+
+.mini-entete {
+    font-weight: 900;
+    font-size: .8rem;
+    color: var(--vert-fonce);
+}
+
+.mini-anneau {
+    position: relative;
+    width: 78px;
+    height: 78px;
+    margin: .2rem auto .3rem;
+}
+
+.mini-anneau svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+}
+
+.mini-anneau .bi {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.8rem;
+    color: var(--vert);
+    opacity: 0;
+}
+
+.en-vue .mini-anneau .valeur {
+    animation: anneauBoucle 7s var(--courbe-sortie) infinite;
+}
+
+.en-vue .mini-anneau .bi {
+    animation: cocheBoucle 7s var(--courbe-ressort) infinite;
+}
+
+@keyframes anneauBoucle {
+    0%, 10% { stroke-dashoffset: 100; stroke: var(--vert); }
+    25% { stroke-dashoffset: 67; }
+    45% { stroke-dashoffset: 33; }
+    62%, 90% { stroke-dashoffset: 0; stroke: var(--ambre); }
+    100% { stroke-dashoffset: 100; }
+}
+
+@keyframes cocheBoucle {
+    0%, 60% { opacity: 0; transform: scale(.4); }
+    66%, 90% { opacity: 1; transform: none; }
+    100% { opacity: 0; }
+}
+
+.mini-repas {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    padding: .35rem .45rem;
+    border-radius: 8px;
+    background: var(--surface);
+    font-size: .68rem;
+    font-weight: 800;
+}
+
+.mini-repas > span {
+    width: .5rem;
+    height: .5rem;
+    border-radius: 50%;
+    background: var(--type);
+}
+
+.mini-repas .bi {
+    margin-left: auto;
+    color: var(--vert);
+    opacity: 0;
+}
+
+.en-vue .mini-repas .bi {
+    animation: cocheRepas 7s var(--courbe-ressort) infinite;
+}
+
+.en-vue .mini-repas:nth-of-type(2) .bi { animation-name: cocheRepas2; }
+.en-vue .mini-repas-dernier .bi { animation-name: cocheRepas3; }
+
+@keyframes cocheRepas { 0%, 18% { opacity: 0; transform: scale(.3); } 24%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes cocheRepas2 { 0%, 38% { opacity: 0; transform: scale(.3); } 44%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes cocheRepas3 { 0%, 55% { opacity: 0; transform: scale(.3); } 61%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+.mini-confettis i {
+    position: absolute;
+    top: 30%;
+    left: 50%;
+    width: 6px;
+    height: 6px;
+    border-radius: 2px;
+    background: var(--ambre);
+    opacity: 0;
+}
+
+.mini-confettis i:nth-child(2n) { background: var(--vert); }
+.mini-confettis i:nth-child(3n) { background: var(--repas-collation); }
+
+.en-vue .mini-confettis i {
+    animation: confettiBoucle 7s ease-out infinite;
+}
+
+.mini-confettis i:nth-child(1) { --dx: -50px; --dy: -40px; }
+.mini-confettis i:nth-child(2) { --dx: 45px; --dy: -50px; }
+.mini-confettis i:nth-child(3) { --dx: -30px; --dy: 30px; }
+.mini-confettis i:nth-child(4) { --dx: 55px; --dy: 20px; }
+.mini-confettis i:nth-child(5) { --dx: -60px; --dy: -5px; }
+.mini-confettis i:nth-child(6) { --dx: 20px; --dy: 45px; }
+
+@keyframes confettiBoucle {
+    0%, 62% { opacity: 0; transform: translate(0, 0) rotate(0); }
+    64% { opacity: 1; }
+    76% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(180deg); }
+    100% { opacity: 0; }
+}
+
+@media (max-width: 575.98px) {
+    .ordinateur {
+        width: 82%;
+    }
+
+    .telephone {
+        width: 120px;
+        margin-left: -70px;
+        padding: 6px;
+        border-radius: 22px;
+    }
+
+    .telephone-ecran {
+        border-radius: 17px;
+        padding: .5rem .35rem;
+    }
+
+    .mini-anneau {
+        width: 48px;
+        height: 48px;
+    }
+
+    .mini-repas {
+        font-size: .55rem;
+        padding: .2rem .3rem;
+    }
+}
+
+/* --- 20.6 Comment ça marche, équipe, questions, appel final --- */
+.etapes-ligne {
+    position: relative;
+}
+
+.etapes-trait {
+    display: none;
+}
+
+@media (min-width: 768px) {
+    .etapes-trait {
+        display: block;
+        position: absolute;
+        left: 8%;
+        right: 8%;
+        top: 1.5rem;
+        height: 3px;
+        border-radius: 3px;
+        background: var(--degrade-safran);
+        transform-origin: left;
+        transform: scaleX(0);
+        transition: transform 1.4s var(--courbe-sortie) .2s;
+    }
+
+    .etapes-ligne.en-vue .etapes-trait {
+        transform: scaleX(1);
+    }
+
+    .etapes-ligne .etapes-publiques {
+        position: relative;
+    }
+}
+
+/* Carte de l'équipe qui se retourne au survol ou au focus clavier. */
+.carte-retournable {
+    display: block;
+    height: 100%;
+    perspective: 900px;
+    border-radius: var(--rayon-lg);
+}
+
+.carte-retournable-interieur {
+    display: grid;
+    height: 100%;
+    transform-style: preserve-3d;
+    transition: transform 650ms var(--courbe-sortie);
+}
+
+.carte-recto,
+.carte-verso {
+    grid-area: 1 / 1;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    margin: 0;
+}
+
+.carte-verso {
+    transform: rotateY(180deg);
+    background: var(--degrade-primaire);
+    color: #fff;
+    border: 0;
+    border-radius: var(--rayon-lg);
+}
+
+.carte-verso-titre {
+    color: rgba(255, 255, 255, .8);
+    letter-spacing: .05em;
+}
+
+.carte-retournable:hover .carte-retournable-interieur,
+.carte-retournable:focus-visible .carte-retournable-interieur {
+    transform: rotateY(180deg);
+}
+
+.container-faq {
+    max-width: 860px;
+}
+
+.faq {
+    --bs-accordion-bg: var(--surface);
+    --bs-accordion-border-color: var(--bordure);
+    --bs-accordion-border-radius: var(--rayon);
+    --bs-accordion-inner-border-radius: var(--rayon);
+    --bs-accordion-btn-focus-box-shadow: 0 0 0 4px rgba(46, 125, 91, .2);
+    --bs-accordion-active-bg: var(--vert-clair);
+    --bs-accordion-active-color: var(--vert-fonce);
+    --bs-accordion-btn-color: var(--texte);
+}
+
+.faq .accordion-item {
+    margin-bottom: .6rem;
+    border-radius: var(--rayon) !important;
+    border: 1px solid var(--bordure);
+    overflow: hidden;
+    box-shadow: var(--ombre-1);
+}
+
+.faq .accordion-button {
+    font-weight: 800;
+}
+
+.faq .accordion-button::after {
+    transition: transform var(--duree) var(--courbe-sortie);
+}
+
+.appel-final {
+    padding: 3rem 0 4rem;
+}
+
+.appel-final-carte {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 2.5rem;
+    border-radius: var(--rayon-lg);
+    background: var(--degrade-primaire);
+    color: #fff;
+    box-shadow: var(--ombre-3);
+}
+
+.appel-final-carte::before {
+    content: "";
+    position: absolute;
+    width: 420px;
+    height: 420px;
+    right: -120px;
+    top: -200px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(246, 198, 107, .45), transparent 65%);
+    animation: derive2 16s ease-in-out infinite alternate;
+    pointer-events: none;
+}
+
+.appel-final-carte > * {
+    position: relative;
+}
+
+.appel-final-titre {
+    font-size: clamp(1.4rem, 3.5vw, 2rem);
+    font-weight: 900;
+    margin-bottom: .4rem;
+    color: #fff;
+}
+
+.appel-final .btn-light {
+    color: var(--vert-profond);
+    font-weight: 800;
+}
+
+/* --- 20.7 Mode sombre --- */
+[data-bs-theme="dark"] .projecteur {
+    background: radial-gradient(circle, rgba(232, 163, 61, .14), rgba(92, 196, 149, .08) 45%, transparent 70%);
+}
+
+[data-bs-theme="dark"] [data-lumiere]::before {
+    background: radial-gradient(circle, rgba(92, 196, 149, .12), transparent 65%);
+}
+
+[data-bs-theme="dark"] .ordinateur-ecran {
+    border-color: #050807;
+}
+
+[data-bs-theme="dark"] .telephone {
+    background: #050807;
+}
+
+[data-bs-theme="dark"] .appel-final .btn-light {
+    color: #1F5E45;
+}
+
+/* --- 20.9 Mouvement réduit : états finaux directement, rien ne défile --- */
+@media (prefers-reduced-motion: reduce) {
+    .defilant {
+        overflow-x: auto;
+        -webkit-mask-image: none;
+        mask-image: none;
+    }
+
+    .defilant-piste {
+        animation: none !important;
+    }
+
+    .defilant-piste[aria-hidden="true"] {
+        display: none;
+    }
+
+    .apercu-anneau .valeur,
+    .mini-anneau .valeur {
+        stroke-dashoffset: 0;
+    }
+
+    .apercu-repas .a-cocher .apercu-coche,
+    .apercu-etiquette,
+    .apercu-badge-alerte,
+    .apercu-demande.nouvelle,
+    .mini-repas .bi,
+    .mini-anneau .bi {
+        opacity: 1;
+        transform: none;
+    }
+
+    .apercu-frappe {
+        display: none;
+    }
+
+    .apercu-case,
+    .mini-grille span {
+        transform: none;
+    }
+
+    .apercu-barres span {
+        transform: scaleY(var(--h, 1));
+    }
+
+    .mini-totaux span {
+        transform: scaleX(var(--l, 1));
+    }
+
+    .apercu-serie-chiffres {
+        transform: translateY(calc(-6 * 3.2rem));
+    }
+
+    .apercu-compte-pile {
+        transform: translateY(-1.2em);
+    }
+
+    .etapes-trait {
+        transform: scaleX(1) !important;
+    }
+
+    .mini-confettis,
+    .apercu-curseur {
+        display: none;
+    }
+
+    .bento-carte:hover {
+        transform: none;
+    }
+
+    .carte-retournable-interieur {
+        transition: none;
+    }
+}

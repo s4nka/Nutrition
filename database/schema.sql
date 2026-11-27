@@ -64,6 +64,7 @@ CREATE TABLE utilisateur (
     actif               TINYINT(1)       NOT NULL DEFAULT 1,
     date_creation       DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP,
     derniere_connexion  DATETIME         NULL,
+    tour_vu_le          DATETIME         NULL COMMENT 'Phase 8F : visite guidée de l''espace patient vue ou passée (NULL = à montrer)',
     PRIMARY KEY (id),
     UNIQUE KEY uq_utilisateur_email (email),
     KEY idx_utilisateur_role (role),
