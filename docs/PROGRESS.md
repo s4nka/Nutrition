@@ -42,6 +42,7 @@ C:\wamp64\bin\php\php8.3.28\php.exe database/seed_programmes_demo.php
 **Phase 8C terminée (26/11/2026) — v1.1** : le nutritionniste propose, le patient examine, signale des plats et accepte (seul chemin vers « actif ») ou demande des modifications (RG24, RG25).
 **Phase 8D terminée (26/11/2026) — v1.2** : allergies et exclusions structurées (familles d'allergènes ou aliments, saisie par étiquettes, avertissements RG26 à RG28). Chaîne d'installation : installateur → Ciqual → recettes → **`seed_allergenes.php`** → programmes.
 **Phase 8E terminée (26/11/2026) — v1.3** : design vivant, animations (toutes coupées si le système réduit les animations), mode sombre, série et bilan de la semaine pour le patient. Police Nunito locale (`assets/vendor/fonts/nunito/`). Aucune migration de base.
+**Phase 8F terminée (27/11/2026) — v1.4** : page d'accueil interactive (démonstration sur les vraies recettes, calcul expliqué au défilement), aperçu des recettes, palette Ctrl+K, visite guidée du patient. Base existante : `ALTER TABLE utilisateur ADD COLUMN tour_vu_le DATETIME NULL AFTER derniere_connexion;`.
 
 **Comptes de démonstration** (mot de passe pour tous : `Demo@2026`) :
 
@@ -818,3 +819,56 @@ En deux temps : direction visuelle sur 3 pages (accueil, « Aujourd'hui », tabl
 - Tester le mouvement réduit dans Windows et dans un deuxième navigateur (Firefox, Edge).
 - La barre de temps des toasts continue après un survol alors que Bootstrap relance le délai complet : décalage possible de quelques secondes (sans effet sur le message).
 - Les illustrations SVG gardent leurs couleurs en mode sombre (légèrement assombries par un filtre).
+
+
+## Phase 8F — Page d'accueil interactive et effets produit — 27/11/2026 — v1.4
+
+En deux temps : la page d'accueil (montrée avec 22 captures, validée par l'étudiant), puis les effets dans l'application. Charte : cahier §6.5 (tableau « Phase 8F »), page d'accueil : §3.11.
+
+**Fait :**
+- **Page d'accueil** (`app/Views/accueil/index.php`, `assets/js/accueil.js`, `app.css` §20) :
+  - démonstration « Composez votre assiette » : 5 plats proposés avec illustration + liste des 35 recettes, 0,5 à 3 portions, énergie / protéines / glucides / lipides animés, anneau de la part des kcal ; valeurs de départ écrites par le serveur (sans JavaScript, le couscous à 1 portion reste lisible) ;
+  - titre dont la fin change (couscous… chorba… rechta…), décoratif (`aria-hidden`) ; maillage de dégradés ; lumière qui suit la souris ;
+  - « Du plat aux chiffres » : la vraie recette du couscous (14 ingrédients, 4 309 kcal ÷ 6 = 718 kcal par portion), 4 étapes sur une scène fixe au défilement (≥ 992 px), liste simple sur téléphone et en mouvement réduit ;
+  - « Ce que fait l'application » : 7 miniatures animées en HTML/CSS ; « 35 plats analysés » : 2 bandeaux défilants ; téléphone et ordinateur dessinés en CSS ; « Nos services » (gardé), « Comment ça marche » (ligne qui relie les étapes), équipe (cartes qui se retournent), 8 questions fréquentes, horaires et contact, appel final. Aucun avis, note ni témoignage.
+- **Données** : `App\Models\Vitrine` (plats, résumé d'une recette, détail du calcul, répartition des macronutriments, regroupement des ingrédients), `App\Models\IllustrationPlat`, `App\Core\CacheFichier` (cache JSON de 10 minutes dans `cache/`, protégé par `.htaccess`, ignoré par git, clés versionnées). Point d'accès public **`accueil/plats-json`** (GET).
+- **11 illustrations SVG originales** (`assets/img/plats/`, moins de 3 Ko chacune) : couscous, chorba, rechta, chakhchoukha, msemen, kesra, tajine, lben et dattes, salade, poisson, fruits.
+- **Dans l'application** (`app.css` §21) :
+  - fondu entre les pages (**View Transitions**, `@view-transition`), amélioration progressive, coupé en mouvement réduit ; les transitions abandonnées sont ignorées sans erreur (`theme.js`) ;
+  - **aperçu d'une recette** (`assets/js/apercu-recette.js`, `recettes/apercu-json`) au survol ou au focus des liens vers une fiche (grille des programmes, recherche, listes), 300 ms, une requête par recette ;
+  - **palette de commandes** (`assets/js/palette.js`, `recherche/palette-json`) : Ctrl+K / Cmd+K ou bouton de la barre du haut ; pages du menu (selon le rôle), patients (RG15), recettes, aliments ;
+  - **visite guidée du patient** (`assets/js/visite-guidee.js`, `partials/visite_guidee.php`, `compte/tour-vu-json`) : 4 étapes, une seule fois ; colonne **`utilisateur.tour_vu_le`** ;
+  - illustrations sur les cartes de recettes et de repas du patient ; lumière qui suit la souris sur les indicateurs et raccourcis des tableaux de bord ; compteur animé du taux d'adhésion (onglet « Suivi »).
+- **Corrigé en passant (8E)** : la police Nunito était téléchargée deux fois (préchargement avec `?v=…`, feuille de style sans) ; la ligne `<link rel="preload">` utilise maintenant exactement la même adresse.
+- **Documents** : cahier v1.4 (§3.11, §6.3, §6.4, §6.5), `modele_relationnel.md`, diagramme de classes (Vitrine, IllustrationPlat, visite guidée) rendu.
+
+**Fichiers principaux :** `app/Models/{Vitrine,IllustrationPlat}.php`, `app/Core/CacheFichier.php` (nouveaux), `app/Models/Utilisateur.php`, `app/Controllers/{Accueil,Compte,Recette,Recherche,EspacePatient}Controller.php`, `app/Core/Router.php`, `app/Views/accueil/index.php`, `app/Views/layouts/{public,patient,nutritionniste}.php`, `app/Views/partials/{head,visite_guidee}.php`, `app/Views/{recettes/liste,patient/_repas,programmes/suivi}.php`, `assets/js/{accueil,apercu-recette,palette,visite-guidee}.js` (nouveaux), `assets/js/{animations,theme}.js`, `assets/css/app.css` (§20, §21), `assets/img/plats/*.svg`, `database/schema.sql`, `tests/{test_vitrine,test_http_effets}.php` (nouveaux).
+
+**Décisions prises / écarts :**
+1. Le point d'accès public expose toute la **bibliothèque partagée** (35 recettes) : nom, catégorie, origine, portions et apports par portion ; jamais l'auteur ni une donnée de patient (vérifié par les tests).
+2. Anneau des macronutriments : part des kcal calculée **par le serveur** avec les coefficients d'Atwater (4 / 4 / 9) ; « Estimation incomplète » seulement si l'un des 4 nutriments montrés manque.
+3. Question « Combien coûte un suivi ? » : aucun prix inventé ; la réponse renvoie vers la clinique (à compléter par elle si elle le souhaite).
+4. La section « Nos services » est gardée (contenu de la clinique, différent des fonctionnalités) : le test existant qui compte ses 4 cartes passe sans modification.
+5. Grille « bento » : 7 cartes sur 2 rangées de 4 (une carte large), plutôt qu'une carte haute qui laissait une carte seule.
+6. Aperçu des recettes : pas sur les cartes de la liste des recettes (lien étiré sur toute la carte, qui affiche déjà ces valeurs) ; partout ailleurs, tout lien vers une fiche recette.
+7. Palette : les pages viennent du menu de l'utilisateur (le chef voit aussi l'administration) ; patients, recettes, aliments : 5 résultats au plus par groupe, 2 lettres au moins.
+8. Visite guidée : seulement sur « Aujourd'hui », jamais pendant l'attente d'un nutritionniste ; les étapes dont l'élément est absent sont sautées ; la première date est gardée (`COALESCE`).
+9. **Base existante** : la colonne `tour_vu_le` a été ajoutée à la base de démonstration par `ALTER TABLE utilisateur ADD COLUMN tour_vu_le DATETIME NULL AFTER derniere_connexion;` (aucune donnée perdue) ; une installation neuve la crée par `schema.sql`. Les patients de démonstration verront la visite à leur prochaine connexion.
+
+**Tests effectués :**
+- `php -l` sur tous les fichiers PHP modifiés, `node --check` sur les 23 fichiers JavaScript : aucune erreur.
+- `tests/lancer_tests.php` : **1 979 OK, 0 ÉCHEC** (32 scripts ; 1 895 avant la phase). Aucun test existant n'a été modifié. Nouveaux :
+  - `test_vitrine.php` (54) : choix des illustrations (accents, catégorie, chemin jamais construit avec un texte libre, 11 fichiers de moins de 3 Ko), répartition calculée à la main (P 10 g, G 20 g, L 10 g → 19,0 / 38,1 / 42,9 %), valeurs inconnues → pas de part inventée, regroupement, valeurs = `Recette::calculerApportsParPortion()`, somme des contributions = total = 6 × portion, cache (un seul calcul, recalcul, suppression, `.htaccess`), point d'accès (200, mêmes données, aucune donnée personnelle, POST → 405), page d'accueil (5 puces, 35 + 1 options, valeurs de départ, calcul du couscous, bandeau doublé caché aux lecteurs d'écran, 8 questions, aucun témoignage, aucune ressource externe, un seul h1) ;
+  - `test_http_effets.php` (30) : aperçu (mêmes valeurs que `Vitrine::resume()`, 404, patient → 403, visiteur sans données), palette (**RG15** : Karim ne trouve pas la patiente de Sarah, le chef si ; recettes ; aliments ; aucune adresse e-mail ; 1 lettre → vide ; patient → 403 ; pages selon le rôle), illustrations, visite guidée (présente puis absente, pas sur « Mon programme », CSRF → 403, GET → 405, nutritionniste → 403, date gardée au 2e envoi ; valeur de Yasmine remise à la fin).
+- **Navigateur intégré** (panneau signalé « masqué » : animations figées, états finaux amenés par script pour les captures) : démonstration (changement de plat, 2 portions), 4 étapes du défilement, palette (Ctrl+K, « cous » → recette puis aliments, option active, focus dans le champ), aperçu dans la grille et la recherche (ouverture au focus, Échap), visite guidée à 375 px (étapes 1 et 2, sans la fermer : rien n'a été enregistré, vérifié en base), illustrations des repas. **Aucun défilement horizontal** à 320, 375 et 1 280 px (corrigé : le tableau du calcul élargissait la page à 472 px sur téléphone). **Décalage de mise en page** mesuré sur l'accueil : CLS = 0,001 ; toutes les images ont leurs dimensions. Clair et sombre vérifiés.
+- **Poids de la page d'accueil** (non compressé) : ≈ 900 Ko — HTML 101 Ko, Bootstrap + icônes ≈ 470 Ko, app.css 160 Ko, Nunito 39 Ko (une seule fois maintenant), 11 illustrations ≈ 17 Ko, données JSON 10 Ko.
+- **Non vérifié** : le mouvement réduit (non simulable par l'outil ; règles relues : §20.9, §21.1, §21.9 et les tests `prefers-reduced-motion` du JavaScript) ; l'animation des miniatures et du mot qui change en temps réel (panneau masqué) ; Lighthouse (pas d'outil en ligne de commande : mesures faites à la main ci-dessus).
+
+**Captures** : `docs/captures/8f-etape1/` (22 : page d'accueil complète, clair et sombre, 1 280 et 375 px) ; dans `docs/captures/`, les anciennes captures de l'accueil sont remplacées (`accueil-clair-1280`, `accueil-sombre-1280`, `accueil-clair-375`, `accueil-sombre-375`, `accueil-calcul-clair-1280`, `accueil-fonctionnalites-clair-1280`) et 3 nouvelles : `palette-commandes-clair-1280`, `patient-visite-guidee-375`, `patient-repas-illustres-375`.
+
+**À tester manuellement par l'étudiant :** liste de contrôle donnée en fin de phase 8F.
+
+**Reste à faire / problèmes connus :**
+- Le commit `12f96cc` (fait à la main pendant la phase) s'appelle « Phase 8D » mais contient la phase 8F, étape 1 : nom laissé tel quel (déjà publié sur GitHub).
+- Pas de capture de l'aperçu d'une recette (le panneau masqué figeait la transition de page au moment de la capture).
+- Les transitions entre pages n'existent que dans les navigateurs qui connaissent l'API (Chrome, Edge récents) ; les autres gardent l'entrée de page de la phase 8E.

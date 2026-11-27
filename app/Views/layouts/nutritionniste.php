@@ -89,6 +89,13 @@ $menu = [
                 aria-controls="barreLaterale" aria-label="Ouvrir le menu">
             <i class="bi bi-list fs-4" aria-hidden="true"></i>
         </button>
+        <?php // Phase 8F : palette de commandes (aussi avec Ctrl+K ou Cmd+K). ?>
+        <button type="button" class="bouton-palette" data-ouvrir-palette aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <span class="d-none d-md-inline">Rechercher un patient, une recette…</span>
+            <span class="visually-hidden d-md-none">Rechercher</span>
+            <kbd class="d-none d-md-inline">Ctrl K</kbd>
+        </button>
         <div class="ms-auto d-flex align-items-center gap-3">
             <?php require RACINE . '/app/Views/partials/bouton_theme.php'; ?>
             <a class="utilisateur-courant text-decoration-none" href="<?= e(url('compte/index')) ?>">
@@ -138,9 +145,25 @@ $menu = [
 </div>
 
 <?php require RACINE . '/app/Views/partials/modal_confirmation.php'; ?>
+<?php
+// Phase 8F : adresses et pages du menu, lues par la palette de commandes et l'aperçu des recettes.
+$pagesPalette = [];
+foreach ($menu as $entree) {
+    if (is_array($entree) && (!$entree[4] || $estChef)) {
+        $pagesPalette[] = ['libelle' => $entree[3], 'icone' => $entree[2], 'url' => url($entree[0])];
+    }
+}
+?>
+<div id="configEquipe" hidden
+     data-url-palette="<?= e(url('recherche/palette-json')) ?>"
+     data-url-apercu="<?= e(url('recettes/apercu-json')) ?>"
+     data-dossier-illustrations="<?= e(BASE_URL . 'assets/img/plats/') ?>"
+     data-pages="<?= e(json_encode($pagesPalette, JSON_UNESCAPED_UNICODE)) ?>"></div>
 <script src="<?= e(asset('vendor/bootstrap/js/bootstrap.bundle.min.js')) ?>"></script>
 <script src="<?= e(asset('js/app.js')) ?>"></script>
 <script src="<?= e(asset('js/animations.js')) ?>"></script>
+<script src="<?= e(asset('js/palette.js')) ?>"></script>
+<script src="<?= e(asset('js/apercu-recette.js')) ?>"></script>
 <?php foreach ($scripts ?? [] as $script): ?>
     <script src="<?= e(asset($script)) ?>"></script>
 <?php endforeach; ?>

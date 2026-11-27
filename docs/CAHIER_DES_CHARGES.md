@@ -4,7 +4,7 @@
 >
 > **Nom provisoire de l'application :** Nutrition
 > **Contexte de présentation :** Projet de fin de semestre (S5), soutenance en Algérie — rendu prévu vers février 2027.
-> **Statut du document :** version 1.3 (phase 8E) — référence pour toutes les sessions de développement. Toute décision nouvelle doit y être reportée.
+> **Statut du document :** version 1.4 (phase 8F) — référence pour toutes les sessions de développement. Toute décision nouvelle doit y être reportée.
 
 ---
 
@@ -206,6 +206,7 @@ La confiance entre le patient et son nutritionniste compte beaucoup dans un suiv
 - **Après l'inscription** : connexion automatique et page « Bienvenue » (`patient/bienvenue`) : inscription en cours de traitement, étapes suivantes, coordonnées de la clinique ; après un refus, la réponse du chef. La navigation du patient se limite à Bienvenue, Demandes et Mon compte ; « Aujourd'hui », « Mon programme », « Historique » et la fiche d'un repas renvoient vers cette page, le suivi JSON répond 403. Dès qu'un nutritionniste est attribué, l'espace patient habituel s'ouvre (état vide « Aucun programme pour l'instant »).
 - **Chef** : les inscriptions apparaissent dans « Demandes » (badge « Inscription », filtre par type, « dont N inscriptions » sur le tableau de bord) ; « Tous les patients » a un filtre « En attente d'affectation » (badges « Inscription en attente » / « Inscription refusée ») ; le dossier affiche « Traiter l'inscription », le consentement daté, et « À compléter lors de la première consultation » pour chaque information de santé vide (pour tous les dossiers). Après un refus, le chef peut encore affecter directement la personne.
 - **Tableaux de bord** : les patients en attente d'affectation ne sont pas des patients « suivis » (non comptés).
+- **Phase 8F — page d'accueil interactive** : démonstration « Composez votre assiette » (plat au choix parmi la bibliothèque, 0,5 à 3 portions, énergie et macronutriments animés, anneau de la part des kcal) ; « Du plat aux chiffres » (le calcul réel de la recette de couscous en 4 étapes au défilement) ; « Ce que fait l'application » (7 miniatures animées en HTML/CSS) ; bandeau des plats analysés (kcal par portion) ; téléphone et ordinateur dessinés en CSS ; « Nos services », « Comment ça marche », équipe, 8 questions fréquentes, horaires et contact, appel final. **Aucun avis, note ni témoignage** : seulement des nombres lus en base. Point d'accès public **`accueil/plats-json`** (GET) : pour chaque recette de la bibliothèque partagée, nom, catégorie, origine, nombre de portions, apports par portion (énergie, protéines, glucides, lipides), part des kcal (coefficients d'Atwater 4 / 4 / 9) et indicateur « estimation incomplète » — jamais l'auteur ni une donnée de patient ; mis en cache 10 minutes (`App\Core\CacheFichier`, dossier `cache/` interdit au web). Le JavaScript ne fait que multiplier par le nombre de portions choisi.
 
 ### 3.12 Allergies et exclusions structurées (phase 8D, évolution n° 3 du §9, étendue)
 
@@ -347,6 +348,9 @@ nutrition/
 - **`RepasProgramme`** : date, type de repas, recette, portions.
 - **`SuiviRepas`** : statut (réalisé, partiel, non réalisé), commentaire, date de saisie. Méthode `estFait()` (phase 8E : réalisé ou partiel).
 - **`Encouragement`** (phase 8E, non persistante) : liste fixe de 20 messages positifs et `duJour(date)`.
+- **`Vitrine`** (phase 8F, non persistante) : données publiques de la page d'accueil. Méthodes : `plats()`, `resume(Recette)` (aussi pour l'aperçu d'une recette dans l'application), `detailCalcul(nom)`, `repartitionMacros()`, `regrouperIngredients()`, `nomCourt()`.
+- **`IllustrationPlat`** (phase 8F) : choisit le dessin SVG d'un plat (`assets/img/plats/`) d'après son nom, sinon sa catégorie. Méthodes : `pour()`, `fichier()`.
+- `Utilisateur` (phase 8F) : `aVuLeTour()`, `marquerTourVu()` (visite guidée du patient, une seule fois). Classe technique `App\Core\CacheFichier` : `obtenir(clé, durée, calcul)`, `oublier()`.
 - **`TableauDeBord`** (ajoutée en phase 7, non persistante) : indicateurs du tableau de bord pour un périmètre (les patients d'un nutritionniste, ou toute la clinique).
 - **`Demande`** (phase 8A) : type, motif, nutritionniste souhaité, statut, réponse, chef qui l'a traitée, dates. Méthodes : `valider()`, `creer()` (RG19), `enregistrerTraitement()`, `getLibelleStatut()`. Traitée par `NutritionnisteChef::accepterDemande()` / `refuserDemande()` (RG20).
 - **`Allergene`** (phase 8D) : famille d'allergènes (nom, synonymes, type). Méthodes : `lister()`, `valider()`, `enregistrer()`, `getAliments()`, `ajouterAliment()`, `ajouterAliments()`, `retirerAliment()`, `proposerAlimentsParMotCle()`, `supprimer()`.
@@ -364,7 +368,7 @@ nutrition/
 
 | Table | Champs principaux |
 |---|---|
-| `utilisateur` | id, nom, prenom, email (unique), mot_de_passe, role (`chef`, `nutritionniste`, `patient`), actif, date_creation, derniere_connexion |
+| `utilisateur` | id, nom, prenom, email (unique), mot_de_passe, role (`chef`, `nutritionniste`, `patient`), actif, date_creation, derniere_connexion, tour_vu_le (8F : visite guidée vue ou passée, NULL = à montrer) |
 | `nutritionniste` | utilisateur_id (PK, FK), telephone, specialite |
 | `patient` | utilisateur_id (PK, FK), nutritionniste_id (FK, NULL pendant une inscription en ligne : RG22), sexe, date_naissance, telephone, taille_cm, poids_kg, niveau_activite, objectif, allergies (« Autres précisions », texte libre), notes, date_consentement (8B) |
 | `categorie_aliment` | id, nom |
@@ -429,6 +433,16 @@ nutrition/
 | Tableau de bord | compteurs animés, cartes en cascade, barres du graphique qui montent l'une après l'autre |
 | Grille du programme | repas ajouté ou modifié qui « éclate » doucement, repas retiré qui s'efface, barres de totaux qui glissent vers leur nouvelle valeur |
 | Demandes | point safran qui « respire » sur les demandes en attente ; badges de statut qui rebondissent après une action réussie |
+
+**Phase 8F — effets produit :**
+
+| Où | Effet |
+|---|---|
+| Page d'accueil | démonstration interactive (compteurs, anneau des macronutriments, illustration qui change), titre dont la fin change (« couscous… chorba… »), maillage de dégradés et lumière qui suit la souris, scène fixe au défilement (« Du plat aux chiffres »), miniatures animées à l'apparition, bandeaux défilants en sens inverse (arrêt au survol), téléphone et ordinateur animés en boucle, ligne qui relie les 3 étapes, cartes de l'équipe qui se retournent (survol ou clavier), questions en accordéon |
+| Toute l'application | fondu entre les pages avec l'API View Transitions (`@view-transition`, amélioration progressive : les autres navigateurs gardent l'entrée de page du §19.6 ; coupé en mouvement réduit) |
+| Équipe | **aperçu d'une recette** au survol ou au focus de tout lien vers une fiche (grille, recherche, listes ; 300 ms ; une requête par recette, gardée en mémoire ; Échap ; `aria-describedby`) via `recettes/apercu-json` ; **palette de commandes** (Ctrl+K / Cmd+K ou bouton de la barre du haut : pages du menu filtrées dans le navigateur, patients — RG15 —, recettes et aliments via `recherche/palette-json`, ↑ ↓ Entrée Échap, combobox ARIA, squelettes pendant la recherche) ; lumière qui suit la souris sur les indicateurs et raccourcis ; compteur animé du taux d'adhésion |
+| Patient | **visite guidée** de 4 étapes, une seule fois, sur « Aujourd'hui » (halo autour de l'élément, bulle `role="dialog"`, focus gardé dans la bulle, « Passer la visite », Échap) ; la date est notée par `POST compte/tour-vu-json` (jeton CSRF) |
+| Cartes | illustration du plat (11 dessins SVG originaux, moins de 3 Ko chacun) sur les cartes de recettes et les cartes de repas du patient |
 
 ## 7. Sécurité
 

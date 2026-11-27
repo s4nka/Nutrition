@@ -17,6 +17,9 @@ $saisissable = $carte['raison'] === null;
 ?>
 <article class="repas-patient" data-repas="<?= e((string) $carte['id']) ?>">
     <div class="repas-patient-entete">
+        <?php if (isset($carte['illustration'])): ?>
+            <img src="<?= e(asset($carte['illustration'])) ?>" alt="" width="44" height="44" class="illustration-repas" loading="lazy">
+        <?php endif; ?>
         <?php if ($avecLien): ?>
             <a href="<?= e($carte['url']) ?>" class="repas-patient-nom"><?= e($carte['nom']) ?></a>
         <?php else: ?>

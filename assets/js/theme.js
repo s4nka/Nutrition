@@ -54,6 +54,26 @@
     // 1. Tout de suite (le <body> n'existe pas encore : seul <html> est modifié).
     document.documentElement.setAttribute('data-bs-theme', estSombre() ? 'dark' : 'light');
 
+    // Phase 8F : fondu entre les pages (API View Transitions, app.css §21.1). Quand le navigateur
+    // ne peut pas jouer la transition (onglet en arrière-plan…), il l'abandonne : c'est normal,
+    // on l'ignore au lieu de laisser une erreur dans la console. Ce script est dans <head> : il est
+    // en place avant que la nouvelle page s'affiche.
+    function ignorerAbandon(evenement) {
+        const transition = evenement.viewTransition;
+        if (transition) {
+            if (document.visibilityState !== 'visible') {
+                transition.skipTransition();   // page invisible : aucun fondu à jouer
+            }
+            [transition.ready, transition.finished, transition.updateCallbackDone].forEach(function (promesse) {
+                if (promesse) {
+                    promesse.catch(function () { /* transition abandonnée : rien à faire */ });
+                }
+            });
+        }
+    }
+    window.addEventListener('pagereveal', ignorerAbandon);
+    window.addEventListener('pageswap', ignorerAbandon);
+
     // 2. Le système change de thème et l'utilisateur n'a rien choisi : on suit.
     systeme.addEventListener('change', function () {
         if (lireChoix() === null) {

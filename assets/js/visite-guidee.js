@@ -19,11 +19,17 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     // Étapes dont l'élément existe sur la page (ex. pas de boutons de suivi un jour sans repas).
     const etapes = Array.from(config.querySelectorAll('[data-etape-visite]'))
-        .map(function (e) { return { cible: document.querySelector(e.dataset.cible), titre: e.dataset.titre, texte: e.dataset.texte }; })
+        .map(function (e) { return { cible: premierTrouve(e.dataset.cible), titre: e.dataset.titre, texte: e.dataset.texte }; })
         .filter(function (e) { return e.cible !== null; });
     if (etapes.length === 0) {
         return;
     }
+    /** Sélecteurs séparés par « | », par ordre de préférence : le premier présent sur la page. */
+    function premierTrouve(selecteurs) {
+        return selecteurs.split('|').map(function (s) { return document.querySelector(s); })
+            .find(function (el) { return el !== null; }) || null;
+    }
+
     const reduit = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const focusAvant = document.activeElement;
     let indice = 0;

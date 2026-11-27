@@ -37,6 +37,7 @@ abstract class Utilisateur {
   # actif : bool
   # dateCreation : DateTime
   # derniereConnexion : ?DateTime
+  # tourVuLe : ?DateTime
   --
   + {static} seConnecter(email : string, motDePasse : string) : ?Utilisateur
   + {static} trouverParId(id : int) : ?Utilisateur
@@ -46,6 +47,8 @@ abstract class Utilisateur {
   + verifierMotDePasse(motDePasse : string) : bool
   + changerMotDePasse(ancien : string, nouveau : string) : void
   + estActif() : bool
+  + aVuLeTour() : bool
+  + marquerTourVu() : void
 }
 
 class Nutritionniste {
@@ -382,6 +385,27 @@ class SuiviRepas {
 }
 
 ' Phase 8E : message positif du jour (non persistante)
+' Phase 8F : page d'accueil interactive (non persistantes)
+class Vitrine <<non persistante>> {
+  + {static} NUTRIMENTS : string[]
+  --
+  + {static} plats() : array
+  + {static} resume(r : Recette) : array
+  + {static} detailCalcul(debutNom : string) : ?array
+  + {static} repartitionMacros(valeurs : array) : ?array
+  + {static} regrouperIngredients(ingredients : array, nombre : int) : array
+}
+
+class IllustrationPlat {
+  + {static} DESSINS : array
+  --
+  + {static} pour(nom : string, categorie : string) : string
+  + {static} fichier(dessin : string) : string
+}
+
+Vitrine ..> Recette : <<utilise>>
+Vitrine ..> IllustrationPlat : <<utilise>>
+
 class Encouragement <<non persistante>> {
   + {static} MESSAGES : string[]
   --

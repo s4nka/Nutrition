@@ -7,7 +7,7 @@ Dérivé du diagramme de classes (`docs/uml/classes.puml`) et mis en œuvre dans
 ## 1. Schéma
 
 ```
-UTILISATEUR (#id, nom, prenom, email, mot_de_passe, role, actif, date_creation, derniere_connexion?)
+UTILISATEUR (#id, nom, prenom, email, mot_de_passe, role, actif, date_creation, derniere_connexion?, tour_vu_le?)
 
 NUTRITIONNISTE (#utilisateur_id* [utilisateur], telephone?, specialite?)
 

@@ -31,7 +31,32 @@ document.addEventListener('DOMContentLoaded', function () {
     initialiserBarreRetractable();
     initialiserOndes();
     initialiserIndicateurOnglets();
+    initialiserLumieres();
 });
+
+/*
+ * 7. Phase 8F : lumière qui suit la souris sur certaines cartes ([data-lumiere], indicateurs et
+ *    raccourcis des tableaux de bord). La position est donnée au CSS par --x et --y (ordinateur seulement).
+ */
+function initialiserLumieres() {
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+        return;
+    }
+    document.querySelectorAll('[data-lumiere], .carte-indicateur, .carte-raccourci').forEach(function (carte) {
+        let demande = null;
+        carte.addEventListener('pointermove', function (evenement) {
+            if (demande !== null) {
+                return;
+            }
+            demande = requestAnimationFrame(function () {
+                demande = null;
+                const cadre = carte.getBoundingClientRect();
+                carte.style.setProperty('--x', (evenement.clientX - cadre.left) + 'px');
+                carte.style.setProperty('--y', (evenement.clientY - cadre.top) + 'px');
+            });
+        });
+    });
+}
 
 /*
  * 5. Onde au clic sur les boutons principaux : un rond blanc translucide grandit depuis le point

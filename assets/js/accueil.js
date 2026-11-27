@@ -210,7 +210,7 @@ function initialiserLumieres(reduit) {
     if (reduit || !window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
         return;
     }
-    document.querySelectorAll('[data-demo], [data-lumiere]').forEach(function (carte) {
+    document.querySelectorAll('[data-demo]').forEach(function (carte) {   // les autres cartes : animations.js
         let demande = null;
         carte.addEventListener('pointermove', function (evenement) {
             if (demande !== null) {

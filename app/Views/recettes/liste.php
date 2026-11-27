@@ -4,6 +4,7 @@
  * Variables : $recettes, $categories, $recherche, $categorieId, $origine, $auteur, $total, $pagination.
  */
 use App\Core\Format;
+use App\Models\IllustrationPlat;
 use App\Models\Recette;
 
 $filAriane = [['Tableau de bord', 'tableau-de-bord/index'], ['Recettes', null]];
@@ -88,9 +89,14 @@ $resume = [['energie', 'Énergie', 'kcal'], ['proteines', 'Protéines', 'g'], ['
                         <span class="badge badge-categorie"><?= e($r->getCategorieNom()) ?></span>
                         <span class="small text-body-secondary"><?= e(Recette::ORIGINES[$r->getOrigine()]) ?></span>
                     </div>
-                    <h2 class="h6 mb-1">
-                        <a href="<?= e(url('recettes/voir', ['id' => $r->getId()])) ?>" class="stretched-link text-decoration-none titre-recette"><?= e($r->getNom()) ?></a>
-                    </h2>
+                    <div class="d-flex align-items-center gap-3 mb-1">
+                        <?php // Phase 8F : illustration de la catégorie du plat (décorative). ?>
+                        <img src="<?= e(asset(IllustrationPlat::fichier(IllustrationPlat::pour($r->getNom(), $r->getCategorieNom())))) ?>" alt=""
+                             width="52" height="52" class="illustration-carte" loading="lazy">
+                        <h2 class="h6 mb-0">
+                            <a href="<?= e(url('recettes/voir', ['id' => $r->getId()])) ?>" class="stretched-link text-decoration-none titre-recette"><?= e($r->getNom()) ?></a>
+                        </h2>
+                    </div>
                     <p class="small text-body-secondary mb-3">
                         <i class="bi bi-people me-1" aria-hidden="true"></i><?= e((string) $r->getNbPortions()) ?> portion<?= $r->getNbPortions() > 1 ? 's' : '' ?>
                         <?php if ($r->getTempsPreparation() !== null): ?>

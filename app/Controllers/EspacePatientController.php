@@ -8,6 +8,7 @@ use App\Core\Controller;
 use App\Core\Format;
 use App\Models\ConflitExclusion;
 use App\Models\Nutriment;
+use App\Models\IllustrationPlat;
 use App\Models\Patient;
 use App\Models\PatientExclusion;
 use App\Models\Programme;
@@ -249,6 +250,8 @@ final class EspacePatientController extends Controller
         return [
             'id' => $repas->getId(),
             'nom' => $repas->getRecette()->getNom(),
+            // Phase 8F : illustration de la catégorie du plat (décorative).
+            'illustration' => IllustrationPlat::fichier(IllustrationPlat::pour($repas->getRecette()->getNom(), $repas->getRecette()->getCategorieNom())),
             'url' => url('patient/repas', ['id' => $repas->getId()]),
             'portions' => Format::portions($repas->getNbPortions()),
             'energie' => Format::valeur($apports->get('energie'), $unites['energie']),

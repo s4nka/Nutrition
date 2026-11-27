@@ -63,7 +63,7 @@ $legende = [
             <h2 class="h5" id="titreTaux">Taux d'adhésion</h2>
             <div class="d-flex flex-wrap align-items-center gap-4">
                 <div>
-                    <p class="taux-adhesion mb-1"><?= e(Format::pourcentage($stats['taux'])) ?></p>
+                    <p class="taux-adhesion mb-1"><span data-compteur><?= e(Format::pourcentage($stats['taux'])) ?></span></p>
                     <p class="small text-body-secondary mb-0">
                         sur <?= e((string) $stats['prevus']) ?> repas prévus jusqu'à aujourd'hui<br>
                         (réalisés + ½ partiels) ÷ repas prévus

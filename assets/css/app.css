@@ -6548,3 +6548,437 @@ a.carte:hover,
         transition: none;
     }
 }
+
+/* ==========================================================================
+   21. Effets produit dans l'application (phase 8F, étape 2)
+   ========================================================================== */
+
+/* --- 21.1 Transitions entre les pages (API View Transitions, amélioration progressive) ---
+   Les navigateurs qui la connaissent font un fondu entre deux pages de l'application ;
+   les autres gardent l'entrée de page du §19.6. Coupée si le système réduit les animations. */
+@view-transition {
+    navigation: auto;
+}
+
+::view-transition-old(root) {
+    animation: vtSortie 180ms var(--courbe-standard) both;
+}
+
+::view-transition-new(root) {
+    animation: vtEntree 260ms var(--courbe-sortie) both;
+}
+
+@keyframes vtSortie {
+    to { opacity: 0; }
+}
+
+@keyframes vtEntree {
+    from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    @view-transition {
+        navigation: none;
+    }
+}
+
+/* --- 21.2 Illustrations des plats sur les cartes --- */
+.illustration-carte {
+    flex-shrink: 0;
+    width: 52px;
+    height: 52px;
+    transition: transform var(--duree) var(--courbe-ressort);
+}
+
+.carte-recette:hover .illustration-carte {
+    transform: rotate(-8deg) scale(1.08);
+}
+
+.illustration-repas {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
+    margin-right: .15rem;
+}
+
+.repas-patient-entete {
+    align-items: center;
+}
+
+.repas-patient-entete .badge-suivi {
+    margin-left: auto;
+}
+
+/* --- 21.3 Aperçu d'une recette (apercu-recette.js) --- */
+.apercu-recette {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 1090;
+    width: 280px;
+    padding: .9rem 1rem;
+    border-radius: var(--rayon);
+    background: var(--surface);
+    border: 1px solid var(--bordure);
+    box-shadow: var(--ombre-3);
+    pointer-events: none;   /* ne gêne jamais le clic sur le lien */
+}
+
+.apercu-recette-visible {
+    animation: apercuApparait var(--duree) var(--courbe-sortie);
+}
+
+@keyframes apercuApparait {
+    from { opacity: 0; }
+}
+
+.apercu-recette-entete {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    margin-bottom: .6rem;
+}
+
+.apercu-recette-nom {
+    margin: 0;
+    font-weight: 900;
+    line-height: 1.2;
+}
+
+.apercu-recette-categorie {
+    margin: 0;
+    font-size: .8rem;
+    color: var(--texte-doux);
+}
+
+.apercu-recette-corps {
+    display: grid;
+    grid-template-columns: 64px 1fr;
+    gap: .75rem;
+    align-items: center;
+}
+
+.apercu-recette-anneau {
+    width: 64px;
+    height: 64px;
+    transform: rotate(-90deg);
+}
+
+.apercu-recette-anneau circle {
+    fill: none;
+    stroke-width: 12;
+}
+
+.apercu-recette-anneau .part-fond { stroke: var(--neutre-clair); }
+
+.apercu-recette-energie {
+    margin: 0 0 .25rem;
+    font-size: .82rem;
+    color: var(--texte-doux);
+}
+
+.apercu-recette-energie strong {
+    font-size: 1.35rem;
+    font-weight: 900;
+    color: var(--vert-fonce);
+}
+
+.apercu-recette-macros {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    font-size: .8rem;
+    font-weight: 700;
+}
+
+.apercu-recette-macros li {
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+}
+
+.apercu-recette-note {
+    margin: .5rem 0 0;
+    font-size: .75rem;
+    color: var(--ambre-texte);
+}
+
+/* --- 21.4 Palette de commandes (palette.js) --- */
+.bouton-palette {
+    display: inline-flex;
+    align-items: center;
+    gap: .55rem;
+    padding: .4rem .75rem;
+    border: 1px solid var(--bordure);
+    border-radius: var(--rayon-pilule);
+    background: var(--surface);
+    color: var(--texte-doux);
+    font-weight: 600;
+    transition: border-color var(--duree-rapide) ease, transform var(--duree-rapide) var(--courbe-sortie);
+}
+
+.bouton-palette:hover {
+    border-color: var(--vert-moyen);
+    transform: translateY(-1px);
+}
+
+.bouton-palette kbd {
+    padding: .1rem .4rem;
+    border-radius: 6px;
+    background: var(--neutre-clair);
+    color: var(--texte-doux);
+    font-size: .72rem;
+    font-family: inherit;
+    box-shadow: none;
+}
+
+.palette-fond {
+    position: fixed;
+    inset: 0;
+    z-index: 1095;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 12vh 1rem 1rem;
+    background: rgba(15, 22, 19, .45);
+    backdrop-filter: blur(3px);
+    animation: apercuApparait var(--duree) ease;
+}
+
+.palette-fond[hidden] {
+    display: none;
+}
+
+.palette {
+    width: min(620px, 100%);
+    max-height: 70vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--rayon-lg);
+    background: var(--surface);
+    box-shadow: var(--ombre-3);
+    animation: paletteArrive var(--duree) var(--courbe-sortie);
+}
+
+@keyframes paletteArrive {
+    from { opacity: 0; transform: translateY(-12px) scale(.97); }
+}
+
+.palette-champ {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    padding: .9rem 1.1rem;
+    border-bottom: 1px solid var(--bordure);
+}
+
+.palette-champ .bi {
+    color: var(--vert);
+    font-size: 1.15rem;
+}
+
+.palette-champ .form-control {
+    border: 0;
+    box-shadow: none !important;
+    padding: .2rem 0;
+    font-size: 1.05rem;
+    background: transparent;
+}
+
+.palette-liste {
+    list-style: none;
+    margin: 0;
+    padding: .4rem;
+    overflow-y: auto;
+}
+
+.palette-groupe {
+    padding: .6rem .7rem .25rem;
+    font-size: .72rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--texte-doux);
+}
+
+.palette-option {
+    display: flex;
+    align-items: center;
+    gap: .7rem;
+    padding: .55rem .7rem;
+    border-radius: var(--rayon-sm);
+    cursor: pointer;
+}
+
+.palette-option .bi {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 9px;
+    background: var(--vert-clair);
+    color: var(--vert);
+    flex-shrink: 0;
+}
+
+.palette-option.active {
+    background: var(--vert-clair);
+    box-shadow: inset 3px 0 0 var(--ambre);
+}
+
+.palette-option.active .bi {
+    background: var(--vert-bouton);
+    color: #fff;
+}
+
+.palette-libelle {
+    font-weight: 700;
+}
+
+.palette-detail {
+    margin-left: auto;
+    font-size: .8rem;
+    color: var(--texte-doux);
+    text-align: right;
+}
+
+.palette-vide {
+    padding: 1rem .7rem;
+    color: var(--texte-doux);
+}
+
+.palette-aide {
+    margin: 0;
+    padding: .55rem 1.1rem;
+    border-top: 1px solid var(--bordure);
+    font-size: .75rem;
+    color: var(--texte-doux);
+}
+
+/* --- 21.5 Visite guidée du patient (visite-guidee.js) --- */
+.visite-halo {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 1080;
+    border-radius: var(--rayon);
+    box-shadow: 0 0 0 4px var(--ambre), 0 0 0 9999px rgba(15, 22, 19, .55);
+    pointer-events: none;
+    transition: transform var(--duree-lente) var(--courbe-sortie);
+}
+
+.visite-bulle {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 1081;
+    width: min(340px, calc(100vw - 16px));
+    padding: 1rem 1.1rem;
+    border-radius: var(--rayon-lg);
+    background: var(--surface);
+    box-shadow: var(--ombre-3);
+    transition: transform var(--duree-lente) var(--courbe-sortie);
+}
+
+.visite-bulle-change > * {
+    animation: entreeGlisse var(--duree) var(--courbe-sortie) backwards;
+}
+
+.visite-compteur {
+    margin: 0 0 .2rem;
+    font-size: .75rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--ambre-texte);
+}
+
+.visite-titre {
+    font-size: 1.15rem;
+    font-weight: 900;
+    margin-bottom: .35rem;
+    color: var(--vert-fonce);
+}
+
+.visite-texte {
+    margin-bottom: .75rem;
+}
+
+.visite-points {
+    display: flex;
+    gap: .35rem;
+    margin-bottom: .75rem;
+}
+
+.visite-points span {
+    width: .5rem;
+    height: .5rem;
+    border-radius: 50%;
+    background: var(--neutre-clair);
+    transition: transform var(--duree) var(--courbe-ressort), background-color var(--duree) ease;
+}
+
+.visite-points .actif {
+    background: var(--ambre);
+    transform: scale(1.3);
+}
+
+.visite-actions {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+}
+
+.visite-actions .btn-link {
+    margin-right: auto;
+}
+
+/* --- 21.6 Tableaux de bord : lumière qui suit la souris (animations.js) --- */
+.carte-indicateur,
+.carte-raccourci {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+}
+
+.carte-indicateur::before,
+.carte-raccourci::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: -1;
+    width: 260px;
+    height: 260px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(63, 162, 115, .16), transparent 65%);
+    transform: translate(calc(var(--x, 50%) - 130px), calc(var(--y, 0px) - 130px));
+    opacity: 0;
+    transition: opacity var(--duree-lente) ease;
+    pointer-events: none;
+}
+
+.carte-indicateur:hover::before,
+.carte-raccourci:hover::before {
+    opacity: 1;
+}
+
+[data-bs-theme="dark"] .carte-indicateur::before,
+[data-bs-theme="dark"] .carte-raccourci::before {
+    background: radial-gradient(circle, rgba(92, 196, 149, .12), transparent 65%);
+}
+
+/* --- 21.9 Mouvement réduit --- */
+@media (prefers-reduced-motion: reduce) {
+    .carte-recette:hover .illustration-carte,
+    .bouton-palette:hover {
+        transform: none;
+    }
+
+    .carte-indicateur::before,
+    .carte-raccourci::before {
+        display: none;
+    }
+}
