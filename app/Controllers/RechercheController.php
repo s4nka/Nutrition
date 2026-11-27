@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Controllers;
 
 use App\Core\Controller;
+use App\Models\Aliment;
 use App\Models\AvisRepas;
 use App\Models\CategorieRecette;
 use App\Models\ConflitExclusion;
@@ -124,6 +125,44 @@ final class RechercheController extends Controller
                 'route' => 'recherche/repas',
                 'parametres' => $parametres,
             ],
+        ]);
+    }
+
+    /** Nombre de résultats par groupe dans la palette de commandes. */
+    public const PALETTE_PAR_GROUPE = 5;
+
+    /**
+     * Phase 8F : recherche de la palette de commandes (Ctrl+K), GET ?q=… (2 caractères au moins).
+     * Patients : seulement ceux que l'utilisateur peut voir (RG15 : getPatients() d'un nutritionniste
+     * ne renvoie que les siens, celui du chef renvoie toute la clinique). Recettes et aliments :
+     * bibliothèques partagées. Les pages, elles, sont filtrées dans le navigateur (menu de l'utilisateur).
+     */
+    public function paletteJson(): void
+    {
+        $texte = trim((string) ($_GET['q'] ?? ''));
+        if (mb_strlen($texte) < 2 || mb_strlen($texte) > 100) {
+            $this->json(['patients' => [], 'recettes' => [], 'aliments' => []]);
+        }
+        /** @var Nutritionniste $utilisateur */
+        $utilisateur = $this->getUtilisateur();
+        $patients = array_slice($utilisateur->getPatients($texte, null, 1), 0, self::PALETTE_PAR_GROUPE);
+        $recettes = Recette::rechercher($texte, null, null, null, 1, self::PALETTE_PAR_GROUPE);
+        $this->json([
+            'patients' => array_map(fn ($p): array => [
+                'libelle' => $p->getNomComplet(),
+                'detail' => $p->estActif() ? 'Dossier patient' : 'Dossier patient (compte désactivé)',
+                'url' => url('patients/voir', ['id' => $p->getId()]),
+            ], $patients),
+            'recettes' => array_map(fn (Recette $r): array => [
+                'libelle' => $r->getNom(),
+                'detail' => $r->getCategorieNom(),
+                'url' => url('recettes/voir', ['id' => $r->getId()]),
+            ], $recettes),
+            'aliments' => array_map(fn (array $a): array => [
+                'libelle' => $a['nom'],
+                'detail' => $a['categorie'],
+                'url' => url('aliments/voir', ['id' => $a['id']]),
+            ], Aliment::rechercheRapide($texte, self::PALETTE_PAR_GROUPE)),
         ]);
     }
 

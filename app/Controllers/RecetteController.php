@@ -18,6 +18,7 @@ use App\Models\Patient;
 use App\Models\PatientExclusion;
 use App\Models\Recette;
 use App\Models\Utilisateur;
+use App\Models\Vitrine;
 
 /**
  * Recettes (nutritionnistes et chef).
