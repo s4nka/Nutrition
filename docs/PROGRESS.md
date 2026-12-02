@@ -872,3 +872,36 @@ En deux temps : la page d'accueil (montrée avec 22 captures, validée par l'ét
 - Le commit `12f96cc` (fait à la main pendant la phase) s'appelle « Phase 8D » mais contient la phase 8F, étape 1 : nom laissé tel quel (déjà publié sur GitHub).
 - Pas de capture de l'aperçu d'une recette (le panneau masqué figeait la transition de page au moment de la capture).
 - Les transitions entre pages n'existent que dans les navigateurs qui connaissent l'API (Chrome, Edge récents) ; les autres gardent l'entrée de page de la phase 8E.
+
+---
+
+## Déploiement — Préparation de la mise en ligne sur InfinityFree — 02/12/2026
+
+**Fait :**
+- Données de démonstration refaites le 02/12/2026 (installation complète, 5 scripts) : programmes actifs jusqu'aux 19, 21 et 24/12/2026.
+- **Compatibilité MariaDB** : deux requêtes propres à MySQL 8 corrigées, sans changer leur résultat :
+  1. `SuiviRepas::enregistrer()` : `VALUES (…) AS nouveau ON DUPLICATE KEY UPDATE` (MySQL ≥ 8.0.19) → les valeurs sont données une seconde fois en paramètres ;
+  2. `Recette::rechercherParCriteres()` : `ORDER BY energie IS NULL` sur une somme est refusé par MariaDB (erreur 1247) → la requête agrégée devient une table dérivée, puis on trie ses colonnes.
+- `deploiement/` : `LISEZMOI.md` (guide pas à pas et comptes à donner), `config.local.exemple.php`, `site/` (copie de `index.php`, `.htaccess`, `app/`, `assets/`, `config/`, `cache/`, `logs/`), `nutrition.sql` (1 261 117 octets, **non versionnée**), `.htaccess` (dossier interdit au web).
+- `.gitignore` : `config.local.php` dans tout le dépôt, `deploiement/*.sql`, journaux et cache de la copie.
+
+**Fichiers principaux :** `app/Models/{SuiviRepas,Recette}.php`, `config/config.php` (commentaires), `deploiement/*`, `.gitignore`, `README.md`, `docs/CAHIER_DES_CHARGES.md` (§6.1, §6.2).
+
+**Décisions prises / écarts :**
+1. `config/config.php` lisait déjà `config.local.php` (constantes `DB_*`, `ENV`) : seuls ses commentaires ont changé.
+2. D'après le forum officiel d'InfinityFree, l'offre gratuite utilise **PHP 8.4** (annonce du 20/11/2026, pas de choix) et **MariaDB 11.4**, et non PHP 8.3 et MariaDB 10.4 : l'application a donc été testée aussi avec PHP 8.4.
+3. `deploiement/site/` est une copie : après une modification du code, il faut la refaire.
+
+**Tests effectués :**
+- `tests/lancer_tests.php` (PHP 8.3, MySQL 8.4) : 1 979 OK, 0 ÉCHEC après le rafraîchissement, et de nouveau après les corrections.
+- Même suite sur une copie du projet branchée sur **MariaDB 11.4.9** : avant la 2e correction, 3 scripts en échec (recherche par critères) ; après, **1 979 OK, 0 ÉCHEC**.
+- `nutrition.sql` : aucune construction interdite (`utf8mb4_0900`, `/*!…*/`, `DEFINER`, `CREATE DATABASE`, `USE`…) ; importée deux fois de suite dans MariaDB 11.4.9 : 20 tables, mêmes nombres de lignes que MySQL, 35 clés étrangères, 17 contraintes CHECK.
+- Copie `deploiement/site/` installée à part, en mode `prod`, avec un utilisateur MariaDB limité à sa base et la base importée : tests HTTP, vitrine, recherche et suivi, **978 OK, 0 ÉCHEC** avec Apache / PHP 8.3, et de même avec PHP 8.4 (serveur intégré, site à la racine). `.htaccess` : `app/`, `config/`, `cache/`, `logs/` → 403. Mauvais mot de passe de base → page 500 en français, sans détail technique.
+- Bases, utilisateur et dossiers d'essai supprimés.
+- **Non vérifié** : MariaDB **10.4** elle-même (pas installée ; syntaxe relue seulement) ; les `.htaccess` et l'import phpMyAdmin sur le vrai serveur InfinityFree.
+
+**À tester manuellement par l'étudiant :** étapes 1 à 5 de `deploiement/LISEZMOI.md`.
+
+**Reste à faire / problèmes connus :**
+- Les programmes actifs se terminent entre le 19 et le 24/12/2026 : refaire la base en ligne ensuite (LISEZMOI, §7).
+- Si la même copie est passée de PHP 8.3 à 8.4, un apport de la page d'accueil peut différer de 0,01 (`round()` a changé en PHP 8.4) : sans effet sur les valeurs affichées à 0 ou 1 décimale, sauf cas limite.

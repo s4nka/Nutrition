@@ -131,10 +131,10 @@ class Recette extends Model
      * inconnues en dernier ; le nom départage les égalités.
      */
     private const ORDRES_SQL = [
-        'nom' => 'r.nom',
-        'energie' => 'energie IS NULL, energie, r.nom',
-        'energie_desc' => 'energie IS NULL, energie DESC, r.nom',
-        'proteines' => 'proteines IS NULL, proteines DESC, r.nom',
+        'nom' => 'nom',
+        'energie' => 'energie IS NULL, energie, nom',
+        'energie_desc' => 'energie IS NULL, energie DESC, nom',
+        'proteines' => 'proteines IS NULL, proteines DESC, nom',
     ];
 
     /**
@@ -199,7 +199,10 @@ class Recette extends Model
         $ordre = self::ORDRES_SQL[$tri] ?? self::ORDRES_SQL['nom'];
         $parametres['limite'] = $parPage;
         $parametres['decalage'] = (max(1, $page) - 1) * $parPage;
-        $lignes = self::lireTout("$sql ORDER BY $ordre LIMIT :limite OFFSET :decalage", $parametres);
+        // La requête agrégée devient une table dérivée (comme dans compterParCriteres()) : le tri porte
+        // alors sur de simples colonnes. MySQL accepte « ORDER BY energie IS NULL » directement sur une
+        // somme, mais MariaDB (hébergement) le refuse.
+        $lignes = self::lireTout("SELECT * FROM ($sql) AS resultats ORDER BY $ordre LIMIT :limite OFFSET :decalage", $parametres);
 
         $resultats = [];
         foreach ($lignes as $l) {

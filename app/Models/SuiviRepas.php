@@ -133,11 +133,12 @@ class SuiviRepas extends Model
         if ($repas->getId() !== $this->repasProgrammeId) {
             throw new \LogicException('Ce suivi ne correspond pas à ce repas.');
         }
-        // « AS nouveau » (MySQL ≥ 8.0.19) : les valeurs proposées, réutilisées en cas de doublon.
+        // Le statut et le commentaire sont donnés deux fois : pour l'insertion, puis pour la mise à jour
+        // en cas de doublon. Cette écriture fonctionne avec MySQL et avec MariaDB (hébergement).
         self::executer(
-            'INSERT INTO suivi_repas (repas_programme_id, statut, commentaire) VALUES (?, ?, ?) AS nouveau
-             ON DUPLICATE KEY UPDATE statut = nouveau.statut, commentaire = nouveau.commentaire, date_saisie = CURRENT_TIMESTAMP',
-            [$this->repasProgrammeId, $this->statut, $this->commentaire]
+            'INSERT INTO suivi_repas (repas_programme_id, statut, commentaire) VALUES (?, ?, ?)
+             ON DUPLICATE KEY UPDATE statut = ?, commentaire = ?, date_saisie = CURRENT_TIMESTAMP',
+            [$this->repasProgrammeId, $this->statut, $this->commentaire, $this->statut, $this->commentaire]
         );
         $ligne = self::lireUne('SELECT id, date_saisie FROM suivi_repas WHERE repas_programme_id = ?', [$this->repasProgrammeId]);
         $this->id = (int) $ligne['id'];

@@ -284,6 +284,7 @@ nutrition/
 │   ├── seed_allergenes.php   Familles d'allergènes et leurs aliments (phase 8D)
 │   └── seed_programmes_demo.php
 ├── tests/                    Tests en ligne de commande (sans PHPUnit)
+├── deploiement/              Mise en ligne sur InfinityFree : guide LISEZMOI.md, copie du site, modèle de configuration
 └── docs/                     Cahier des charges, journal (PROGRESS.md), modèle relationnel, UML
 ```
 
@@ -320,6 +321,7 @@ leurs données de test. Ils couvrent notamment :
 - `docs/CAHIER_DES_CHARGES.md` — spécification fonctionnelle et technique (référence).
 - `docs/PROGRESS.md` — journal de réalisation, phase par phase (décisions, tests).
 - `docs/modele_relationnel.md` — modèle relationnel et lieu de contrôle de chaque règle.
+- `deploiement/LISEZMOI.md` — mise en ligne sur InfinityFree, étape par étape.
 - `docs/uml/` — diagrammes UML (sources PlantUML et images).
 
 Données : table de composition nutritionnelle **Ciqual 2025**, © ANSES. Les quantités des

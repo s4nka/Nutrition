@@ -11,7 +11,8 @@
 
 declare(strict_types=1);
 
-// Surcharges propres à une machine (facultatif, ignoré par git)
+// Surcharges propres à une machine (facultatif, ignoré par git) : ENV, DB_HOST, DB_NAME, DB_USER,
+// DB_PASS… Modèle pour l'hébergement en ligne : deploiement/config.local.exemple.php
 if (is_file(__DIR__ . '/config.local.php')) {
     require __DIR__ . '/config.local.php';
 }
@@ -35,7 +36,7 @@ defined('CLINIQUE_HORAIRES') || define('CLINIQUE_HORAIRES', [
     'Vendredi' => 'Fermé',
 ]);
 
-// --- Base de données (WAMP : MySQL 8.4 sur le port 3306) ---
+// --- Base de données (valeurs par défaut : MySQL 8.4 de WAMP, port 3306) ---
 defined('DB_HOST') || define('DB_HOST', '127.0.0.1');
 defined('DB_PORT') || define('DB_PORT', 3306);
 defined('DB_NAME') || define('DB_NAME', 'nutrition');

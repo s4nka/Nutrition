@@ -21,3 +21,11 @@ database/data/
 # Cache des pages publiques (phase 8F)
 cache/*
 !cache/.htaccess
+
+# Déploiement : la sauvegarde de la base et les réglages du serveur restent sur cette machine
+deploiement/*.sql
+config.local.php
+deploiement/site/logs/*
+!deploiement/site/logs/.htaccess
+deploiement/site/cache/*
+!deploiement/site/cache/.htaccess

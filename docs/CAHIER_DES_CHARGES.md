@@ -278,7 +278,7 @@ Apport d'une journée      = Σ apports des repas planifiés ce jour-là
 ### 6.1 Environnement
 - **Serveur local :** WAMP (Apache + PHP + MySQL). Version de PHP à vérifier ; cible PHP 8.x.
 - **Back-end :** PHP **orienté objet (POO)**, sans framework, sans dépendance obligatoire à Composer.
-- **Base de données :** MySQL (moteur InnoDB, encodage `utf8mb4`), avec clés étrangères.
+- **Base de données :** MySQL (moteur InnoDB, encodage `utf8mb4`), avec clés étrangères. Les requêtes doivent aussi fonctionner avec **MariaDB** (hébergement en ligne) : aucune syntaxe propre à MySQL 8.
 - **Front-end :** HTML5, CSS3, JavaScript (vanilla), **Bootstrap 5** et Bootstrap Icons.
 - **Bibliothèques front copiées en local** dans `assets/vendor/`, sans CDN, pour que l'application fonctionne **sans Internet le jour de la soutenance**.
 - **Modélisation :** UML.
@@ -321,6 +321,7 @@ nutrition/
 │   ├── seed_allergenes.php        # Familles d'allergènes et leurs aliments (phase 8D)
 │   └── seed_programmes_demo.php   # Programmes de démonstration (après les recettes)
 ├── tests/                     # Scripts de test en ligne de commande
+├── deploiement/               # Mise en ligne (InfinityFree) : guide, copie du site, modèle de config.local.php
 └── docs/
     ├── CAHIER_DES_CHARGES.md
     ├── PROMPTS.md             # Prompts de réalisation, phase par phase
