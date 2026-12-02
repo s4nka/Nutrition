@@ -5,7 +5,7 @@ nutritionnistes et à leurs patients.
 
 > Projet de fin de semestre (S5) — « Conception et réalisation d'une application web de
 > gestion et d'analyse nutritionnelle des repas alimentaires destinée aux nutritionnistes
-> et à leurs patients ». Version de base : **v1.0** ; version actuelle : **v1.2** (phases 8A à 8D).
+> et à leurs patients ». Version de base : **v1.0** ; version actuelle : **v1.4** (phases 8A à 8F).
 
 Les tables nutritionnelles donnent des valeurs pour 100 g d'aliment, alors que les patients
 mangent des **plats complets** : couscous, chorba, rechta, dolma… *Nutrition* calcule les
@@ -89,6 +89,19 @@ Dans le dossier, l'inscription en ligne et « Mon compte » du patient. Une rece
 exclusion est signalée partout (grille, fenêtre d'ajout, recherche, fiche recette, proposition,
 espace patient) ; pour une **allergie**, l'ajout demande une confirmation dans une fenêtre rouge.
 Le chef gère les familles et leurs aliments (Administration → Allergènes).
+
+**Design, animations et motivation du patient** (phase 8E) — identité visuelle commune à toutes
+les pages (police Nunito en local, illustrations SVG originales), animations légères, coupées si
+le système demande de réduire les mouvements, et **mode sombre** (suit le système, ou bouton
+lune / soleil). Sur « Aujourd'hui », le patient voit l'anneau « Ma journée », sa **série** de jours
+complets, le bilan « Cette semaine », un petit mot du jour, et des confettis quand la journée est
+complète.
+
+**Page d'accueil interactive et effets produit** (phase 8F) — le visiteur **compose son assiette**
+(plat et nombre de portions) et voit les apports réels de la bibliothèque ; le calcul du couscous
+est expliqué étape par étape. Pour l'équipe : **palette de commandes** (Ctrl+K) pour trouver
+une page, un patient, une recette ou un aliment selon ses droits, et **aperçu d'une recette** au
+survol d'un lien. Pour le patient : **visite guidée** en 4 étapes à la première connexion.
 
 Règles de gestion RG01 à RG28 : voir le cahier des charges, §3.9 (cycle de vie d'un programme :
 §3.6 bis et diagramme d'états `docs/uml/etats_programme.puml`).
