@@ -1,0 +1,75 @@
+digraph "activite_nutritionniste_chef" {
+graph [fontname="DejaVu Sans", labelloc=t, fontsize=18, fontcolor="#2E7D5B", label="Diagramme d'activité — Nutritionniste chef\n ", nodesep=0.45, ranksep=0.42, pad=0.4, bgcolor=white];
+node [fontname="DejaVu Sans", fontsize=12, margin="0.18,0.07"];
+edge [fontname="DejaVu Sans", fontsize=10, color="#2E7D5B", fontcolor="#333333", arrowsize=0.8];
+legend [shape=plaintext, label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="5"><tr><td bgcolor="#EAF4EF" color="#2E7D5B">Action de l'acteur</td><td bgcolor="#E8EEF7" color="#4A6FA5">Traitement du système</td><td bgcolor="#FDF3E1" color="#E8A33D">Décision</td></tr></table>>];
+n1 [shape=circle, style=filled, fillcolor="#1F1F1F", color="#1F1F1F", label="", width=0.28];
+n2 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="S'authentifier"];
+n3 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : afficher le tableau de bord
+de la clinique"];
+n4 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, label="", width=0.3, height=0.3];
+n5 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Quelle
+action ?"];
+n1 -> n2 [];
+n2 -> n3 [];
+n3 -> n4 [];
+n4 -> n5 [];
+n6 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Ouvrir une demande en attente"];
+n7 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Type de
+demande ?"];
+n8 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Choisir le nutritionniste
+(présélection : le souhait du patient)"];
+n9 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Lire le motif et choisir
+le nouveau nutritionniste"];
+n10 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, label="", width=0.3, height=0.3];
+n11 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Décision ?"];
+n12 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : affecter le patient au nutritionniste,
+historiser l'affectation, demande « acceptée »"];
+n13 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Écrire la réponse"];
+n14 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : enregistrer la demande « refusée »"];
+n5 -> n6 [label="  [traiter les demandes]  "];
+n6 -> n7 [];
+n7 -> n8 [label="  [inscription]  "];
+n7 -> n9 [label="  [changement de nutritionniste]  "];
+n8 -> n10 [];
+n9 -> n10 [];
+n10 -> n11 [];
+n11 -> n12 [label="  [accepter]  "];
+n11 -> n13 [label="  [refuser]  "];
+n13 -> n14 [];
+n15 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Ajouter, modifier, activer ou
+désactiver un nutritionniste"];
+n16 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : vérifier et enregistrer
+le compte"];
+n5 -> n15 [label="  [gérer les nutritionnistes]  "];
+n15 -> n16 [];
+n17 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Gérer les catégories, les nutriments
+et les familles d'allergènes"];
+n18 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : enregistrer les modifications"];
+n5 -> n17 [label="  [gérer les référentiels]  "];
+n17 -> n18 [];
+n19 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Consulter tous les patients
+et choisir un nouveau nutritionniste"];
+n20 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : réaffecter le patient
+et historiser l'affectation"];
+n5 -> n19 [label="  [réaffecter un patient]  "];
+n19 -> n20 [];
+n21 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Effectuer les activités
+du nutritionniste"];
+n5 -> n21 [label="  [travail de nutritionniste]  "];
+n22 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, label="", width=0.3, height=0.3];
+n23 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Autre
+action ?"];
+n24 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Se déconnecter"];
+n25 [shape=doublecircle, style=filled, fillcolor="#1F1F1F", color="#1F1F1F", label="", width=0.22];
+n12 -> n22 [];
+n14 -> n22 [];
+n16 -> n22 [];
+n18 -> n22 [];
+n20 -> n22 [];
+n21 -> n22 [];
+n22 -> n23 [];
+n23 -> n4 [label="  [oui]  ", constraint=false];
+n23 -> n24 [label="  [non]  "];
+n24 -> n25 [];
+}
