@@ -1,0 +1,66 @@
+digraph "activite_visiteur" {
+graph [fontname="DejaVu Sans", labelloc=t, fontsize=18, fontcolor="#2E7D5B", label="Diagramme d'activité — Visiteur\n ", nodesep=0.45, ranksep=0.42, pad=0.4, bgcolor=white];
+node [fontname="DejaVu Sans", fontsize=12, margin="0.18,0.07"];
+edge [fontname="DejaVu Sans", fontsize=10, color="#2E7D5B", fontcolor="#333333", arrowsize=0.8];
+legend [shape=plaintext, label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="5"><tr><td bgcolor="#EAF4EF" color="#2E7D5B">Action de l'acteur</td><td bgcolor="#E8EEF7" color="#4A6FA5">Traitement du système</td><td bgcolor="#FDF3E1" color="#E8A33D">Décision</td></tr></table>>];
+n1 [shape=circle, style=filled, fillcolor="#1F1F1F", color="#1F1F1F", label="", width=0.28];
+n2 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Consulter la page d'accueil
+(présentation, horaires, contact)"];
+n3 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Que souhaite
+le visiteur ?"];
+n1 -> n2 [];
+n2 -> n3 [];
+n4 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Saisir l'e-mail
+et le mot de passe"];
+n5 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : vérifier le jeton CSRF
+et les identifiants"];
+n6 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Identifiants corrects
+et compte actif ?"];
+n7 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : afficher « E-mail ou
+mot de passe incorrect »"];
+n8 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : ouvrir la session et
+rediriger selon le rôle"];
+n3 -> n4 [label="  [se connecter]  "];
+n4 -> n5 [];
+n5 -> n6 [];
+n6 -> n7 [label="  [non]  "];
+n7 -> n4 [constraint=false];
+n6 -> n8 [label="  [oui]  "];
+n9 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Remplir le formulaire d'inscription
+(identité, contact, nutritionniste souhaité, motif)"];
+n10 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Allergies ou
+intolérances ?"];
+n11 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Choisir les allergènes
+(auto-complétion, puces)"];
+n12 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, label="", width=0.3, height=0.3];
+n13 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Cocher le consentement
+(loi 18-07) et envoyer"];
+n14 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : vérifier la saisie
+(champs, CSRF, max. 3 inscriptions/heure — RG23)"];
+n15 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Saisie
+valide ?"];
+n16 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : réafficher le formulaire
+avec les erreurs"];
+n17 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : créer le compte patient sans nutritionniste
++ demande d'inscription « en attente » (RG22)"];
+n18 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : afficher la page d'attente
+« Inscription en cours de traitement »"];
+n3 -> n9 [label="  [s'inscrire]  "];
+n9 -> n10 [];
+n10 -> n11 [label="  [oui]  "];
+n10 -> n12 [label="  [non]  "];
+n11 -> n12 [];
+n12 -> n13 [];
+n13 -> n14 [];
+n14 -> n15 [];
+n15 -> n16 [label="  [non]  "];
+n16 -> n9 [constraint=false];
+n15 -> n17 [label="  [oui]  "];
+n17 -> n18 [];
+n19 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, label="", width=0.3, height=0.3];
+n20 [shape=doublecircle, style=filled, fillcolor="#1F1F1F", color="#1F1F1F", label="", width=0.22];
+n3 -> n19 [label="  [quitter]  "];
+n8 -> n19 [];
+n18 -> n19 [];
+n19 -> n20 [];
+}

@@ -1,0 +1,99 @@
+digraph "activite_patient" {
+graph [fontname="DejaVu Sans", labelloc=t, fontsize=18, fontcolor="#2E7D5B", label="Diagramme d'activité — Patient\n ", nodesep=0.45, ranksep=0.42, pad=0.4, bgcolor=white];
+node [fontname="DejaVu Sans", fontsize=12, margin="0.18,0.07"];
+edge [fontname="DejaVu Sans", fontsize=10, color="#2E7D5B", fontcolor="#333333", arrowsize=0.8];
+legend [shape=plaintext, label=<<table border="0" cellborder="1" cellspacing="0" cellpadding="5"><tr><td bgcolor="#EAF4EF" color="#2E7D5B">Action de l'acteur</td><td bgcolor="#E8EEF7" color="#4A6FA5">Traitement du système</td><td bgcolor="#FDF3E1" color="#E8A33D">Décision</td></tr></table>>];
+n1 [shape=circle, style=filled, fillcolor="#1F1F1F", color="#1F1F1F", label="", width=0.28];
+n2 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="S'authentifier"];
+n3 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Inscription validée
+par le chef ?"];
+n4 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : afficher la page d'attente
+(ses demandes, son compte)"];
+n5 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : afficher « Aujourd'hui »
+(repas du jour)"];
+n6 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, label="", width=0.3, height=0.3];
+n7 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Quelle
+action ?"];
+n1 -> n2 [];
+n2 -> n3 [];
+n3 -> n4 [label="  [non]  "];
+n3 -> n5 [label="  [oui]  "];
+n5 -> n6 [];
+n6 -> n7 [];
+n8 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Consulter ses repas
+(jour, semaine)"];
+n9 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Ouvrir la fiche d'un repas
+(ingrédients à sa portion, apports)"];
+n10 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Repas du jour
+ou passé ?"];
+n11 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : indiquer « Ce repas ne peut
+pas encore être renseigné »"];
+n12 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Choisir le statut (Réalisé, Partiellement,
+Non réalisé) + commentaire facultatif"];
+n13 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : enregistrer le suivi
+(un seul par repas)"];
+n7 -> n8 [label="  [suivre ses repas]  "];
+n8 -> n9 [];
+n9 -> n10 [];
+n10 -> n11 [label="  [non]  "];
+n10 -> n12 [label="  [oui]  "];
+n12 -> n13 [];
+n14 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Examiner le programme proposé
+(semaine, plats, apports)"];
+n15 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Un plat ne
+convient pas ?"];
+n16 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Signaler le plat
+avec une raison"];
+n17 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Décision ?"];
+n18 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Confirmer l'acceptation"];
+n19 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : terminer l'ancien programme actif
+et activer le nouveau (RG09)"];
+n20 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Rédiger un commentaire
+(ou plats signalés)"];
+n21 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : passer le programme « à revoir »
+et envoyer le retour au nutritionniste"];
+n7 -> n14 [label="  [répondre au programme]  "];
+n14 -> n15 [];
+n15 -> n16 [label="  [oui]  "];
+n16 -> n15 [constraint=false];
+n15 -> n17 [label="  [non]  "];
+n17 -> n18 [label="  [accepter]  "];
+n18 -> n19 [];
+n17 -> n20 [label="  [demander des modifications]  "];
+n20 -> n21 [];
+n22 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Choisir le type de demande
+et écrire le motif"];
+n23 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : vérifier la demande
+(aucune demande du même type en attente — RG19)"];
+n24 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Demande
+valide ?"];
+n25 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : réafficher le formulaire
+avec les erreurs"];
+n26 [shape=box, style="rounded,filled", fillcolor="#E8EEF7", color="#4A6FA5", penwidth=1.4, label="Système : enregistrer la demande
+« en attente » pour le chef"];
+n7 -> n22 [label="  [faire une demande]  "];
+n22 -> n23 [];
+n23 -> n24 [];
+n24 -> n25 [label="  [non]  "];
+n25 -> n22 [constraint=false];
+n24 -> n26 [label="  [oui]  "];
+n27 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Consulter l'historique, ses informations
+ou changer son mot de passe"];
+n7 -> n27 [label="  [son compte]  "];
+n28 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, label="", width=0.3, height=0.3];
+n29 [shape=diamond, style=filled, fillcolor="#FDF3E1", color="#E8A33D", penwidth=1.4, fontsize=11, margin="0.02,0.02", label="Autre
+action ?"];
+n30 [shape=box, style="rounded,filled", fillcolor="#EAF4EF", color="#2E7D5B", penwidth=1.4, label="Se déconnecter"];
+n31 [shape=doublecircle, style=filled, fillcolor="#1F1F1F", color="#1F1F1F", label="", width=0.22];
+n11 -> n28 [];
+n13 -> n28 [];
+n19 -> n28 [];
+n21 -> n28 [];
+n26 -> n28 [];
+n27 -> n28 [];
+n28 -> n29 [];
+n29 -> n6 [label="  [oui]  ", constraint=false];
+n29 -> n30 [label="  [non]  "];
+n4 -> n30 [];
+n30 -> n31 [];
+}
